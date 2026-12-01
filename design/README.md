@@ -1,0 +1,45 @@
+# Design
+
+The look and the behavior of Split Mix, locked on 2026-12-01. Build the plugin to match these pages.
+
+## See it
+
+Open the pages in a web browser. They work with a mouse and with touch.
+
+| Page | What it shows |
+|---|---|
+| `mockup/built/1-plugin.html` | The plugin itself. You can use it: sweep the bars, tap Mute and Solo, switch themes, open the lists and the settings. It makes no sound. |
+| `mockup/built/2-logo-colors-sound-path.html` | The logo, the colors, light and dark side by side, and the path the sound takes. |
+| `mockup/built/3-controls-and-slots.html` | Every control at low, middle and high, the mix bar rules, and the slot states. |
+| `mockup/built/4-daw-midi-gestures.html` | What the DAW can control, MIDI learn, and every touch and mouse action. |
+
+## What is locked
+
+- **Layout:** In, Rig, Mix, Out, left to right, in the order the sound travels. 960 by 628 at 100%, scaling from 75% to 200%.
+- **Mix:** three tall bars, Clean, Amp and Room. Touch sets a bar. A sweep across sets all three. Mute and Solo sit under each bar.
+- **Colors:** Clean has no color (`#343741` on light, `#DADCE3` on dark). Amp is the Noise Meld orange, `#DF5F2F`. Room is the Noise Meld blue, `#2F5FDF`. Solo is the Noise Meld yellow, `#FFD42A`.
+- **Logos:** the Split Mix logo is a loudspeaker horn with three sound waves, one per layer. The Noise Meld logo sits at the top left, and tapping it switches between light and dark.
+- **Icons:** each control's icon redraws as its value changes. The drawing code is `IC` in `mockup/kit.js`.
+- **Style:** soft raised tiles on a matte surface, in the spirit of Baby Audio's Crystalline, with its own layout, colors and icons.
+- **Fonts:** Outfit for text, Unbounded for the name.
+
+## The files
+
+| File | What it is |
+|---|---|
+| `mockup/kit.css` | Sizes, colors and shadows for both themes. |
+| `mockup/kit.js` | The mockup's parts: the icons, the plugin, the lists and the settings. |
+| `mockup/*.body.html` | The content of each page. |
+| `mockup/build.py` | Puts the files above into the pages in `mockup/built/`. |
+| `mockup/nm-logo-144.png` | A small copy of the Noise Meld logo, for the pages. |
+| `assets/noise-meld-logo.png` | The Noise Meld logo at full size, for the plugin. |
+| `content-permissions.md` | The amp captures and room recordings we may ship, and who said so. |
+
+## Change the design
+
+1. Edit `mockup/kit.css`, `mockup/kit.js` or a `.body.html` file.
+2. Run `python3 design/mockup/build.py`.
+3. Open the page and check it in light and dark.
+4. Commit the source and the built pages together.
+
+The names of the built-in amps and rooms in the mockup are working names. The plugin lists in the mockup are examples from Michael's Mac mini.

@@ -1,0 +1,55 @@
+# Tech stack
+
+Decided on 2026-12-01, before any code. Phase 1 pins the versions. A line marked "candidate" is a first choice, not a decision: phase 1 or the phase that needs it confirms it and updates this file.
+
+## Core
+
+| Piece | Choice | Why |
+|---|---|---|
+| Language | C++20 | What JUCE and the amp engine are written in. |
+| Framework | JUCE 9, under AGPLv3 | The only framework that loads other plugins on Mac, Windows and Linux. The open source license costs nothing. |
+| Build | CMake | JUCE's own build system, and it works on all three systems. |
+| Plugin formats made | VST3, AU (Mac only), CLAP | CLAP comes through clap-juce-extensions, because JUCE 9 cannot make CLAP by itself yet. |
+| Code license | AGPLv3 | Chosen by Michael on 2026-12-01. A paid, closed version later needs a JUCE license. |
+
+## Sound
+
+| Piece | Choice | Why |
+|---|---|---|
+| Built-in amp | Neural Amp Modeler Core (MIT), with Eigen | Plays amp captures (`.nam` files). Open source, and the same files work in many other tools. |
+| Built-in room | Convolution, with JUCE's own module (candidate) | Plays a recording of a real room (an impulse response, a `.wav` file). It is the closest thing to a room mic. |
+| Plugins loaded in the slots | VST3 on every system, AU on the Mac, through JUCE's hosting classes | CLAP and LV2 hosting are out of version 1. |
+| Plugin scan | In a separate process | A plugin that crashes while it is scanned must not take the DAW down. |
+
+Sound rules that the code must keep:
+
+- The audio callback never waits: no memory allocation, no locks, no files, no network, no logging.
+- The clean path is delayed to match the amp path, and the total delay is reported to the DAW. Both update when a loaded plugin changes its delay.
+- The built-in amp and room add no delay.
+- Amp captures are made at one sample rate. Convert when the DAW runs at another.
+
+## Screen
+
+| Piece | Choice | Why |
+|---|---|---|
+| Drawing | JUCE components with vector drawing (candidate) | The mockup's icons are simple paths that redraw from a value. The same math moves to C++. |
+| Fonts | Outfit and Unbounded, bundled | Both have the SIL Open Font License. |
+| Scaling | One layout at 960 by 628, scaled from 75% to 200% | Matches the mockup, and gives big targets on a touch screen. |
+
+## Building and checking
+
+| Piece | Choice | Why |
+|---|---|---|
+| Automatic builds | GitHub Actions, on Mac, Windows and Linux | Every change is built on all three. |
+| Plugin check | pluginval (candidate) | A free tool that loads a plugin the way a strict DAW does. |
+| Test machines | Mac mini M2 Pro (Bitwig, Reaper), Lenovo (Windows), Dell (Debian) | Michael's own machines. |
+
+## Installers
+
+| System | Choice |
+|---|---|
+| Mac | A signed `.pkg` that Apple has checked (notarized), for Apple silicon and Intel |
+| Windows | An installer program (Inno Setup is the candidate). Signing is an open question. |
+| Linux | A `.deb` for Debian and Ubuntu, and a plain archive |
+
+Secrets for signing live in GitHub's secret store and in environment variables: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`. Never in a file.

@@ -1,0 +1,572 @@
+<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Split Mix design: 2-logo-colors-sound-path</title><style>
+:root{ --foreground:#1b1c20; --muted-foreground:#666a76; --border:#d6d8de; --radius:12px;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif; }
+@media (prefers-color-scheme: dark){ :root{ --foreground:#e7e8ed; --muted-foreground:#9a9da8; --border:#34363d; } html{ background:#101114; } }
+body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Unbounded:wght@300;400&display=swap');
+
+/* Theme tokens. Amp and Room use the two Noise Meld logo colors. Clean has no color. */
+.th-light{
+  --bg:#E3E5EA; --tile:#ECEEF2; --ink:#2A2C34; --muted:#7F8390;
+  --hi:rgba(255,255,255,.95); --lo:rgba(104,111,130,.34);
+  --ihi:rgba(255,255,255,.9); --ilo:rgba(104,111,130,.32);
+  --line:rgba(42,44,52,.07); --tick:rgba(42,44,52,.18);
+  --clean:#343741; --room-line:#2F5FDF;
+}
+.th-dark{
+  --bg:#1B1C20; --tile:#25262C; --ink:#E7E8ED; --muted:#8A8D98;
+  --hi:rgba(255,255,255,.055); --lo:rgba(0,0,0,.62);
+  --ihi:rgba(255,255,255,.05); --ilo:rgba(0,0,0,.6);
+  --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.16);
+  --clean:#DADCE3; --room-line:#5C83F2;
+}
+.th-light,.th-dark{ --amp:#DF5F2F; --room:#2F5FDF; }
+
+.pl{
+  font-family:'Outfit',ui-rounded,'SF Pro Rounded',-apple-system,system-ui,sans-serif;
+  width:960px; height:628px; position:relative; border-radius:26px; overflow:hidden;
+  background:var(--bg); color:var(--ink);
+  user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent;
+  transition:background-color .35s, color .35s;
+}
+.pl button{ font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; }
+.pl :focus-visible{ outline:2px solid var(--room-line); outline-offset:3px; }
+
+/* Header */
+.hd{ height:62px; display:grid; grid-template-columns:240px 1fr 240px; align-items:center; padding:0 24px; }
+.hd .left{ display:flex; align-items:center; gap:12px; }
+.nm{ width:40px; height:40px; border-radius:12px; display:grid; place-items:center; background:var(--tile)!important;
+  box-shadow:4px 4px 9px var(--lo),-4px -4px 9px var(--hi); transition:box-shadow .15s, background-color .35s; }
+.nm:active{ box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
+.nm img{ width:24px; height:24px; display:block; pointer-events:none; }
+.brand{ font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:400; font-size:12.5px; letter-spacing:.06em; opacity:.85; }
+.preset{ justify-self:center; display:flex; align-items:center; gap:4px; height:38px; width:380px; border-radius:19px;
+  box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); padding:0 6px; }
+.preset .pname{ flex:1; text-align:center; font-size:14.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.preset .chev{ width:34px; height:30px; border-radius:15px; display:grid; place-items:center; color:var(--muted); }
+.preset .chev svg{ width:16px; height:16px; }
+.hicons{ justify-self:end; display:flex; gap:10px; }
+.ib{ width:36px; height:36px; border-radius:18px; display:grid; place-items:center; color:var(--muted);
+  box-shadow:3px 3px 8px var(--lo),-3px -3px 8px var(--hi); background:var(--tile)!important; }
+.ib svg{ width:18px; height:18px; }
+
+.word{ text-align:center; font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:300; font-size:30px;
+  letter-spacing:.01em; line-height:1; margin:2px 0 16px; }
+.word .logo svg{ width:40px; height:40px; display:inline-block; vertical-align:middle; margin:0 10px 0 0; transform:translateY(-4px); overflow:visible; }
+
+/* Layout: the sound goes left to right. In, Rig, Mix, Out. */
+.grid{ display:grid; grid-template-columns:128px 208px 1fr 128px; gap:14px; padding:0 24px 24px; height:476px; }
+.panel{ border-radius:22px; border:1px solid var(--line); padding:10px 12px 12px;
+  box-shadow:inset 2px 2px 6px var(--ilo), inset -2px -2px 6px var(--ihi); position:relative; min-height:0; }
+.panel h3{ margin:0 0 8px 4px; font-size:13px; font-weight:500; color:var(--muted); letter-spacing:.01em; line-height:22px; }
+.ph{ display:flex; justify-content:space-between; align-items:center; margin:0 0 8px 0; height:22px; }
+.ph h3{ margin:0 0 0 4px; }
+
+/* Raised tile */
+.tile{ background:var(--tile); border-radius:20px; position:relative; touch-action:none;
+  box-shadow:7px 7px 16px var(--lo),-7px -7px 16px var(--hi); transition:box-shadow .15s, background-color .35s; }
+.tile.press{ box-shadow:inset 3px 3px 8px var(--ilo), inset -3px -3px 8px var(--ihi); }
+
+/* Knob tiles */
+.ctl{ display:flex; flex-direction:column; align-items:center; gap:9px; }
+.ctl .tile{ width:96px; height:96px; display:grid; place-items:center; cursor:ns-resize; }
+.ctl .tile .ic svg{ width:60px; height:60px; display:block; overflow:visible; }
+.ctl .lab{ font-size:14px; font-weight:500; text-align:center; }
+.ctl .lab small, .barc .lab small{ display:block; text-align:center; font-size:11.5px; font-weight:400; color:var(--muted); margin-top:1px; font-variant-numeric:tabular-nums; }
+.bub{ position:absolute; top:-12px; left:50%; transform:translate(-50%,-6px); opacity:0; pointer-events:none;
+  font-size:12.5px; font-weight:600; padding:4px 9px; border-radius:11px; background:var(--ink); color:var(--bg);
+  font-variant-numeric:tabular-nums; white-space:nowrap; transition:opacity .15s, transform .15s; z-index:3; }
+.bub.show{ opacity:1; transform:translate(-50%,-14px); }
+
+/* In and Out columns */
+.io{ display:flex; flex-direction:column; align-items:center; }
+.io h3{ align-self:flex-start; }
+.vm{ flex:1; min-height:0; width:100%; margin-top:14px; display:flex; flex-direction:column; align-items:center; gap:7px; }
+.vm .pair{ flex:1; min-height:0; display:flex; gap:5px; }
+.vm .groove{ width:9px; border-radius:5px; position:relative; overflow:hidden;
+  box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
+.vm .fill{ position:absolute; inset:0; background:linear-gradient(to top, var(--ink) 0%, var(--ink) 74%, var(--amp) 93%); opacity:.82; transition:clip-path .2s; }
+.vm .read{ font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+
+/* Rig slots */
+.rig{ display:flex; flex-direction:column; }
+.rig .slots{ flex:1; min-height:0; display:grid; grid-template-rows:1fr 1fr; gap:14px; }
+.slot{ padding:12px; display:flex; flex-direction:column; min-height:0; }
+.slot .top{ display:flex; justify-content:space-between; align-items:center; }
+.slot .kind{ font-size:12px; color:var(--muted); }
+.pw{ width:28px; height:28px; border-radius:14px; display:grid; place-items:center;
+  box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
+.pw i{ width:9px; height:9px; border-radius:50%; background:var(--amp); box-shadow:0 0 8px var(--amp); display:block; }
+.slot.room .pw i{ background:var(--room-line); box-shadow:0 0 8px var(--room-line); }
+.slot .sico svg{ width:44px; height:44px; display:block; margin:2px 0 2px; }
+.slot .name{ font-size:15px; font-weight:500; line-height:1.2; }
+.slot .meta{ font-size:11.5px; color:var(--muted); margin-top:2px; }
+.slot .btns{ margin-top:auto; display:flex; gap:6px; }
+.pill{ flex:1; height:38px; border-radius:19px; font-size:13.5px!important; font-weight:500!important; background:var(--tile)!important;
+  box-shadow:3px 3px 8px var(--lo),-3px -3px 8px var(--hi); }
+.pill:active{ box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
+.pill.step{ flex:0 0 38px; display:grid; place-items:center; color:var(--muted)!important; }
+.pill.step svg{ width:14px; height:14px; pointer-events:none; }
+.slot.off .sico, .slot.off .name{ opacity:.35; }
+.slot.off .pw i{ background:var(--muted)!important; box-shadow:none!important; }
+.slot.empty .sico svg{ opacity:.5; }
+.slot.empty .name{ color:var(--muted); font-weight:400; }
+.slot.missing .name{ color:#E5484D; }
+
+/* Mix bars */
+.mix{ display:flex; flex-direction:column; }
+.match{ display:flex; align-items:center; gap:9px; font-size:13px!important; font-weight:500!important; height:30px; }
+.sw{ width:46px; height:26px; border-radius:13px; position:relative; display:block; box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
+.sw i{ position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:10px; background:var(--tile); box-shadow:2px 2px 5px var(--lo); transition:left .15s, background-color .15s; }
+.sw.on i{ left:23px; background:var(--amp); }
+.bars{ flex:1; min-height:0; display:flex; justify-content:space-around; align-items:stretch; padding:6px 6px 0; touch-action:none; cursor:ns-resize; }
+.barc{ display:flex; flex-direction:column; align-items:center; gap:9px; width:112px; }
+.bt{ flex:1; width:104px; border-radius:26px; position:relative; }
+.bt .track{ position:absolute; left:12px; right:12px; top:84px; bottom:12px; border-radius:18px; overflow:hidden;
+  box-shadow:inset 3px 3px 7px var(--ilo), inset -3px -3px 7px var(--ihi); }
+.bt .track::before{ content:''; position:absolute; inset:0;
+  background:repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1.5px), var(--tick) calc(25% - 1.5px), var(--tick) 25%) right 0 top 0 / 9px 100% no-repeat; }
+.bt .fill{ position:absolute; left:0; right:0; bottom:0; border-radius:16px; transition:height .06s linear, opacity .2s, filter .2s; }
+.bt .fill::after{ content:''; position:absolute; left:10px; right:10px; top:6px; height:3px; border-radius:2px; background:rgba(255,255,255,.85); }
+.barc[data-k="clean"] .fill{ background:linear-gradient(to top, color-mix(in srgb, var(--clean) 96%, transparent), color-mix(in srgb, var(--clean) 58%, transparent)); }
+.barc[data-k="amp"] .fill{ background:linear-gradient(to top, color-mix(in srgb, var(--amp) 96%, transparent), color-mix(in srgb, var(--amp) 58%, transparent)); }
+.barc[data-k="room"] .fill{ background:linear-gradient(to top, color-mix(in srgb, var(--room) 96%, transparent), color-mix(in srgb, var(--room) 58%, transparent)); }
+.barc[data-k="clean"] .fill::after{ background:var(--bg); opacity:.75; }
+.bt .ic{ position:absolute; top:12px; left:0; right:0; display:grid; place-items:center; pointer-events:none; transition:opacity .2s; }
+.bt .ic svg{ width:58px; height:58px; overflow:visible; }
+.bt .bub{ top:-6px; }
+.barc .lab{ font-size:14px; font-weight:500; text-align:center; }
+.barc.muted .fill{ filter:grayscale(1); opacity:.3; }
+.barc.muted .ic{ opacity:.28; }
+
+/* Sheets */
+.sheet-wrap{ position:absolute; inset:0; background:rgba(10,11,14,.28); display:none; place-items:center; z-index:10; }
+.sheet-wrap.open{ display:grid; }
+.sheet{ width:560px; max-height:520px; border-radius:24px; background:var(--bg); padding:16px 18px 18px;
+  box-shadow:14px 14px 34px var(--lo),-10px -10px 26px var(--hi); display:flex; flex-direction:column; }
+.sheet .sh-top{ display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.sheet .sh-top b{ font-size:17px; font-weight:500; }
+.sheet .done{ height:36px; padding:0 18px; border-radius:18px; font-size:13.5px; font-weight:500;
+  box-shadow:3px 3px 8px var(--lo),-3px -3px 8px var(--hi); background:var(--tile)!important; }
+.seg{ display:flex; border-radius:19px; padding:4px; gap:4px; box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
+.seg button{ flex:1; height:32px; border-radius:16px; font-size:13px; font-weight:500; color:var(--muted); white-space:nowrap; padding:0 10px; }
+.seg button.on{ background:var(--tile)!important; color:var(--ink); box-shadow:2px 2px 6px var(--lo),-2px -2px 6px var(--hi); }
+.list{ overflow:auto; display:grid; gap:6px; padding:4px 2px; margin-top:10px; }
+.rowp{ display:grid; grid-template-columns:1fr auto 20px; align-items:center; gap:10px; min-height:46px; padding:4px 14px; border-radius:16px; text-align:left; }
+.rowp:hover{ background:var(--tile)!important; }
+.rowp.sel{ background:var(--tile)!important; box-shadow:3px 3px 8px var(--lo),-3px -3px 8px var(--hi); }
+.rowp b{ font-weight:500; font-size:14px; display:block; }
+.rowp span{ font-size:12px; color:var(--muted); }
+.rowp .ck{ color:var(--amp); font-weight:600; }
+.sheet .foot{ margin-top:10px; align-self:flex-start; font-size:13px!important; color:var(--muted)!important; padding:6px 8px!important; border-radius:10px; }
+.set{ display:grid; gap:14px; overflow:auto; padding-right:4px; }
+.set .grp > b{ display:block; font-size:13px; font-weight:500; color:var(--muted); margin:0 0 7px 4px; }
+.tg{ display:flex; align-items:center; justify-content:space-between; height:40px; padding:0 6px 0 12px; font-size:13.5px; }
+.note{ font-size:12.5px; color:var(--muted); padding:0 6px; line-height:1.4; margin:0; }
+.midi{ display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; padding:0 6px 0 12px; }
+.midi div{ display:flex; justify-content:space-between; align-items:center; height:34px; font-size:13.5px; }
+.midi .cc{ height:28px; padding:0 12px; border-radius:14px; font-size:12.5px!important; font-variant-numeric:tabular-nums; color:var(--muted)!important;
+  box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
+.midi .cc.learn{ color:var(--amp)!important; }
+
+.toast{ position:absolute; left:50%; bottom:18px; transform:translate(-50%,12px); opacity:0; pointer-events:none;
+  background:var(--ink); color:var(--bg); font-size:13px; font-weight:500; padding:8px 16px; border-radius:18px; transition:opacity .2s, transform .2s; z-index:20; white-space:nowrap; }
+.toast.show{ opacity:1; transform:translate(-50%,0); }
+
+/* Stage scaling */
+.stage{ position:relative; width:100%; }
+.scaler{ transform-origin:top left; position:absolute; top:0; left:0; }
+@media (prefers-reduced-motion: reduce){ .pl *, .pl{ transition:none!important; } }
+
+/* Mute and Solo under each bar */
+.ms{ display:flex; gap:6px; }
+.ms button{ width:52px; height:36px; border-radius:18px; font-size:12.5px!important; font-weight:500!important; color:var(--muted)!important;
+  background:var(--tile)!important; box-shadow:3px 3px 7px var(--lo),-3px -3px 7px var(--hi); transition:background-color .15s, color .15s; }
+.ms .m.on{ background:var(--ink)!important; color:var(--bg)!important; box-shadow:none; }
+.ms .s.on{ background:#FFD42A!important; color:#2A2C34!important; box-shadow:none; }
+</style><script>(function(){
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const f1=n=>n.toFixed(1);
+const sv=inner=>`<svg viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+const NM='data:image/png;base64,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';
+
+/* Icons. Each layer icon redraws from its value, 0 to 1. */
+const IC={
+  clean(v,col='var(--clean)'){
+    const A=3+31*v; let d='';
+    for(let i=0;i<=60;i++){const x=12+76*i/60,y=50-A*Math.sin(i/60*Math.PI*3); d+=(i?'L':'M')+f1(x)+' '+f1(y);}
+    return sv(`<path d="${d}" stroke="${col}" stroke-width="4.5"/>`);
+  },
+  amp(v,col='var(--amp)'){
+    /* A loudspeaker horn. Its sound waves grow and spread as the value rises. */
+    let s=`<rect x="10" y="41" width="12" height="18" rx="3" stroke="${col}" stroke-width="4.5"/><path d="M22 44 L50 28 V72 L22 56 Z" stroke="${col}" stroke-width="4.5"/><ellipse cx="50" cy="50" rx="5" ry="22" stroke="${col}" stroke-width="4.5"/><line x1="30" y1="60" x2="27" y2="74" stroke="${col}" stroke-width="4.5"/>`;
+    for(let i=0;i<3;i++){
+      const t=clamp(v*3-i); if(t<=0) continue;
+      const r=16+i*11, a=Math.PI/5*(0.6+0.4*t);
+      const x1=52+r*Math.cos(-a),y1=50+r*Math.sin(-a),x2=52+r*Math.cos(a),y2=50+r*Math.sin(a);
+      s+=`<path d="M${f1(x1)} ${f1(y1)} A${r} ${r} 0 0 1 ${f1(x2)} ${f1(y2)}" stroke="${col}" stroke-width="4.5" opacity="${(0.25+0.75*t).toFixed(2)}"/>`;
+    }
+    return sv(s);
+  },
+  room(v,col='var(--room-line)'){
+    let s='';
+    for(let k=3;k>=0;k--){
+      let op=1; const size=24+k*15*(0.55+0.45*v);
+      if(k>0){const t=clamp(v*3-(k-1)); if(t<=0) continue; op=t*(1-0.2*k);}
+      const x=50-size/2;
+      s+=`<rect x="${f1(x)}" y="${f1(x)}" width="${f1(size)}" height="${f1(size)}" rx="${4+k*3}" stroke="${col}" stroke-width="4.5" opacity="${op.toFixed(2)}"/>`;
+    }
+    return sv(s+`<circle cx="50" cy="50" r="4" fill="${col}"/>`);
+  },
+  drive(v,col='var(--ink)'){
+    const g=0.35+9*v,n=Math.tanh(g); let d='';
+    for(let i=0;i<=80;i++){const x=12+76*i/80,y=50-30*Math.tanh(g*Math.sin(i/80*Math.PI*4))/n; d+=(i?'L':'M')+f1(x)+' '+f1(y);}
+    return sv(`<path d="${d}" stroke="${col}" stroke-width="4.5"/>`);
+  },
+  out(v,col='var(--ink)'){
+    const p=[.45,.72,1,.72,.45]; let s='';
+    p.forEach((q,i)=>{const h=6+58*v*q,x=26+i*12; s+=`<line x1="${x}" y1="${f1(50+h/2)}" x2="${x}" y2="${f1(50-h/2)}" stroke="${col}" stroke-width="6"/>`;});
+    return sv(s);
+  },
+  head(col='var(--amp)'){
+    return sv(`<rect x="12" y="26" width="76" height="50" rx="9" stroke="${col}" stroke-width="4.5"/><line x1="12" y1="42" x2="88" y2="42" stroke="${col}" stroke-width="3"/><circle cx="24" cy="34" r="2.6" fill="${col}"/><circle cx="34" cy="34" r="2.6" fill="${col}"/><circle cx="44" cy="34" r="2.6" fill="${col}"/><line x1="24" y1="53" x2="76" y2="53" stroke="${col}" stroke-width="3" opacity=".55"/><line x1="24" y1="61" x2="76" y2="61" stroke="${col}" stroke-width="3" opacity=".55"/><line x1="24" y1="69" x2="76" y2="69" stroke="${col}" stroke-width="3" opacity=".55"/>`);
+  },
+  hall(col='var(--room-line)'){
+    let s=`<path d="M14 80 H86 V28" stroke="${col}" stroke-width="4.5"/><circle cx="30" cy="64" r="4.5" fill="${col}"/>`;
+    [14,26,38].forEach((r,i)=>{const a1=-80*Math.PI/180,a2=8*Math.PI/180,x1=30+r*Math.cos(a1),y1=64+r*Math.sin(a1),x2=30+r*Math.cos(a2),y2=64+r*Math.sin(a2);
+      s+=`<path d="M${f1(x1)} ${f1(y1)} A${r} ${r} 0 0 1 ${f1(x2)} ${f1(y2)}" stroke="${col}" stroke-width="4" opacity="${(1-i*0.25).toFixed(2)}"/>`;});
+    return sv(s);
+  },
+  plus(col='var(--muted)'){
+    return sv(`<rect x="16" y="16" width="68" height="68" rx="14" stroke="${col}" stroke-width="3.5" stroke-dasharray="6 7"/><line x1="50" y1="36" x2="50" y2="64" stroke="${col}" stroke-width="4.5"/><line x1="36" y1="50" x2="64" y2="50" stroke="${col}" stroke-width="4.5"/>`);
+  },
+  warn(col='#E5484D'){
+    return sv(`<path d="M50 18 L86 80 H14 Z" stroke="${col}" stroke-width="4.5"/><line x1="50" y1="42" x2="50" y2="60" stroke="${col}" stroke-width="5"/><circle cx="50" cy="70" r="3" fill="${col}"/>`);
+  },
+  logo(){
+    /* The Split Mix logo: the 1987 horn, with one sound wave per layer. */
+    const arc=(r,col)=>{const a=Math.PI/4.2,x1=50+r*Math.cos(-a),y1=50+r*Math.sin(-a),x2=50+r*Math.cos(a),y2=50+r*Math.sin(a);
+      return `<path d="M${f1(x1)} ${f1(y1)} A${r} ${r} 0 0 1 ${f1(x2)} ${f1(y2)}" stroke="${col}" stroke-width="5.5"/>`;};
+    return sv(`<rect x="6" y="40" width="12" height="20" rx="3" fill="var(--amp)"/><path d="M18 43 L46 26 V74 L18 57 Z" fill="var(--amp)"/><ellipse cx="46" cy="50" rx="5" ry="24" fill="var(--amp)"/><line x1="27" y1="60" x2="23" y2="76" stroke="var(--amp)" stroke-width="5"/>`+arc(16,'var(--clean)')+arc(27,'var(--amp)')+arc(38,'var(--room-line)'));
+  }
+};
+const UI={
+  gear:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>`,
+  info:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.01"/></svg>`,
+  save:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10M7.5 9.5L12 14l4.5-4.5M5 17v2.5h14V17"/></svg>`,
+  left:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`,
+  right:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>`
+};
+
+/* Built-in sounds (working names) and example plugins from the user's computer. */
+const B={
+  amp:[{name:'Tweed combo',note:'Warm, breaks up early'},{name:'Black panel clean',note:'Bright, with lots of headroom'},{name:'British crunch',note:'Mid-heavy rock crunch'},{name:'Chime top boost',note:'Jangly, with a sharp edge'},{name:'High gain stack',note:'Thick and heavy'},{name:'Bass tube head',note:'Round low end for bass synths'}],
+  room:[{name:'Small studio',note:'Tight and close'},{name:'Wood room',note:'Warm, medium size'},{name:'Tiled room',note:'Bright and hard'},{name:'Garage',note:'Boxy and raw'},{name:'Large hall',note:'Long and wide'},{name:'Stairwell',note:'Tall, ringing echo'}]
+};
+const P={
+  amp:[{name:'UADx Showtime 64 Tube Amp',maker:'Universal Audio',lat:0.7},{name:'Guitar Rig 7',maker:'Native Instruments',lat:2.9},{name:'Dirt',maker:'Baby Audio',lat:0}],
+  room:[{name:'Crystalline',maker:'Baby Audio',lat:0},{name:'SpaceBlender',maker:'Soundtoys',lat:0},{name:'UADx Pure Plate Reverb',maker:'Universal Audio',lat:0.6},{name:'SSL Native FlexVerb',maker:'Solid State Logic',lat:0}]
+};
+const PRESETS=['Warm tweed, small room','Clean with a little air','Big amp, big hall','Dry amp only','Synth through a combo'];
+const DEF={clean:.7,amp:.6,room:.35,input:.5,output:2/3};
+const KEYS=['clean','amp','room'];
+const NAME={clean:'Clean',amp:'Amp',room:'Room'};
+const fmtPct=v=>Math.round(v*100)+'%';
+const fmtDb=d=>d<-80?'Silent':(d>0.05?'+':'')+(Math.abs(d)<0.05?'0.0':d.toFixed(1).replace('-','−'))+' dB';
+const inDb=v=>-24+48*v, outDbOf=v=>-24+36*v;
+const builtin=(k,i)=>({src:'builtin',i,name:B[k][i].name,note:B[k][i].note,lat:0,on:true,state:'loaded'});
+
+function plugin(el,opt={}){
+  const S={theme:'light',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
+    mute:{clean:false,amp:false,room:false},solo:{clean:false,amp:false,room:false},
+    input:DEF.input,output:DEF.output,match:true,
+    slots:{amp:builtin('amp',0),room:builtin('room',0)},
+    preset:0,outs:{clean:true,amp:true,room:false},feed:0,size:1};
+  if(opt.state){const st=opt.state; Object.keys(st).forEach(k=>{
+    if(['lv','mute','solo','outs'].includes(k)) Object.assign(S[k],st[k]);
+    else if(k==='slots') Object.keys(st.slots).forEach(j=>{S.slots[j]=Object.assign({},S.slots[j],st.slots[j]);});
+    else S[k]=st[k]; });}
+  const live=!!opt.interactive;
+
+  const ctl=(k,label)=>`<div class="ctl" data-k="${k}"><div class="tile" tabindex="${live?0:-1}" role="slider" aria-label="${label}"><div class="ic"></div><div class="bub"></div></div><div class="lab">${label}<small></small></div></div>`;
+  const vm=`<div class="vm"><div class="pair"><div class="groove"><div class="fill"></div></div><div class="groove"><div class="fill"></div></div></div><div class="read"></div></div>`;
+  const slot=k=>`<div class="tile slot ${k}" data-s="${k}"><div class="top"><span class="kind">${k==='amp'?'Amp and cab':'Room'}</span><button class="pw" aria-label="Turn the ${k} on or off"><i></i></button></div><div class="sico"></div><div class="name"></div><div class="meta"></div><div class="btns"></div></div>`;
+  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"><div class="track"><div class="fill"></div></div><div class="ic"></div><div class="bub"></div></div><div class="lab">${NAME[k]}<small></small></div><div class="ms"><button class="m" aria-label="Mute ${NAME[k]}">Mute</button><button class="s" aria-label="Solo ${NAME[k]}">Solo</button></div></div>`;
+  el.innerHTML=`<div class="pl th-${S.theme}">
+  <header class="hd">
+    <div class="left"><button class="nm" aria-label="Switch between light and dark" title="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button><span class="brand">noise meld</span></div>
+    <div class="preset"><button class="chev prev" aria-label="Previous preset">${UI.left}</button><span class="pname"></span><button class="chev next" aria-label="Next preset">${UI.right}</button></div>
+    <div class="hicons"><button class="ib sv" aria-label="Save preset">${UI.save}</button><button class="ib info" aria-label="About">${UI.info}</button><button class="ib gear" aria-label="Settings">${UI.gear}</button></div>
+  </header>
+  <div class="word"><span class="logo">${IC.logo()}</span>split mix</div>
+  <main class="grid">
+    <section class="panel io in"><h3>In</h3>${ctl('input','Input')}${vm}</section>
+    <section class="panel rig"><h3>Rig</h3><div class="slots">${slot('amp')}${slot('room')}</div></section>
+    <section class="panel mix"><div class="ph"><h3>Mix</h3><button class="match" role="switch"><span>Level match</span><span class="sw"><i></i></span></button></div>
+      <div class="bars" role="group" aria-label="Mix bars">${KEYS.map(bar).join('')}</div></section>
+    <section class="panel io out"><h3>Out</h3>${ctl('output','Output')}${vm}</section>
+  </main>
+  <div class="sheet-wrap"><div class="sheet"></div></div>
+  <div class="toast"></div>
+</div>`;
+  const root=el.firstElementChild, $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
+
+  const anySolo=()=>KEYS.some(k=>S.solo[k]);
+  const audible=k=>!S.mute[k]&&(!anySolo()||S.solo[k]);
+  const slotOn=k=>S.slots[k].on&&S.slots[k].state==='loaded';
+  function outDb(){
+    const lv=k=>audible(k)?S.lv[k]:0;
+    const c=lv('clean'), a=lv('amp')*(slotOn('amp')?1:0), r=lv('room')*(slotOn('room')?1:0);
+    if(c+a+r<1e-4) return -90;
+    let pre;
+    if(S.match) pre=-12;
+    else {const g=Math.pow(10,inDb(S.input)*0.35/20); pre=20*Math.log10(Math.sqrt(c*c+Math.pow(a*1.9*g,2)+Math.pow(r*0.8,2)))-9;}
+    return pre+outDbOf(S.output);
+  }
+  const val=k=>k==='input'?S.input:S.output;
+  const valText=k=>k==='input'?fmtDb(inDb(S.input)):fmtDb(outDbOf(S.output));
+  const setVal=(k,v)=>{ if(k==='input') S.input=clamp(v); else S.output=clamp(v); };
+  const setLayer=(k,v)=>{ S.lv[k]=clamp(v); };
+  const meter=(sel,d)=>{ const h=clamp((d+60)/66)*100;
+    $$(sel+' .fill').forEach((f,j)=>{const hh=Math.max(0,h-(j?1.4:0)); f.style.clipPath=`inset(${(100-hh).toFixed(1)}% 0 0 0 round 5px)`;});
+    $(sel+' .read').textContent=fmtDb(d); };
+
+  function paint(){
+    root.className='pl th-'+S.theme;
+    $$('.ctl').forEach(c=>{const k=c.dataset.k, v=val(k);
+      c.querySelector('.ic').innerHTML=k==='input'?IC.drive(v):IC.out(v);
+      c.querySelector('small').textContent=valText(k);
+      c.querySelector('.tile').setAttribute('aria-valuetext',valText(k));
+    });
+    $$('.barc').forEach(c=>{const k=c.dataset.k, v=S.lv[k];
+      c.classList.toggle('muted',!audible(k));
+      c.querySelector('.fill').style.height=(v*100)+'%';
+      c.querySelector('.ic').innerHTML=IC[k](v);
+      c.querySelector('small').textContent=fmtPct(v);
+      c.querySelector('.bt').setAttribute('aria-valuetext',fmtPct(v));
+      c.querySelector('.m').classList.toggle('on',S.mute[k]); c.querySelector('.m').setAttribute('aria-pressed',S.mute[k]);
+      c.querySelector('.s').classList.toggle('on',S.solo[k]); c.querySelector('.s').setAttribute('aria-pressed',S.solo[k]);
+    });
+    $('.match .sw').classList.toggle('on',S.match); $('.match').setAttribute('aria-checked',S.match);
+    meter('.in',-18+inDb(S.input)); meter('.out',outDb());
+    $('.pname').textContent=PRESETS[S.preset];
+    ['amp','room'].forEach(k=>{const s=S.slots[k], t=$('.slot.'+k);
+      t.classList.toggle('off',!s.on); t.classList.toggle('empty',s.state==='empty'); t.classList.toggle('missing',s.state==='missing');
+      t.querySelector('.sico').innerHTML=s.state==='empty'?IC.plus():s.state==='missing'?IC.warn():(k==='amp'?IC.head():IC.hall());
+      t.querySelector('.name').textContent=s.state==='empty'?(k==='amp'?'No amp loaded':'No room loaded'):s.name;
+      t.querySelector('.meta').textContent=s.state==='empty'?'Tap Load to pick one':s.state==='missing'?'Not installed on this computer':!s.on?'Off':
+        s.src==='builtin'?'Built in':s.src==='file'?'From a file':(s.maker+(s.lat?`, ${s.lat} ms`:''));
+      const step=d=>`<button class="pill step" data-a="${d}" aria-label="${d==='prev'?'Previous':'Next'} built-in ${k==='amp'?'amp':'room'}">${d==='prev'?UI.left:UI.right}</button>`;
+      t.querySelector('.btns').innerHTML=s.state==='empty'?`<button class="pill" data-a="chg">Load</button>`:
+        s.state==='missing'?`<button class="pill" data-a="chg">Replace</button>`:
+        s.src==='builtin'?step('prev')+`<button class="pill" data-a="chg">Change</button>`+step('next'):
+        s.src==='plugin'?`<button class="pill" data-a="open">Open</button><button class="pill" data-a="chg">Change</button>`:
+        `<button class="pill" data-a="chg">Change</button>`;
+    });
+  }
+
+  let tt; function toast(m){const t=$('.toast'); t.textContent=m; t.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove('show'),2000);}
+
+  /* Sheets */
+  const wrap=$('.sheet-wrap'), sheet=$('.sheet');
+  function close(){wrap.classList.remove('open');}
+  function picker(k,tab){
+    const cur=S.slots[k], what=k==='amp'?'amp':'room';
+    tab=tab==null?(cur.src==='plugin'?1:cur.src==='file'?2:0):tab;
+    const sel=(src,name)=>cur.state==='loaded'&&cur.src===src&&cur.name===name;
+    let rows='';
+    if(tab===0) rows=B[k].map((p,i)=>`<button class="rowp ${sel('builtin',p.name)?'sel':''}" data-i="${i}"><div><b>${p.name}</b><span>${p.note}</span></div><span></span><span class="ck">${sel('builtin',p.name)?'✓':''}</span></button>`).join('');
+    else if(tab===1) rows=P[k].map((p,i)=>`<button class="rowp ${sel('plugin',p.name)?'sel':''}" data-i="${i}"><div><b>${p.name}</b><span>${p.maker}</span></div><span>${p.lat?p.lat+' ms':''}</span><span class="ck">${sel('plugin',p.name)?'✓':''}</span></button>`).join('');
+    else rows=`<button class="rowp" data-i="0"><div><b>${k==='amp'?'Choose an amp capture file':'Choose a room recording file'}</b><span>${k==='amp'?'A .nam file. Many free ones are shared online.':'An impulse response, as a .wav file.'}</span></div><span></span><span class="ck"></span></button>`;
+    sheet.innerHTML=`<div class="sh-top"><b>Choose the ${what}</b><button class="done">Done</button></div>
+      <div class="seg">${['Built in','Your plugins','From a file'].map((n,i)=>`<button class="${i===tab?'on':''}" data-t="${i}">${n}</button>`).join('')}</div>
+      <div class="list">${rows}</div>
+      <button class="foot">Leave this slot empty</button>`;
+    wrap.classList.add('open');
+    sheet.querySelector('.done').onclick=close;
+    sheet.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>picker(k,+b.dataset.t));
+    sheet.querySelector('.foot').onclick=()=>{S.slots[k]={src:'none',name:'',lat:0,on:true,state:'empty'}; paint(); close(); toast('The '+what+' slot is empty');};
+    sheet.querySelectorAll('.rowp').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;
+      if(tab===0) S.slots[k]=builtin(k,i);
+      else if(tab===1) S.slots[k]=Object.assign({src:'plugin',on:true,state:'loaded'},P[k][i]);
+      else S.slots[k]={src:'file',name:k==='amp'?'my-amp-capture.nam':'my-room.wav',lat:0,on:true,state:'loaded'};
+      paint(); close(); toast('Loaded '+S.slots[k].name);});
+  }
+  function settings(){
+    const lat=slotOn('amp')?S.slots.amp.lat:0;
+    const sw=(k,t)=>`<div class="tg"><span>${t}</span><button class="sw ${S.outs[k]?'on':''}" data-o="${k}" role="switch" aria-label="${t}"><i></i></button></div>`;
+    const seg=(key,opts,sel)=>`<div class="seg" data-g="${key}">${opts.map((n,i)=>`<button class="${i===sel?'on':''}" data-v="${i}">${n}</button>`).join('')}</div>`;
+    const cc=[['Clean',20],['Amp',21],['Room',22],['Input',23],['Output',24],['Level match',25]];
+    sheet.innerHTML=`<div class="sh-top"><b>Settings</b><button class="done">Done</button></div>
+      <div class="set">
+        <div class="grp"><b>MIDI control</b><div class="midi">${cc.map(c=>`<div><span>${c[0]}</span><button class="cc" data-cc="${c[1]}">CC ${c[1]}</button></div>`).join('')}</div>
+          <p class="note" style="margin-top:8px">Tap a number, then move a knob on your controller to learn it. Mute and Solo can be learned too. Every control is also a plugin parameter, so your DAW can automate and map it.</p></div>
+        <div class="grp"><b>Knobs for your own plugins</b><p class="note">A DAW cannot see inside a plugin you load here. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin. Open the plugin, tap Link, then touch the control you want.</p></div>
+        <div class="grp"><b>Extra outputs</b>${sw('clean','Clean on outputs 3 and 4')}${sw('amp','Amp on outputs 5 and 6')}${sw('room','Room on outputs 7 and 8')}<p class="note">The main mix is always on outputs 1 and 2. Some DAWs, such as Logic and Live, only show the main mix.</p></div>
+        <div class="grp"><b>The room hears</b>${seg('feed',['The amp','The amp and the clean synth'],S.feed)}</div>
+        <div class="grp"><b>Window size</b>${seg('size',['75%','100%','125%','150%','200%'],S.size)}</div>
+        <div class="grp"><b>Theme</b>${seg('theme',['Light','Dark','Follow the system'],S.theme==='light'?0:1)}</div>
+        <p class="note">${lat?`The clean sound waits ${lat} ms so it lines up with the amp. The DAW is told about the delay.`:'The amp adds no delay, so the clean sound plays as is.'}</p>
+      </div>`;
+    wrap.classList.add('open');
+    sheet.querySelector('.done').onclick=close;
+    sheet.querySelectorAll('.tg .sw').forEach(b=>b.onclick=()=>{const k=b.dataset.o; S.outs[k]=!S.outs[k]; b.classList.toggle('on',S.outs[k]);});
+    sheet.querySelectorAll('.cc').forEach(b=>b.onclick=()=>{const on=!b.classList.contains('learn');
+      sheet.querySelectorAll('.cc').forEach(x=>{x.classList.remove('learn'); x.textContent='CC '+x.dataset.cc;});
+      if(on){b.classList.add('learn'); b.textContent='Move a knob';}});
+    sheet.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+      const key=g.dataset.g, v=+b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+      if(key==='feed') S.feed=v; else if(key==='size') S.size=v; else if(key==='theme'){ if(v<2){S.theme=v?'dark':'light'; paint();} }
+    }));
+  }
+
+  paint();
+  if(!live) return {S,paint};
+
+  /* Input and Output tiles: drag up or down, wheel, arrows, double tap resets */
+  $$('.ctl').forEach(c=>{
+    const k=c.dataset.k, tile=c.querySelector('.tile'), bub=c.querySelector('.bub');
+    let sy=0,sv0=0,drag=false,lastTap=0,moved=false,hide;
+    const show=()=>{bub.textContent=valText(k); bub.classList.add('show'); clearTimeout(hide); hide=setTimeout(()=>bub.classList.remove('show'),900);};
+    tile.addEventListener('pointerdown',e=>{drag=true;moved=false;sy=e.clientY;sv0=val(k);tile.setPointerCapture(e.pointerId);tile.classList.add('press');show();});
+    tile.addEventListener('pointermove',e=>{if(!drag)return; const dy=sy-e.clientY; if(Math.abs(dy)>3) moved=true; setVal(k,sv0+dy/220*(e.shiftKey?0.25:1)); paint(); show();});
+    const up=()=>{if(!drag)return; drag=false; tile.classList.remove('press');
+      const now=Date.now(); if(!moved){ if(now-lastTap<320){ setVal(k,DEF[k]); paint(); show(); lastTap=0; } else lastTap=now; } };
+    tile.addEventListener('pointerup',up); tile.addEventListener('pointercancel',up);
+    tile.addEventListener('wheel',e=>{e.preventDefault(); setVal(k,val(k)-e.deltaY*0.0012); paint(); show();},{passive:false});
+    tile.addEventListener('keydown',e=>{const st={ArrowUp:.02,ArrowRight:.02,ArrowDown:-.02,ArrowLeft:-.02,PageUp:.1,PageDown:-.1}[e.key];
+      if(st!=null){e.preventDefault(); setVal(k,val(k)+st);} else if(e.key==='Home') setVal(k,0); else if(e.key==='End') setVal(k,1); else return; paint(); show();});
+  });
+
+  /* Mix bars: touch a bar to set it to that height. Slide across to set all three in one move. */
+  const barsEl=$('.bars');
+  let bdrag=false,lastI=-1,lastV=0,btap={t:0,i:-1},bmoved=false,bx=0,by=0;
+  const hit=e=>{const cs=$$('.barc .bt'); let best=0,bd=1e9;
+    cs.forEach((t,i)=>{const r=t.getBoundingClientRect(), d=Math.abs(e.clientX-(r.left+r.right)/2); if(d<bd){bd=d;best=i;}});
+    const tr=cs[best].querySelector('.track').getBoundingClientRect();
+    return [best, clamp(1-(e.clientY-tr.top)/tr.height)];};
+  const bub=i=>{const b=$$('.barc')[i].querySelector('.bub'); b.textContent=fmtPct(S.lv[KEYS[i]]); b.classList.add('show'); clearTimeout(b._h); b._h=setTimeout(()=>b.classList.remove('show'),900);};
+  const press=i=>$$('.barc .bt').forEach((t,j)=>t.classList.toggle('press',j===i));
+  function apply(e){const [i,v]=hit(e);
+    if(lastI>=0&&Math.abs(i-lastI)===2){const m=(i+lastI)/2; setLayer(KEYS[m],(v+lastV)/2); bub(m);}
+    setLayer(KEYS[i],v); bub(i); press(i); lastI=i; lastV=v; paint();}
+  barsEl.addEventListener('pointerdown',e=>{ if(e.target.closest('.ms')) return;
+    bdrag=true; bmoved=false; bx=e.clientX; by=e.clientY; barsEl.setPointerCapture(e.pointerId); lastI=-1;
+    const [i]=hit(e), now=Date.now();
+    if(btap.i===i&&now-btap.t<320){setLayer(KEYS[i],DEF[KEYS[i]]); paint(); bub(i); btap={t:0,i:-1}; bdrag=false; return;}
+    btap={t:now,i}; apply(e);});
+  barsEl.addEventListener('pointermove',e=>{if(!bdrag)return; if(Math.abs(e.clientX-bx)+Math.abs(e.clientY-by)>4) bmoved=true; apply(e);});
+  const bup=()=>{bdrag=false; press(-1); if(bmoved) btap={t:0,i:-1};};
+  barsEl.addEventListener('pointerup',bup); barsEl.addEventListener('pointercancel',bup);
+  $$('.barc').forEach((c,i)=>{const k=KEYS[i], t=c.querySelector('.bt');
+    t.addEventListener('wheel',e=>{e.preventDefault(); setLayer(k,S.lv[k]-e.deltaY*0.0012); paint(); bub(i);},{passive:false});
+    t.addEventListener('keydown',e=>{const st={ArrowUp:.02,ArrowRight:.02,ArrowDown:-.02,ArrowLeft:-.02,PageUp:.1,PageDown:-.1}[e.key];
+      if(st!=null){e.preventDefault(); setLayer(k,S.lv[k]+st);} else if(e.key==='Home') setLayer(k,0); else if(e.key==='End') setLayer(k,1);
+      else if(e.key==='m'||e.key==='M') S.mute[k]=!S.mute[k]; else if(e.key==='s'||e.key==='S') S.solo[k]=!S.solo[k]; else return; paint(); bub(i);});
+    c.querySelector('.m').onclick=()=>{S.mute[k]=!S.mute[k]; paint();};
+    c.querySelector('.s').onclick=()=>{S.solo[k]=!S.solo[k]; paint();};
+  });
+
+  $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; paint();};
+  $('.match').onclick=()=>{S.match=!S.match; paint(); toast(S.match?'Level match on: the mix stays at the same loudness':'Level match off: higher bars make a louder mix');};
+  $('.prev').onclick=()=>{S.preset=(S.preset+PRESETS.length-1)%PRESETS.length; paint();};
+  $('.next').onclick=()=>{S.preset=(S.preset+1)%PRESETS.length; paint();};
+  $('.sv').onclick=()=>toast('Saved the preset "'+PRESETS[S.preset]+'"');
+  $('.info').onclick=()=>toast('Design mockup. Nothing here makes sound yet.');
+  $('.gear').onclick=settings;
+  wrap.addEventListener('pointerdown',e=>{if(e.target===wrap) close();});
+  ['amp','room'].forEach(k=>{const t=$('.slot.'+k);
+    t.addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; const s=S.slots[k];
+      if(b.classList.contains('pw')){s.on=!s.on; paint(); toast((k==='amp'?'Amp':'Room')+(s.on?' on':' off, so that layer is silent')); return;}
+      const a=b.dataset.a;
+      if(a==='chg') picker(k);
+      else if(a==='open') toast('Opens the '+s.name+' window');
+      else if(a==='prev'||a==='next'){const n=B[k].length, i=(s.i+(a==='next'?1:n-1))%n, on=s.on; S.slots[k]=builtin(k,i); S.slots[k].on=on; paint();}
+    });
+  });
+  return {S,paint,picker,settings};
+}
+
+/* Put a plugin in a box and scale it to the box width. */
+function mount(box,opt={}){
+  box.classList.add('stage');
+  const sc=document.createElement('div'); sc.className='scaler'; box.appendChild(sc);
+  const api=plugin(sc,opt);
+  const fit=()=>{const s=opt.scale||Math.min(1,box.clientWidth/960); sc.style.transform=`scale(${s})`; box.style.height=(628*s)+'px';};
+  fit(); if(!opt.scale) new ResizeObserver(fit).observe(box);
+  return api;
+}
+window.TM={IC,UI,NM,mount,plugin,B,P};
+})();
+</script></head><body><style>
+.spec{ font-family:var(--font-sans); color:var(--foreground); }
+.spec h2{ font-size:17px; font-weight:600; margin:30px 0 4px; letter-spacing:-.005em; }
+.spec h2:first-child{ margin-top:2px; }
+.spec .lede{ font-size:14px; color:var(--muted-foreground); margin:0 0 12px; max-width:64ch; line-height:1.5; }
+.lg{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.lg > div{ border-radius:22px; background:var(--bg); padding:26px 10px 22px; display:flex; flex-direction:column; align-items:center; gap:14px; color:var(--ink); }
+.lg .big svg{ width:120px; height:120px; overflow:visible; display:block; }
+.lg .wm{ display:flex; align-items:center; gap:10px; font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:300; font-size:28px; }
+.lg .wm svg{ width:40px; height:40px; overflow:visible; transform:translateY(-3px); }
+.lg .by{ display:flex; align-items:center; gap:9px; font-family:'Unbounded','Outfit',system-ui,sans-serif; font-size:11.5px; letter-spacing:.06em; opacity:.85; }
+.lg .by img{ width:22px; height:22px; display:block; }
+.chips{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:12px; }
+.chip{ border:1px solid var(--border); border-radius:var(--radius); padding:10px 12px; font-size:13px; line-height:1.4; }
+.chip i{ display:block; height:26px; border-radius:8px; margin-bottom:8px; }
+.chip b{ display:block; font-weight:600; }
+.chip span{ color:var(--muted-foreground); font-size:12.5px; }
+.pair{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.cap{ font-size:12.5px; color:var(--muted-foreground); margin-top:6px; }
+.flow{ width:100%; height:auto; display:block; }
+.flow text{ font-family:var(--font-sans); font-size:12px; fill:var(--foreground); }
+.flow .sub{ fill:var(--muted-foreground); font-size:11px; }
+.flow .box{ fill:none; stroke:var(--border); stroke-width:1.2; }
+.flow .wire{ fill:none; stroke:var(--muted-foreground); stroke-width:1.3; }
+</style>
+<div class="spec">
+  <h2>Logo and colors</h2>
+  <p class="lede">The horn is the Split Mix logo. Its three sound waves are the three layers. The two colors come from the Noise Meld logo, and Clean has no color.</p>
+  <div class="lg">
+    <div class="th-light"><div class="big" data-l></div><div class="wm"><span data-l></span>split mix</div><div class="by"><img data-nm alt="">noise meld</div></div>
+    <div class="th-dark"><div class="big" data-l></div><div class="wm"><span data-l></span>split mix</div><div class="by"><img data-nm alt="">noise meld</div></div>
+  </div>
+  <div class="chips">
+    <div class="chip"><i style="background:linear-gradient(90deg,#343741 50%,#DADCE3 50%)"></i><b>Clean</b><span>No color. Dark gray on light, near white on dark.</span></div>
+    <div class="chip"><i style="background:#DF5F2F"></i><b>Amp</b><span>#DF5F2F, the Noise Meld orange.</span></div>
+    <div class="chip"><i style="background:#2F5FDF"></i><b>Room</b><span>#2F5FDF, the Noise Meld blue.</span></div>
+    <div class="chip"><i style="background:#FFD42A"></i><b>Solo</b><span>#FFD42A, the yellow from the yellow Noise Meld logo.</span></div>
+  </div>
+
+  <h2>Light and dark</h2>
+  <p class="lede">Tap the Noise Meld logo at the top left to switch. Settings can also follow the computer's theme.</p>
+  <div class="pair"><div><div id="m-light"></div><div class="cap">Light</div></div><div><div id="m-dark"></div><div class="cap">Dark, with the amp soloed and your own reverb plugin loaded</div></div></div>
+
+  <h2>What happens to the sound</h2>
+  <p class="lede">One synth goes in. It splits three ways and comes back as one mix. There is one amp, and the room hears the amp. The panels in the plugin follow the same order, left to right.</p>
+  <svg class="flow" viewBox="0 0 712 166" role="img" aria-label="Sound path">
+    <rect class="box" x="1" y="70" width="62" height="34" rx="9"/><text x="32" y="91" text-anchor="middle">Synth in</text>
+    <rect class="box" x="80" y="70" width="56" height="34" rx="9"/><text x="108" y="91" text-anchor="middle">Input</text>
+    <rect class="box" x="176" y="14" width="110" height="34" rx="9"/><text x="231" y="35" text-anchor="middle">Wait to line up</text>
+    <rect class="box" x="176" y="70" width="110" height="34" rx="9" style="stroke:#DF5F2F;stroke-width:1.6"/><text x="231" y="91" text-anchor="middle">Amp</text>
+    <rect class="box" x="310" y="126" width="94" height="34" rx="9" style="stroke:#2F5FDF;stroke-width:1.6"/><text x="357" y="147" text-anchor="middle">Room</text>
+    <rect class="box" x="432" y="14" width="68" height="34" rx="9" style="stroke:var(--foreground)"/><text x="466" y="35" text-anchor="middle">Clean bar</text>
+    <rect class="box" x="432" y="70" width="68" height="34" rx="9" style="stroke:#DF5F2F;stroke-width:1.6"/><text x="466" y="91" text-anchor="middle">Amp bar</text>
+    <rect class="box" x="432" y="126" width="68" height="34" rx="9" style="stroke:#2F5FDF;stroke-width:1.6"/><text x="466" y="147" text-anchor="middle">Room bar</text>
+    <rect class="box" x="524" y="70" width="88" height="34" rx="9"/><text x="568" y="91" text-anchor="middle">Level match</text>
+    <rect class="box" x="630" y="70" width="80" height="34" rx="9"/><text x="670" y="91" text-anchor="middle">Output</text>
+    <path class="wire" d="M63 87 H80 M136 87 H176 M154 87 V31 H176 M286 31 H432 M286 87 H432 M262 104 V143 H310 M404 143 H432 M500 31 H512 V87 H524 M500 87 H524 M500 143 H512 V87 M612 87 H630"/>
+    <text class="sub" x="231" y="63" text-anchor="middle">built in, or your plugin</text>
+    <text class="sub" x="357" y="120" text-anchor="middle">built in, or your plugin</text>
+  </svg>
+  <p class="lede" style="margin-top:8px">The main mix comes out of outputs 1 and 2. Each layer can also have its own output, from 3 to 8, in DAWs that show extra outputs. Split Mix tells the DAW how much delay it adds, so the track stays in time with the others.</p>
+</div>
+<script>
+(function(){
+  document.querySelectorAll('[data-l]').forEach(e=>e.innerHTML=TM.IC.logo());
+  document.querySelectorAll('[data-nm]').forEach(e=>e.src=TM.NM);
+  TM.mount(document.getElementById('m-light'),{});
+  TM.mount(document.getElementById('m-dark'),{state:{theme:'dark',lv:{clean:.45,amp:.85,room:.6},solo:{amp:true},input:.68,
+    slots:{room:{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0}}}});
+})();
+</script>
+</body></html>

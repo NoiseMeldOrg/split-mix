@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Split Mix: PRD</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
+  <style>
+    html { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body { font-feature-settings: "cv11", "ss01"; }
+    @media print {
+      html { background: white !important; color: black !important; color-scheme: light; }
+      html.dark { color-scheme: light; }
+      html.dark body, html.dark * { background: white !important; color: black !important; border-color: #d4d4d8 !important; }
+      .no-print { display: none !important; }
+      .print-card { break-inside: avoid; page-break-inside: avoid; }
+      header.sticky { position: static !important; backdrop-filter: none !important; }
+      main { padding-top: 0 !important; }
+      a { color: black !important; text-decoration: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 antialiased">
+  <header class="sticky top-0 z-10 backdrop-blur bg-zinc-50/80 dark:bg-zinc-950/80 border-b border-zinc-200 dark:border-zinc-800">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+      <span class="text-sm font-medium text-zinc-500 dark:text-zinc-400">PRD · Split Mix</span>
+      <button id="theme-toggle" class="no-print inline-flex items-center justify-center w-9 h-9 rounded-md border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition" aria-label="Toggle theme">
+        <i data-lucide="sun" class="hidden dark:inline-block w-4 h-4"></i>
+        <i data-lucide="moon" class="inline-block dark:hidden w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-14">
+
+    <div class="rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm text-amber-900 dark:text-amber-200">
+      <p><strong class="font-semibold">About this file:</strong> this PRD belongs to the cycle folder <code class="font-mono text-xs">cycles/2026-12-01-first-release/</code>. It says what to build. The code and the repo's own docs are the truth for how. Nothing in the plugin may read or depend on this folder.</p>
+    </div>
+
+    <section>
+      <h1 class="text-4xl sm:text-5xl font-bold tracking-tight">Split Mix</h1>
+      <p class="mt-5 text-lg sm:text-xl text-zinc-600 dark:text-zinc-400 leading-relaxed">Split Mix is a free, open source audio plugin by Noise Meld. It plays one synth three ways at once: clean, through a guitar amp, and through a room. Three mix bars blend the layers back into one sound.</p>
+      <p class="mt-4 text-zinc-600 dark:text-zinc-400 leading-relaxed">It is the studio trick Depeche Mode used in the late 1980s, when they sent synths through amps and recorded the amp and the room. Today that takes three tracks and careful routing in a DAW. Split Mix does it in one plugin.</p><p class="mt-4 text-zinc-600 dark:text-zinc-400 leading-relaxed">It works as soon as it opens, because a neural amp and a room are built in. A user can also load their own amp plugin, reverb plugin, amp capture file or room recording.</p><p class="mt-4 text-zinc-600 dark:text-zinc-400 leading-relaxed">Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3, AU and CLAP. The code is open source under the AGPLv3 license. The build runs in six phases, and each phase ends with a review and Michael's go.</p>
+      <div class="mt-6 flex flex-wrap gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">C++20</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">JUCE 9</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">CMake</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">VST3</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">AU</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">CLAP</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">Neural Amp Modeler Core</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">macOS</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">Windows</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">Linux</span><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">AGPLv3</span>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>What the plugin does</h2>
+      <ul class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3 list-none p-0">
+        <li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="share-2" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Three layers from one sound</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">The sound splits into Clean, Amp and Room. There is one amp, and the room hears the amp.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="circle-dot" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Mix bars</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">One tall bar per layer, from 0 to 100%. Touch a bar to set it, or slide one finger across all three.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="eye" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Mute and Solo</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Each layer has a Mute and a Solo button under its bar, to check one layer fast.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="shield" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Level match</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">On by default. The output keeps the same loudness however the bars and the input move. A switch turns it off.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="zap" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Input and Output</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Input sets how hard the sound hits the amp. Output sets the final level. Each has a meter.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="cpu" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Built-in amp and room</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">A neural amp and a room are built in, with about six voices each. No other plugin is needed, and they add no delay.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="box" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Your own plugins and files</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Either slot can hold the user's own plugin, an amp capture file or a room recording. Open shows the plugin's own window.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="circle-dot" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Stays in time</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">The clean sound waits so it lines up with the amp. Split Mix tells the DAW its total delay.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="link" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">DAW and MIDI control</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Every main control is a plugin parameter. MIDI learn is built in. Eight link knobs per loaded plugin let the DAW reach inside it.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="upload" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Extra outputs</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Besides the main mix, each layer can go to its own output for mixing in the DAW.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="bookmark" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Presets</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Save, load and step through presets. A preset that names a missing plugin says so and offers a replacement.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="image" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">A touch-friendly screen</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Soft tiles, icons that redraw as values change, light and dark themes, and a window that scales from 75% to 200%.</p>
+    </div>
+  </div>
+</li><li class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+  <div class="flex items-start gap-3">
+    <div class="shrink-0 mt-0.5 w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <i data-lucide="download" class="w-4 h-4 text-zinc-700 dark:text-zinc-300"></i>
+    </div>
+    <div>
+      <p class="font-medium text-zinc-900 dark:text-zinc-100">Installers</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">One installer each for Mac, Windows and Linux.</p>
+    </div>
+  </div>
+</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 flex items-center gap-2"><i data-lucide="package-check" class="w-3.5 h-3.5"></i>Already provided by the existing codebase</h2>
+      <p class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">No plugin code exists yet. The repo holds the design and the product notes.</p>
+      <ul class="mt-4 flex flex-wrap gap-2 list-none p-0">
+        <li class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-700 dark:text-zinc-300">
+  <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>The design mockup in <code class="font-mono text-xs">design/mockup/</code>, with every screen and state
+</li><li class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-700 dark:text-zinc-300">
+  <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>The Split Mix logo and the colors
+</li><li class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-700 dark:text-zinc-300">
+  <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>The Noise Meld logo file in <code class="font-mono text-xs">design/assets/</code>
+</li><li class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-700 dark:text-zinc-300">
+  <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>The sound path and the full control list
+</li><li class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-700 dark:text-zinc-300">
+  <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>Product notes in <code class="font-mono text-xs">agent-os/product/</code>
+</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 flex items-center gap-2"><i data-lucide="minus-circle" class="w-3.5 h-3.5"></i>Out of scope (version 1)</h2>
+      <ul class="mt-5 space-y-2.5 list-none p-0">
+        <li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">An iPhone or iPad version</span><span class="text-zinc-500 dark:text-zinc-400">: Apple does not let a plugin load other plugins there. It needs its own app, later.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">Pro Tools (AAX)</span><span class="text-zinc-500 dark:text-zinc-400">: its kit does not fit an open source license, and it needs paid signing.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">A standalone app</span><span class="text-zinc-500 dark:text-zinc-400">: version 1 runs inside a DAW only.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">Loading CLAP or LV2 plugins in the slots</span><span class="text-zinc-500 dark:text-zinc-400">: version 1 loads VST3 plugins on every system and AU plugins on the Mac.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">More than one plugin per slot</span><span class="text-zinc-500 dark:text-zinc-400">: one amp and one room keep it simple. Chains can come later.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">Tone controls for the built-in amp</span><span class="text-zinc-500 dark:text-zinc-400">: a capture is one fixed sound. The user picks another capture or loads a plugin.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">Making amp captures</span><span class="text-zinc-500 dark:text-zinc-400">: captures are made with other tools.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">Browsing or downloading captures inside the plugin</span><span class="text-zinc-500 dark:text-zinc-400">: the user downloads files with a web browser and loads them.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">Typing exact values</span><span class="text-zinc-500 dark:text-zinc-400">: planned for a later version.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">A paid version, license keys or a store</span><span class="text-zinc-500 dark:text-zinc-400">: version 1 is free.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">Surround sound</span><span class="text-zinc-500 dark:text-zinc-400">: version 1 is mono and stereo.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">Update checks, accounts and usage tracking</span><span class="text-zinc-500 dark:text-zinc-400">: the plugin never goes online.</span></span>
+</li><li class="flex items-start gap-3">
+  <i data-lucide="x" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i>
+  <span class="text-zinc-700 dark:text-zinc-300"><span class="font-medium">A web page for the plugin</span><span class="text-zinc-500 dark:text-zinc-400">: that is a job for the Noise Meld website repo.</span></span>
+</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 flex items-center gap-2"><i data-lucide="plug" class="w-3.5 h-3.5"></i>Parts from others, and accounts</h2>
+      <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="plug" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">JUCE 9</h3>
+    <span class="ml-auto text-xs text-zinc-500 dark:text-zinc-400">Plugin framework</span>
+  </div>
+  <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">The kit Split Mix is built on. It makes the plugin formats, loads other plugins and draws the screen. Used under its AGPLv3 open source license, which costs nothing.</p>
+  <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="key" class="w-3 h-3"></i>Needed from Michael</p>
+  <ul class="mt-2 space-y-1.5 list-none p-0"><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>None</li></ul>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="plug" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Neural Amp Modeler Core</h3>
+    <span class="ml-auto text-xs text-zinc-500 dark:text-zinc-400">Built-in amp</span>
+  </div>
+  <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">The open source engine (MIT license) that plays amp captures. The captures are separate files, and each one needs its maker's permission before it ships.</p>
+  <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="key" class="w-3 h-3"></i>Needed from Michael</p>
+  <ul class="mt-2 space-y-1.5 list-none p-0"><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Written permission for each bundled capture</li></ul>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="plug" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">CLAP extensions for JUCE</h3>
+    <span class="ml-auto text-xs text-zinc-500 dark:text-zinc-400">CLAP format</span>
+  </div>
+  <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">JUCE cannot make CLAP plugins by itself yet. This free add-on (MIT license) does.</p>
+  <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="key" class="w-3 h-3"></i>Needed from Michael</p>
+  <ul class="mt-2 space-y-1.5 list-none p-0"><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>None</li></ul>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="plug" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">GitHub Actions</h3>
+    <span class="ml-auto text-xs text-zinc-500 dark:text-zinc-400">Automatic builds</span>
+  </div>
+  <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">GitHub's build machines make and check the plugin on Mac, Windows and Linux after each change. Build time is free for a public repo and limited for a private one.</p>
+  <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="key" class="w-3 h-3"></i>Needed from Michael</p>
+  <ul class="mt-2 space-y-1.5 list-none p-0"><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Nothing new</li></ul>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="plug" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Apple Developer account</h3>
+    <span class="ml-auto text-xs text-zinc-500 dark:text-zinc-400">Mac signing</span>
+  </div>
+  <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Apple checks and stamps the Mac installer, so it opens without a warning. Needed in phase 6.</p>
+  <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="key" class="w-3 h-3"></i>Needed from Michael</p>
+  <ul class="mt-2 space-y-1.5 list-none p-0"><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i><code class="font-mono text-xs">APPLE_ID</code></li><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i><code class="font-mono text-xs">APPLE_TEAM_ID</code></li><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i><code class="font-mono text-xs">APPLE_APP_PASSWORD</code></li><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>A Developer ID Application certificate</li><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>A Developer ID Installer certificate</li></ul>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="plug" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Windows signing certificate</h3>
+    <span class="ml-auto text-xs text-zinc-500 dark:text-zinc-400">Windows signing</span>
+  </div>
+  <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">Stamps the Windows installer so Windows trusts it. It costs money, so the choice waits for phase 6.</p>
+  <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="key" class="w-3 h-3"></i>Needed from Michael</p>
+  <ul class="mt-2 space-y-1.5 list-none p-0"><li class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"><i data-lucide="key-round" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Decided in phase 6</li></ul>
+</div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 flex items-center gap-2"><i data-lucide="database" class="w-3.5 h-3.5"></i>Data model</h2>
+      <p class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">What Split Mix needs to remember.</p>
+      <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="box" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Session</h3>
+  </div>
+  <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">What the DAW project saves for one copy of Split Mix.</p>
+  <table class="mt-3 w-full text-sm"><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800"><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">layer levels</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">Clean, Amp and Room, each from 0 to 100%</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">mute and solo</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">on or off for each layer</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">input and output</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">the two gain settings</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">level match</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">on or off</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">amp slot and room slot</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">what is loaded in each</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">extra outputs</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">which layers also go to their own output</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">room hears</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">the amp only, or the amp and the clean sound</td>
+      </tr></tbody></table>
+  <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400"><span class="font-semibold uppercase tracking-[0.14em] text-[11px]">Related to</span> · Slot, Knob link</p>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="box" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Slot</h3>
+  </div>
+  <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">One of two places for a sound: the amp and the room.</p>
+  <table class="mt-3 w-full text-sm"><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800"><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">source</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">built in, the user's plugin, a file, or empty</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">choice</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">which built-in sound, which plugin or which file</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">plugin settings</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">everything the loaded plugin needs to come back exactly as it was</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">on or off</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">an off slot makes its layer silent</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">delay</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">how much delay the loaded plugin adds</td>
+      </tr></tbody></table>
+  <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400"><span class="font-semibold uppercase tracking-[0.14em] text-[11px]">Related to</span> · Built-in sound, Installed plugin</p>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="box" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Preset</h3>
+  </div>
+  <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">A named sound the user can come back to.</p>
+  <table class="mt-3 w-full text-sm"><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800"><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">name</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">what the user called it</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">contents</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">everything a session holds</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">origin</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">shipped with Split Mix, or made by the user</td>
+      </tr></tbody></table>
+  <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400"><span class="font-semibold uppercase tracking-[0.14em] text-[11px]">Related to</span> · Session</p>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="box" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Knob link</h3>
+  </div>
+  <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">Lets the DAW turn a control inside a loaded plugin.</p>
+  <table class="mt-3 w-full text-sm"><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800"><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">slot</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">amp or room</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">knob number</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">1 to 8</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">control</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">which control inside the loaded plugin it turns</td>
+      </tr></tbody></table>
+  <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400"><span class="font-semibold uppercase tracking-[0.14em] text-[11px]">Related to</span> · Slot</p>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="box" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">MIDI link</h3>
+  </div>
+  <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">Ties a control to a knob or button on a controller.</p>
+  <table class="mt-3 w-full text-sm"><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800"><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">control</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">which Split Mix control</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">message</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">which knob or button on the controller</td>
+      </tr></tbody></table>
+  <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400"><span class="font-semibold uppercase tracking-[0.14em] text-[11px]">Related to</span> · Settings on this computer</p>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="box" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Settings on this computer</h3>
+  </div>
+  <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">Choices that stay the same in every project.</p>
+  <table class="mt-3 w-full text-sm"><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800"><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">theme</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">light, dark or follow the system</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">window size</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">from 75% to 200%</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">MIDI links</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">the list of learned controls</td>
+      </tr></tbody></table>
+  <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400"><span class="font-semibold uppercase tracking-[0.14em] text-[11px]">Related to</span> · MIDI link</p>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="box" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Installed plugin</h3>
+  </div>
+  <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">One entry in the list of plugins found on the computer.</p>
+  <table class="mt-3 w-full text-sm"><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800"><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">name and maker</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">as the plugin reports them</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">format</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">VST3 or AU</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">safe or skipped</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">a plugin that crashed during the scan is skipped</td>
+      </tr></tbody></table>
+  <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400"><span class="font-semibold uppercase tracking-[0.14em] text-[11px]">Related to</span> · Slot</p>
+</div><div class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
+  <div class="flex items-center gap-2">
+    <i data-lucide="box" class="w-4 h-4 text-zinc-500 dark:text-zinc-400"></i>
+    <h3 class="font-semibold text-zinc-900 dark:text-zinc-100">Built-in sound</h3>
+  </div>
+  <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">An amp voice or a room that ships with Split Mix.</p>
+  <table class="mt-3 w-full text-sm"><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800"><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">name and note</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">a short name and one line about the sound</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">kind</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">amp or room</td>
+      </tr><tr>
+        <td class="py-2 pr-4 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300 align-top">credit and permission</td>
+        <td class="py-2 text-zinc-600 dark:text-zinc-400 leading-relaxed">who made it, and the license that lets it ship</td>
+      </tr></tbody></table>
+  <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400"><span class="font-semibold uppercase tracking-[0.14em] text-[11px]">Related to</span> · Slot</p>
+</div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 flex items-center gap-2"><i data-lucide="lock" class="w-3.5 h-3.5"></i>Locked details</h2>
+      <ul class="mt-5 space-y-2.5 list-none p-0">
+        <li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Layout, left to right, in the order the sound travels: In, Rig, Mix, Out. The window is 960 by 628 at 100%.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Layer levels run from 0 to 100%. The defaults are Clean 70%, Amp 60% and Room 35%.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Input runs from -24 to +24 dB and Output from -24 to +12 dB. Both default to 0 dB.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Each layer keeps its own level. Level match only holds the output loudness steady.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Mute wins over Solo. When any layer is soloed, only soloed layers play.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">The parameters a DAW sees: three levels, three mutes, three solos, Input, Output, Level match, Amp on, Room on, built-in amp choice, built-in room choice, Amp knobs 1 to 8 and Room knobs 1 to 8.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">A slot is in one of these states: built in, your plugin, from a file, off, empty or missing.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Working names for the built-in amps: Tweed combo, Black panel clean, British crunch, Chime top boost, High gain stack, Bass tube head. For the rooms: Small studio, Wood room, Tiled room, Garage, Large hall, Stairwell.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Colors: Clean has no color (#343741 on light, #DADCE3 on dark). Amp is the Noise Meld orange, #DF5F2F. Room is the Noise Meld blue, #2F5FDF. Solo is the Noise Meld yellow, #FFD42A.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">The Split Mix logo is a loudspeaker horn with three sound waves, one per layer. The Noise Meld logo sits at the top left, and tapping it switches between light and dark.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Fonts: Outfit for text and Unbounded for the name. Both have an open font license.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Sound in can be mono or stereo. Sound out is stereo.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">The built-in amp and room add no delay.</span></li><li class="flex items-start gap-3"><i data-lucide="lock" class="w-4 h-4 mt-1 shrink-0 text-zinc-400 dark:text-zinc-600"></i><span class="text-zinc-700 dark:text-zinc-300">Test in Bitwig and Reaper on the Mac mini first. Windows is tested on the Lenovo and Linux on the Dell in phase 6.</span></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 flex items-center gap-2"><i data-lucide="route" class="w-3.5 h-3.5"></i>Phases</h2>
+      <div class="mt-5 space-y-5">
+        <article class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+  <header class="flex items-center gap-3 p-5 border-b border-zinc-100 dark:border-zinc-800">
+    <span class="shrink-0 w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 flex items-center justify-center text-sm font-semibold">1</span>
+    <h3 class="font-semibold text-lg text-zinc-900 dark:text-zinc-100">Foundation</h3>
+  </header>
+  <div class="p-5">
+    <p class="text-zinc-600 dark:text-zinc-400 leading-relaxed">An empty Split Mix that builds on all three systems and loads in a DAW. Sound passes through unchanged.</p>
+    <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>What gets built</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-700 dark:text-zinc-300 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A plugin named Split Mix that builds on Mac, Windows and Linux as VST3 and CLAP, and as AU on the Mac.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Automatic builds: each change is built and checked on all three systems by GitHub's build machines.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Sound passes through unchanged, in mono and in stereo.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Every DAW parameter exists with its final name, so automation made later never breaks.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A plain window that shows the name, the logo and the version.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The open source license file and the list of parts from others.</span></li></ul>
+      </div>
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="x-circle" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Not in this phase</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-500 dark:text-zinc-400 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Any change to the sound.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>The real screen.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Installers. In this phase the plugin files are copied into place by hand.</span></li></ul>
+      </div>
+    </div>
+    <div class="mt-5 rounded-md border-l-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-4 text-sm text-emerald-900 dark:text-emerald-200">
+      <p class="flex items-start gap-2"><i data-lucide="flag" class="w-4 h-4 mt-0.5 shrink-0"></i><span><span class="font-semibold">Done when:</span> Michael loads Split Mix in Bitwig (CLAP and VST3) and in Reaper (VST3 and AU) on the Mac mini, hears his synth unchanged, and sees the full parameter list in the DAW. The build page shows green for Mac, Windows and Linux.</span></p>
+    </div>
+  </div>
+</article><article class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+  <header class="flex items-center gap-3 p-5 border-b border-zinc-100 dark:border-zinc-800">
+    <span class="shrink-0 w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 flex items-center justify-center text-sm font-semibold">2</span>
+    <h3 class="font-semibold text-lg text-zinc-900 dark:text-zinc-100">Sound engine</h3>
+  </header>
+  <div class="p-5">
+    <p class="text-zinc-600 dark:text-zinc-400 leading-relaxed">Split Mix makes its sound. Everything is driven from the DAW's own parameter panel, because the real screen comes next.</p>
+    <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>What gets built</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-700 dark:text-zinc-300 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The three layers: Clean, Amp and Room, with one amp and the room after it.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The built-in neural amp, with at least two test voices.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The built-in room, with at least two test rooms.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Level, Mute and Solo for each layer.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Level match, Input and Output.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Timing: the clean sound lines up with the amp, and the DAW is told the total delay.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Extra outputs for each layer, and the choice of what the room hears.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The session saves and comes back with the DAW project.</span></li></ul>
+      </div>
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="x-circle" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Not in this phase</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-500 dark:text-zinc-400 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>The real screen. Controls are turned from the DAW's parameter panel.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>The user's own plugins and files.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>The final built-in sounds. Test sounds made in house stand in until permissions are settled.</span></li></ul>
+      </div>
+    </div>
+    <div class="mt-5 rounded-md border-l-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-4 text-sm text-emerald-900 dark:text-emerald-200">
+      <p class="flex items-start gap-2"><i data-lucide="flag" class="w-4 h-4 mt-0.5 shrink-0"></i><span><span class="font-semibold">Done when:</span> In Bitwig on the Mac mini, Michael blends the three layers from the parameter panel, mutes and solos each one, and hears the amp and the room. With Level match on, the output meter stays within about 1 dB while he moves the levels and the Input. A sharp click through Clean and Amp together sounds like one click, not two. The project reopens with the same sound.</span></p>
+    </div>
+  </div>
+</article><article class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+  <header class="flex items-center gap-3 p-5 border-b border-zinc-100 dark:border-zinc-800">
+    <span class="shrink-0 w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 flex items-center justify-center text-sm font-semibold">3</span>
+    <h3 class="font-semibold text-lg text-zinc-900 dark:text-zinc-100">The screen</h3>
+  </header>
+  <div class="p-5">
+    <p class="text-zinc-600 dark:text-zinc-400 leading-relaxed">The plugin gets its face: the design in <code class="font-mono text-xs">design/mockup/</code>, working, in light and dark.</p>
+    <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>What gets built</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-700 dark:text-zinc-300 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The full main screen from the mockup: In, Rig, Mix and Out, left to right.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Mix bars that follow a touch, a sweep across all three, a scroll and the arrow keys. A double tap resets a bar.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Mute and Solo buttons under each bar.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Input and Output tiles, with meters.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Icons that redraw as values change, and a value bubble while a control moves.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Slots that show the built-in amp and room, with arrows to step through them, a list to choose from, and an on and off dot.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Light and dark themes. Tapping the Noise Meld logo switches them.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A window that scales from 75% to 200% and remembers its size.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A settings sheet with what already works: extra outputs, what the room hears, window size and theme.</span></li></ul>
+      </div>
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="x-circle" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Not in this phase</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-500 dark:text-zinc-400 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>The user's own plugins and files. The Change list shows built-in sounds only.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Presets. The preset bar shows one default preset.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>MIDI learn.</span></li></ul>
+      </div>
+    </div>
+    <div class="mt-5 rounded-md border-l-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-4 text-sm text-emerald-900 dark:text-emerald-200">
+      <p class="flex items-start gap-2"><i data-lucide="flag" class="w-4 h-4 mt-0.5 shrink-0"></i><span><span class="font-semibold">Done when:</span> Next to <code class="font-mono text-xs">design/mockup/built/1-plugin.html</code>, the plugin screen matches in both themes at 100%. Every control on screen changes the sound. A one finger sweep across the bars sets all three. The window is sharp at 75%, 100% and 200%. The reviewer saves a screenshot of each.</span></p>
+    </div>
+  </div>
+</article><article class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+  <header class="flex items-center gap-3 p-5 border-b border-zinc-100 dark:border-zinc-800">
+    <span class="shrink-0 w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 flex items-center justify-center text-sm font-semibold">4</span>
+    <h3 class="font-semibold text-lg text-zinc-900 dark:text-zinc-100">Your own plugins and files</h3>
+  </header>
+  <div class="p-5">
+    <p class="text-zinc-600 dark:text-zinc-400 leading-relaxed">The two slots open up. A user can load their own amp plugin, reverb plugin, amp capture or room recording.</p>
+    <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>What gets built</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-700 dark:text-zinc-300 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A scan that finds the plugins on the computer. A plugin that crashes during the scan is skipped and remembered, and the DAW stays up.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The full Change list: Built in, Your plugins and From a file.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Loading a VST3 plugin on any system, or an AU plugin on the Mac, into either slot.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Open shows the loaded plugin's own window.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The slot shows the maker and the delay. Timing stays right when the delay changes.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The loaded plugin and all its settings save with the DAW project and come back.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A missing plugin shows as missing, with a Replace button, and never blocks the rest of the sound.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Loading an amp capture file (.nam) and a room recording file (.wav).</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Eight link knobs per loaded plugin. The user links a knob by touching a control in the plugin's window, and the DAW can then automate it.</span></li></ul>
+      </div>
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="x-circle" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Not in this phase</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-500 dark:text-zinc-400 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Loading CLAP or LV2 plugins.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>More than one plugin per slot.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Instrument plugins.</span></li></ul>
+      </div>
+    </div>
+    <div class="mt-5 rounded-md border-l-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-4 text-sm text-emerald-900 dark:text-emerald-200">
+      <p class="flex items-start gap-2"><i data-lucide="flag" class="w-4 h-4 mt-0.5 shrink-0"></i><span><span class="font-semibold">Done when:</span> In Bitwig on the Mac mini, Michael loads UADx Showtime 64 in the amp slot and Crystalline in the room slot, saves, closes and reopens the project, and hears the same sound. He links a knob to the amp's gain and automates it from Bitwig. A capture file downloaded from the web plays in the amp slot. A plugin that is known to crash on scan is skipped without taking Bitwig down.</span></p>
+    </div>
+  </div>
+</article><article class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+  <header class="flex items-center gap-3 p-5 border-b border-zinc-100 dark:border-zinc-800">
+    <span class="shrink-0 w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 flex items-center justify-center text-sm font-semibold">5</span>
+    <h3 class="font-semibold text-lg text-zinc-900 dark:text-zinc-100">Presets, MIDI and settings</h3>
+  </header>
+  <div class="p-5">
+    <p class="text-zinc-600 dark:text-zinc-400 leading-relaxed">Split Mix becomes easy to live with: presets, MIDI learn, the rest of the settings and the final built-in sounds.</p>
+    <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>What gets built</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-700 dark:text-zinc-300 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Presets: save, rename, delete, load and step through with the arrows.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>About ten presets that ship with the plugin.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A preset that names a plugin the computer does not have loads the rest and shows the slot as missing.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>MIDI learn for every main control, with Mute and Solo. Links are listed in the settings and can be cleared.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The finished settings sheet, with the MIDI list and the help for the link knobs.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>An About box: version, credits and the licenses of every part.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The final built-in amp voices and rooms, each with permission on record.</span></li></ul>
+      </div>
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="x-circle" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Not in this phase</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-500 dark:text-zinc-400 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Sharing presets online.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Changing presets by MIDI program change.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Typing exact values.</span></li></ul>
+      </div>
+    </div>
+    <div class="mt-5 rounded-md border-l-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-4 text-sm text-emerald-900 dark:text-emerald-200">
+      <p class="flex items-start gap-2"><i data-lucide="flag" class="w-4 h-4 mt-0.5 shrink-0"></i><span><span class="font-semibold">Done when:</span> Michael saves a preset, restarts Bitwig and loads it again. He links a knob on his controller to the Room bar with MIDI learn, and it still works after a restart. Every built-in sound in the list has a line in <code class="font-mono text-xs">design/content-permissions.md</code>.</span></p>
+    </div>
+  </div>
+</article><article class="print-card rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+  <header class="flex items-center gap-3 p-5 border-b border-zinc-100 dark:border-zinc-800">
+    <span class="shrink-0 w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 flex items-center justify-center text-sm font-semibold">6</span>
+    <h3 class="font-semibold text-lg text-zinc-900 dark:text-zinc-100">Installers and release</h3>
+  </header>
+  <div class="p-5">
+    <p class="text-zinc-600 dark:text-zinc-400 leading-relaxed">Split Mix ships: one installer per system, tested on real machines, with the code made public.</p>
+    <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>What gets built</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-700 dark:text-zinc-300 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A Mac installer that Apple has signed and checked, for Apple silicon and Intel.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A Windows installer.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A Linux package for Debian and Ubuntu, and a plain archive for other systems.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>A short user guide: how to use it, and the known limits in each DAW.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>Version 1.0 on the GitHub releases page, with release notes.</span></li><li class="flex items-start gap-2"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"></i><span>The repo made public, after Michael's go, because the license is open source.</span></li></ul>
+      </div>
+      <div>
+        <h4 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5"><i data-lucide="x-circle" class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"></i>Not in this phase</h4>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-500 dark:text-zinc-400 list-none p-0"><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>A web page on noisemeld.com.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>A store, license keys or update checks.</span></li><li class="flex items-start gap-2"><i data-lucide="minus" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span>Pro Tools, iPhone and iPad.</span></li></ul>
+      </div>
+    </div>
+    <div class="mt-5 rounded-md border-l-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-4 text-sm text-emerald-900 dark:text-emerald-200">
+      <p class="flex items-start gap-2"><i data-lucide="flag" class="w-4 h-4 mt-0.5 shrink-0"></i><span><span class="font-semibold">Done when:</span> A fresh install works on the Mac mini, the Lenovo (Windows) and the Dell (Debian): Split Mix shows up in a DAW on each and makes sound. The Mac installer opens with no security warning. Michael has said go on the release and on making the repo public.</span></p>
+    </div>
+  </div>
+</article>
+      </div>
+    </section>
+
+    <footer class="pt-8 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
+      Made with <span class="font-medium">bm-prd-creator</span> inside a cycle. Open <code class="font-mono">phases/1-foundation/prompt.md</code> to start building.
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var html = document.documentElement;
+      var stored = localStorage.getItem('prd-theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var initial = stored ? stored : (prefersDark ? 'dark' : 'light');
+      if (initial === 'dark') html.classList.add('dark');
+      var btn = document.getElementById('theme-toggle');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var isDark = html.classList.toggle('dark');
+          localStorage.setItem('prd-theme', isDark ? 'dark' : 'light');
+        });
+      }
+      if (window.lucide) window.lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
