@@ -81,8 +81,8 @@
 .bypd .wm{ color:var(--muted); }
 
 /* Layout: the sound goes left to right. In, then Amp above Room, then Mix, then Out. Columns never change width. */
-/* 68 header + 96 display + 12 gap + 536 panels + 24 at the bottom = 736. */
-.grid{ display:grid; grid-template-columns:104px minmax(0,1fr) 330px 104px; gap:12px; padding:0 24px 24px; height:536px; }
+/* 68 header + 96 display + 12 gap + 548 panels + 12 at the bottom = 736. The gap at the bottom matches the top. */
+.grid{ display:grid; grid-template-columns:104px minmax(0,1fr) 330px 104px; gap:12px; padding:0 24px 12px; height:548px; }
 .panel{ border-radius:22px; border:1px solid var(--line); padding:10px 12px 12px; position:relative; min-height:0; min-width:0;
   box-shadow:inset 2px 2px 6px var(--ilo), inset -2px -2px 6px var(--ihi); }
 .panel h3{ margin:0 0 8px 4px; font-size:14px; font-weight:500; color:var(--muted); line-height:22px; }

@@ -19,7 +19,7 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 
 ## What is locked
 
-- **Layout:** the header (68), the display across the top (96, then a gap of 12), then the panels (536): In, the Amp panel above the Room panel, Mix and Out, left to right in the order the sound travels. The panels leave 24 at the bottom, as at the sides. 960 by 736 at 100%.
+- **Layout:** the header (68), the display across the top (96, then a gap of 12), then the panels (548): In, the Amp panel above the Room panel, Mix and Out, left to right in the order the sound travels. The panels leave 12 at the bottom, the same as the gap above the header's buttons. 960 by 736 at 100%.
 - **Columns never change width.** A long plugin name or file name is cut short with three dots. Test with a 60 character name.
 - **Header:** in one row: the Noise Meld logo, the Split Mix horn and name (a tap opens About), the preset bar, Undo and Redo, A and B, Help, Settings and Bypass. Save is in the preset list.
 - **Mix:** three tall bars, Clean, Amp and Room. Mute and Solo sit under each bar, as two round buttons named M and S, 4 points apart. The Clean icon is a flat line at 0%.
