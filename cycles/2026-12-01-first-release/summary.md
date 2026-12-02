@@ -54,6 +54,8 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: Touch rules from the review: everything tappable is at least 44 points tall; only a bar's track takes a touch; the first 10 points of movement decide between one bar and a sweep; reset is a double tap on the name under a bar; press and hold opens a sheet with exact steps and MIDI learn. They are in `design/README.md` and in the PRD's locked details.
 - 2026-12-01: The name "split mix" moved into the header row, and its own band is gone (it frees height for bigger touch targets).
 - 2026-12-01: Oversampling: no setting for now. Phase 2 measures the false tones (aliasing) of the built-in amp at high Drive. If they are a problem, version 1 gets one simple Quality setting, Normal or High (Michael chose to measure first. A neural capture works at one fixed rate, so it cannot simply be run faster, and a setting costs computer power and adds delay).
+- 2026-12-01: Level match never changes Input or Output. They are plain volume controls, and with both at 0 dB the plugin is as loud as when it is bypassed (if Level match cancelled Input, Input would do the same job as Drive).
+- 2026-12-01: Level match holds still for Mute and Solo, so a soloed layer is heard at its real level in the mix. It does make up the loudness for a bar at 0 or a panel that is switched off (Mute and Solo are for checking, and the level must not jump at each tap).
 - 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
 
 ## What went wrong
@@ -67,8 +69,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
-- Level match and the Input and Output controls: the plan says Input and Output are plain volume controls that Level match never cancels, and that with both at 0 dB the plugin is as loud as when it is bypassed. Michael asked how they should work on 2026-12-01. Waiting on his yes.
-- Level match and Mute and Solo: should Level match hold its gain when a layer is muted or soloed, so a soloed layer is heard at its real level in the mix? Recommended: yes. The mockup does the opposite today. Waiting on Michael.
+- How does Level match measure loudness without pumping? For the agent in phase 2, who writes the choice in `agent-os/product/tech-stack.md`.
 - After phase 2: do the measured false tones need a Quality setting? Waiting on the phase 2 log, then on Michael.
 - Real touch, the cost of the shadows in JUCE, sharp text at 75% and keyboard focus in a DAW are untested. For the agent in phase 3.
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.

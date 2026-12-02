@@ -457,15 +457,21 @@ function plugin(el,opt={}){
   const slotOn=k=>S.slots[k].on&&S.slots[k].state==='loaded';
   const curName=()=>S.presets[S.preset].name;
   const dirty=()=>{S.dirty[curName()]=true;};
-  /* A stand-in for the real loudness. With Level match on, the output is as loud as the trimmed input. */
+  /* A stand-in for the real loudness.
+     Level match makes up for the bars, the Drive and a panel that is switched off, so the mix is as loud as the trimmed input.
+     It never touches Input or Output. It holds still for Mute and Solo, so a soloed layer is heard at its real level in the mix. */
   function levels(){
-    const lv=k=>audible(k)?S.lv[k]:0;
-    const c=lv('clean'), a=lv('amp')*(slotOn('amp')?1:0), r=lv('room')*(slotOn('room')?1:0);
-    const inLevel=-18+inDb(S.input);
-    if(c+a+r<1e-4) return {inLevel,out:-90,gain:null};
+    const on=k=>k==='clean'||slotOn(k)?1:0;
     const gd=Math.pow(10,inDb(S.drive)*0.35/20);
-    const raw=20*Math.log10(Math.sqrt(c*c+Math.pow(a*1.9*gd,2)+Math.pow(r*0.8,2)));
-    return {inLevel, out:inLevel+(S.match?0:raw)+outDbOf(S.output), gain:-raw};
+    const sum=(c,a,r)=>Math.sqrt(c*c+Math.pow(a*1.9*gd,2)+Math.pow(r*0.8,2));
+    const full=sum(S.lv.clean,S.lv.amp*on('amp'),S.lv.room*on('room'));
+    const lv=k=>audible(k)?S.lv[k]*on(k):0;
+    const heard=sum(lv('clean'),lv('amp'),lv('room'));
+    const inLevel=-18+inDb(S.input);
+    if(full<1e-4) return {inLevel,out:-90,gain:null};
+    const gain=-20*Math.log10(full);
+    if(heard<1e-4) return {inLevel,out:-90,gain};
+    return {inLevel, out:inLevel+20*Math.log10(heard)+(S.match?gain:0)+outDbOf(S.output), gain};
   }
   /* One way to read and change any control, for the bars, the tiles and the control sheet. */
   const isLayer=k=>KEYS.includes(k);

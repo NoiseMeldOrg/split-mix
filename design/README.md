@@ -23,6 +23,7 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 - **Header:** the Noise Meld logo, the Split Mix horn and name, the preset bar, Save, About and Settings, all in one row.
 - **Mix:** three tall bars, Clean, Amp and Room. Mute and Solo sit under each bar.
 - **Gain:** Input trims the whole plugin before the split. Drive, in the Amp panel, pushes only the amp. Output is last. The In and Out meters each have a clip light.
+- **Level match:** it makes up for the bars, Drive, Tone, Cab and the room controls, so the mix is as loud as the input after the Input trim. It never changes Input or Output. With both at 0 dB, the plugin is as loud as when it is bypassed. It holds still for Mute and Solo, so a soloed layer is heard at its real level in the mix.
 - **Mute, Solo and the switches:** Mute and Solo change only the mix. Each of the two panels has an on and off switch that stops its processor. With the Amp off, the room hears the clean sound.
 - **Amp panel:** Drive, Tone and Cab. Cab is off, 1x12, 2x12 or 4x12. Loading the user's own amp plugin turns Cab off. Going back to a built-in amp brings Cab back to what it was.
 - **Room panel:** Size, Distance and Tone. Size works for the built-in rooms and for a room file. With the user's own reverb plugin it is dim and says "In plugin".

@@ -31,6 +31,7 @@ Sound rules that the code must keep:
 - Input trims the sound before the split. Drive changes only the level into the amp.
 - The room is fed from the amp before the Amp bar (pre-fader).
 - Every level change is ramped over about 30 ms, so a tap on a bar never clicks.
+- Level match must not pump. It moves slowly, holds its gain while no sound comes in, and ignores Mute and Solo. How it measures loudness is for phase 2 to choose and to write down here.
 - Amp captures are made at one sample rate. Convert when the DAW runs at another.
 
 ## Screen

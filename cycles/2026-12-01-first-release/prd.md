@@ -19,7 +19,7 @@ Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3
 - **Three layers from one sound.** The sound splits into Clean, Amp and Room. There is one amp. The room hears the amp before the Amp bar (pre-fader), and a chip on the screen says so.
 - **Mix bars.** One tall bar per layer, from 0 to 100%. Touch a bar to set it, or slide one finger across all three.
 - **Mute and Solo.** Each layer has a Mute and a Solo button under its bar. They change only the mix: a muted layer keeps running, so the room still hears a muted amp.
-- **Level match.** On by default. The output is as loud as the input, however the bars, the Drive and the Tone controls move. A switch turns it off.
+- **Level match.** On by default. The bars, the Drive and the Tone controls change the sound, not the loudness. Input and Output stay plain volume controls. A switch turns it off.
 - **Input and Output.** Input trims the level of the whole plugin, before the split. Output sets the final level. The In and Out meters each have a clip light.
 - **Built-in amp and room.** A neural amp and a room are built in, with about six voices each. No other plugin is needed, and they add no delay.
 - **Controls for the amp and the room.** The Amp panel has Drive, Tone and Cab. The Room panel has Size, Distance and Tone. They shape the built-in sounds, and most of them work with the user's own plugins too. Each panel has a switch that turns it off.
@@ -180,7 +180,10 @@ Related to: Slot.
 - Input trims the sound before the split, so it feeds all three layers. Drive, in the Amp panel, changes only the level into the amp.
 - The Amp panel has Drive, Tone and Cab. Tone makes the amp layer darker or brighter, after the amp. Cab is a speaker cabinet after the amp: off, 1x12, 2x12 or 4x12, with 2x12 as the default. Loading the user's own amp plugin turns Cab off, and going back to a built-in amp brings Cab back to what it was. Stepping through the built-in amps never changes Cab.
 - The Room panel has Size, Distance and Tone. Size sets how long the room rings, for the built-in rooms and for a room file. Distance is a delay before the room, from 0 to 60 ms, like a microphone moved away from the amp. It shows as metres and milliseconds. Tone makes the room layer darker or brighter. With the user's own reverb plugin, Size is dim and says "In plugin".
-- Each layer keeps its own level. With Level match on, the output is as loud as the input after the Input trim, however the bars, the Drive and the Tone controls move.
+- Each layer keeps its own level. With Level match on, the mix is as loud as the input after the Input trim, however the bars, the Drive, the Tone controls, the Cab and the room controls move.
+- Level match never changes Input or Output. They are plain volume controls, with Level match on or off. With both at 0 dB and Level match on, the plugin is as loud as when it is bypassed. Output comes after Level match.
+- Level match holds still for Mute and Solo, so a muted or soloed layer is heard at its real level in the mix. It does make up the loudness when a bar is pulled to 0 or a panel is switched off.
+- Level match moves slowly and smoothly. It never pumps with the music, and it holds its gain while no sound comes in. A small number beside its switch shows the gain it adds.
 - The room hears the amp before the Amp bar (pre-fader). The Amp bar and Amp Mute do not change the room. A chip between the two panels says what the room hears, and a tap on it adds the clean sound.
 - The In and Out meters each have a clip light. It turns red when the level is too hot, and the number under the meter turns red too. Both stay red until the meter is tapped.
 - Touch: everything that can be tapped is at least 44 points tall at 100%, counting the invisible area around a small switch. The smallest text is 12 points.
@@ -265,7 +268,7 @@ Split Mix makes its sound. Everything is driven from the DAW's own parameter pan
 
 ### Done when
 
-In Bitwig on the Mac mini, Michael blends the three layers from the parameter panel, mutes and solos each one, and hears the amp and the room. With Level match on, the output meter stays within about 1 dB while he moves the levels and the Drive. A sharp click through Clean and Amp together sounds like one click, not two. The project reopens with the same sound.
+In Bitwig on the Mac mini, Michael blends the three layers from the parameter panel, mutes and solos each one, and hears the amp and the room. With Level match on, the output meter stays within about 1 dB while he moves the levels and the Drive, it follows Input and Output dB for dB, and it drops when he solos one layer. With Input and Output at 0 dB, the plugin sounds as loud as when it is bypassed. A sharp click through Clean and Amp together sounds like one click, not two. The project reopens with the same sound.
 
 ---
 
