@@ -26,7 +26,7 @@ Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3
 - **Your own plugins and files.** Either slot can hold the user's own plugin, an amp capture file or a room recording. Open shows the plugin's own window.
 - **Stays in time.** The clean sound waits so it lines up with the amp. Split Mix tells the DAW its total delay.
 - **DAW and MIDI control.** Every main control is a plugin parameter. MIDI learn is built in. Eight link knobs per loaded plugin let the DAW reach inside it.
-- **Flip, Low cut and your own cab.** Each of the Amp and the Room has a Flip button, for a blend that sounds thin. Low cut removes the bass before the amp. Cab can load the user's own cab file.
+- **Flip, Filter and your own cab.** Each of the Amp and the Room has a Flip button, for a blend that sounds thin, and a Filter knob like a DJ filter (a low cut one way, a high cut the other; until phase 3b the Amp had a Low cut). Cab can load the user's own cab file.
 - **Mono or stereo.** It works on a mono track and on a stereo track. The amp runs in mono, or in stereo with two amps. Each layer has Pan and Width.
 - **Bypass, undo and compare.** A bypass that stays in time and does not click. Undo and redo. A and B hold two settings to compare.
 - **Help.** Tap ?, then tap or point at anything to read what it does.
@@ -93,8 +93,8 @@ What the DAW project saves for one copy of Split Mix.
 - **layer levels:** Clean, Amp and Room, each from 0 to 100%
 - **mute and solo:** on or off for each layer
 - **input and output:** the two gain settings
-- **amp controls:** Low cut, Drive, Tone, Cab (a built-in cabinet or a cab file), Flip, and mono or stereo
-- **room controls:** Size, Distance, Tone and Flip
+- **amp controls:** Filter, Drive, Tone, Cab (a built-in cabinet or a cab file), Flip, and mono or stereo
+- **room controls:** Filter, Size, Distance, Tone and Flip
 - **pan and width:** for each layer
 - **bypass:** on or off
 - **level match:** on or off
@@ -181,12 +181,12 @@ Related to: Slot.
 
 ### Locked details
 
-- Layout, left to right, in the order the sound travels: In, then the Amp panel above the Room panel, then Mix, then Out. The window is 960 by 628 at 100%.
+- Layout: the header, the display across the top, then, left to right in the order the sound travels, In, the Amp panel above the Room panel, Mix and Out. The window is 960 by 736 at 100% (it was 960 by 628 until phase 3b).
 - Header, in one row: the Noise Meld logo, the Split Mix horn and name (a tap opens About), the preset bar, Undo and Redo, A and B, Help, Settings and Bypass.
 - Layer levels run from 0 to 100%. The defaults are Clean 70%, Amp 60% and Room 35%.
 - Input and Drive run from -24 to +24 dB, and Output from -24 to +12 dB. All three default to 0 dB.
 - Input trims the sound before the split, so it feeds all three layers. Drive, in the Amp panel, changes only the level into the amp.
-- The Amp panel has Low cut, Drive, Tone and Cab, in that order. Low cut removes the bass before the amp, from 20 to 500 Hz, and starts at Off. Tone makes the amp layer darker or brighter, after the amp. Cab is a speaker cabinet after the amp: off, 1x12, 2x12 or 4x12, with 2x12 as the default. Loading the user's own amp plugin turns Cab off, and going back to a built-in amp brings Cab back to what it was. Stepping through the built-in amps never changes Cab. A press and hold on Cab opens a list with the built-in cabinets and the user's own cab file.
+- The Amp panel has Filter, Drive, Tone and Cab, in that order. Tone makes the amp layer darker or brighter, after the amp. Cab is a speaker cabinet after the amp: off, 1x12, 2x12 or 4x12, with 2x12 as the default. Loading the user's own amp plugin turns Cab off, and going back to a built-in amp brings Cab back to what it was. Stepping through the built-in amps never changes Cab. A press and hold on Cab opens a list with the built-in cabinets and the user's own cab file.
 - Flip: the Amp and the Room each have a Flip button. It turns that layer's sound upside down in the mix, for a blend that sounds thin or hollow.
 - Mono and stereo: Split Mix works on a mono track and on a stereo track. It offers mono in with mono out, mono in with stereo out, and stereo in with stereo out. The amp runs in mono, or in stereo with two amps, which the user chooses in the amp list. The room is stereo.
 - The In and Out meters show one bar for a mono sound and two bars for stereo.
@@ -194,12 +194,15 @@ Related to: Slot.
 - Bypass lets the sound pass through unchanged. It keeps the same delay as when the plugin is on, and it fades so it never clicks. It is a parameter the DAW can see.
 - Undo and redo work on changes to the sound. One gesture, such as a sweep across the bars, is one step. A and B hold two settings, and B starts as a copy of A.
 - Help: a tap on ? turns Help on. Then a tap or a pointer on any control shows what it does, at the top of the window, and nothing changes. Every control has a help text. The texts are `H` in `design/mockup/kit.js`.
-- The Room panel has Size, Distance and Tone. Size sets how long the room rings, for the built-in rooms and for a room file. Distance is a delay before the room, from 0 to 60 ms, like a microphone moved away from the amp. It shows as metres and milliseconds. Tone makes the room layer darker or brighter. With the user's own reverb plugin, Size is dim and says "In plugin".
+- Filter: the Amp panel and the Room panel each have one Filter knob, like a DJ filter. It starts in the middle, which is off. Turned up, it is a low cut from 20 to 500 Hz; in the Amp it sits before the amp. Turned down, it is a high cut from 20 kHz down to 1 kHz; in the Amp it sits after the amp. In the Room the whole Filter sits after the room. No switch, no resonance. The tile's name follows its side: Filter, Low cut or High cut.
+- The Room panel has Filter, Size, Distance and Tone. Size sets how long the room rings, for the built-in rooms and for a room file. Distance is a delay before the room, from 0 to 60 ms, like a microphone moved away from the amp. It shows as metres and milliseconds. Tone makes the room layer darker or brighter. With the user's own reverb plugin, Size is dim and says "In plugin".
 - Each layer keeps its own level. With Level match on, the mix is as loud as the input after the Input trim, however the bars, the Drive, the Tone controls, the Cab and the room controls move.
 - Level match never changes Input or Output. They are plain volume controls, with Level match on or off. With both at 0 dB and Level match on, the plugin is as loud as when it is bypassed. Output comes after Level match.
 - Level match holds still for Mute and Solo, so a muted or soloed layer is heard at its real level in the mix. It does make up the loudness when a bar is pulled to 0 or a panel is switched off.
 - Level match moves slowly and smoothly. It never pumps with the music, and it holds its gain while no sound comes in. A small number beside its switch shows the gain it adds.
 - The room hears the amp before the Amp bar (pre-fader). The Amp bar and Amp Mute do not change the room. A chip between the two panels says what the room hears, and a tap on it adds the clean sound.
+- The In and Out meters go green, then yellow from −12 dB, then red from −3 dB. A line holds the loudest moment for 1.4 seconds, and the number under the meter shows it. Each mix bar shows the level you set as a pale fill, and its layer's sound right now as a bright part.
+- The display across the top shows a scope (each layer's wave, and the output) or the blend of the last 8 seconds. A tap switches. The three waves of the logo move with the three layers.
 - The In and Out meters each have a clip light. It turns red when the level is too hot, and the number under the meter turns red too. Both stay red until the meter is tapped.
 - Touch: everything that can be tapped is at least 44 points tall at 100%, counting the invisible area around a small switch. The smallest text is 12 points.
 - Mix bars: only the track takes a touch, plus 12 points above and below it. The icon, the name, the number and the gaps do nothing. The first 10 points of movement decide the gesture: mostly up or down keeps the finger on that one bar until it lifts, and mostly sideways is a sweep that sets every bar it crosses.
@@ -209,14 +212,15 @@ Related to: Slot.
 - Presets: a dot marks a preset with unsaved changes. The changes are kept when the user steps to another preset and back. Save on a built-in preset makes a copy.
 - Defaults: no MIDI link exists until the user makes one, and the extra outputs are off.
 - Theme: light, dark or follow the computer. A tap on the Noise Meld logo switches between light and dark.
+- Style: a theme is a set of colors plus a surface style. Flat is the default (Michael's pick, 2026-12-02): flat surfaces, thin edges, strong type, a colored line on top of each panel. Soft, the raised look of phase 3, is the second choice in Settings. The layout and the icons never change.
 - Window size: 75% to 200%, and only the sizes that fit on the screen are offered.
 - The plugin takes keyboard focus only when the user tabs into it, so it never swallows the DAW's space bar.
 - Mute and Solo change only the mix. A muted layer keeps running. More than one layer can be soloed, and then only the soloed layers play. Mute wins over Solo.
 - The Amp panel and the Room panel each have an on and off switch. Off stops that processor, and its mix bar dims and says Off. With the Amp off, the room hears the clean sound, so Split Mix also works as clean plus room.
-- The parameters a DAW sees: three levels, three mutes, three solos, three pans, three widths, Input, Output, Level match, Bypass, Amp low cut, Amp drive, Amp tone, Cab, Amp flip, Amp stereo, Room size, Room distance, Room tone, Room flip, Amp on, Room on, what the room hears, built-in amp choice, built-in room choice, Amp knobs 1 to 8 and Room knobs 1 to 8.
+- The parameters a DAW sees: three levels, three mutes, three solos, three pans, three widths, Input, Output, Level match, Bypass, Amp filter, Amp drive, Amp tone, Cab, Amp flip, Amp stereo, Room size, Room distance, Room tone, Room flip, Amp on, Room on, what the room hears, built-in amp choice, built-in room choice, Amp knobs 1 to 8, Room knobs 1 to 8, and Room filter (added at the end in phase 3b).
 - Each of the two panels is in one of these states: built in, your plugin, from a file, off, empty, missing, or could not load.
 - Working names for the built-in amps: Tweed combo, Black panel clean, British crunch, Chime top boost, High gain stack, Bass tube head. For the rooms: Small studio, Wood room, Tiled room, Garage, Large hall, Stairwell. The cabinets are 1x12, 2x12 and 4x12.
-- Colors: Clean has no color (#343741 on light, #DADCE3 on dark). Amp is the Noise Meld orange, #DF5F2F. Room is the Noise Meld blue, #2F5FDF, and on the dark theme a lighter #5C83F2 so it can be seen. Solo is the Noise Meld yellow, #FFD42A. The warning light is #E5484D, and warning text is #B4262C on light and #FF7A7F on dark. `design/README.md` has the full table, with the colors of a muted bar and a switched off bar.
+- Colors: Clean and Input are green (#0E9470 on light, #2CCB98 on dark; until phase 3b Clean had no color). Amp is the Noise Meld orange, #DF5F2F. Room is the Noise Meld blue, #2F5FDF, and on the dark theme a lighter #5C83F2 so it can be seen. Solo is the Noise Meld yellow, #FFD42A. The warning light is #E5484D, and warning text is #B4262C on light and #FF7A7F on dark. `design/README.md` has the full table, with the colors of a muted bar and a switched off bar.
 - The Split Mix logo is a loudspeaker horn with three sound waves, one per layer. The Noise Meld logo sits at the top left, and tapping it switches between light and dark.
 - Fonts: Outfit for text and Unbounded for the name. Both have an open font license, and both are in `design/mockup/fonts/`.
 - The built-in amp and room add no delay.
@@ -330,12 +334,12 @@ A tap on a bar's name, number or icon changes nothing, and a finger that drifts 
 
 Added by Michael on 2026-12-02, at the phase 3 gate. Split Mix gets a Filter knob for the amp and for the room, meters that read like meters, and a look of its own.
 
-This phase changes these locked details. The mockup changes first, and this list is rewritten when the new look is locked:
+This phase changed these locked details. Michael picked the Flat look on 2026-12-02, and the locked details above are rewritten to match:
 
 - The Amp panel has Filter, Drive, Tone and Cab. Filter takes the place of Low cut.
 - The Room panel has Filter, Size, Distance and Tone.
 - The parameters a DAW sees: "Amp low cut" becomes "Amp filter", and "Room filter" is new.
-- The style. Today it is soft raised tiles, in the spirit of Baby Audio's Crystalline. Michael does not want Split Mix to look like those plugins.
+- The style. It was soft raised tiles, in the spirit of Baby Audio's Crystalline, and Michael does not want Split Mix to look like those plugins. Flat is the new default; Soft stays as a choice.
 - The colors of the meters, and of Input and Clean (green, Michael's choice on 2026-12-02).
 - The window: 960 by 736 at 100%, with the display across the top (Michael's choice on 2026-12-02).
 

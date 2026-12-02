@@ -15,7 +15,7 @@
 .chip i{ display:block; height:26px; border-radius:8px; margin-bottom:8px; }
 .chip b{ display:block; font-weight:600; }
 .chip span{ color:var(--muted-foreground); font-size:12.5px; }
-.pair{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.duo{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .cap{ font-size:12.5px; color:var(--muted-foreground); margin-top:6px; }
 .flow{ width:100%; height:auto; display:block; }
 .flow text{ font-family:var(--font-sans); font-size:12px; fill:var(--foreground); }
@@ -25,23 +25,24 @@
 </style>
 <div class="spec">
   <h2>Logo and colors</h2>
-  <p class="lede">The horn is the Split Mix logo. Its three sound waves are the three layers. The two colors come from the Noise Meld logo, and Clean has no color. The fonts are Outfit and Unbounded, and they are inside these pages, so the pages look the same with no internet.</p>
+  <p class="lede">The horn is the Split Mix logo. Its three sound waves are the three layers. Amp and Room take the two colors of the Noise Meld logo, and Clean is green. The fonts are Outfit and Unbounded, and they are inside these pages, so the pages look the same with no internet.</p>
   <div class="lg">
     <div class="th-light"><div class="big" data-l></div><div class="wm"><span data-l></span>split mix</div><div class="by"><img data-nm alt="">noise meld</div></div>
     <div class="th-dark"><div class="big" data-l></div><div class="wm"><span data-l></span>split mix</div><div class="by"><img data-nm alt="">noise meld</div></div>
   </div>
   <div class="chips">
-    <div class="chip"><i style="background:linear-gradient(90deg,#343741 50%,#DADCE3 50%)"></i><b>Clean</b><span>No color. #343741 on light, #DADCE3 on dark.</span></div>
+    <div class="chip"><i style="background:linear-gradient(90deg,#0E9470 50%,#2CCB98 50%)"></i><b>Clean and Input</b><span>Green: #0E9470 on light, #2CCB98 on dark. It leans to blue, so an eye that mixes up red and green can still tell it from the Amp orange.</span></div>
     <div class="chip"><i style="background:#DF5F2F"></i><b>Amp</b><span>#DF5F2F, the Noise Meld orange, in both themes.</span></div>
     <div class="chip"><i style="background:linear-gradient(90deg,#2F5FDF 50%,#5C83F2 50%)"></i><b>Room</b><span>#2F5FDF, the Noise Meld blue. On dark, a lighter #5C83F2, so it can be seen.</span></div>
-    <div class="chip"><i style="background:#FFD42A"></i><b>Solo</b><span>#FFD42A, the yellow from the yellow Noise Meld logo.</span></div>
-    <div class="chip"><i style="background:#E5484D"></i><b>Warning light</b><span>#E5484D, for a clip light only.</span></div>
+    <div class="chip"><i style="background:#FFD42A"></i><b>Solo</b><span>#FFD42A, the yellow from the yellow Noise Meld logo. Also the yellow part of a meter.</span></div>
+    <div class="chip"><i style="background:linear-gradient(0deg,#0E9470 0 60%,#FFD42A 60% 82%,#E5484D 82%)"></i><b>Meters</b><span>Green, then yellow from −12 dB, then red from −3 dB. A line holds the loudest moment.</span></div>
+    <div class="chip"><i style="background:#E5484D"></i><b>Warning light</b><span>#E5484D, for a clip light and the red part of a meter.</span></div>
     <div class="chip"><i style="background:linear-gradient(90deg,#B4262C 50%,#FF7A7F 50%)"></i><b>Warning text</b><span>#B4262C on light, #FF7A7F on dark, for a missing plugin and a level that is too hot.</span></div>
   </div>
 
   <h2>Light and dark</h2>
   <p class="lede">Tap the Noise Meld logo at the top left to switch. Settings can also follow the computer's theme.</p>
-  <div class="pair"><div><div id="m-light"></div><div class="cap">Light</div></div><div><div id="m-dark"></div><div class="cap">Dark, with the amp soloed and your own reverb plugin loaded</div></div></div>
+  <div class="duo"><div><div id="m-light"></div><div class="cap">Light</div></div><div><div id="m-dark"></div><div class="cap">Dark, with the amp soloed and your own reverb plugin loaded</div></div></div>
 
   <h2>What happens to the sound</h2>
   <p class="lede">One synth goes in. Input trims it, and it splits three ways. The amp has its own Drive, Tone and Cab. The room hears the amp before the Amp bar (pre-fader), so the Amp bar and Mute do not change the room. The amp and the room can each be built in or your own plugin. The panels in the plugin follow the same order, left to right.</p>

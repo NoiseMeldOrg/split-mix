@@ -1,0 +1,31 @@
+<style>
+/* This page is wider than the others, so two copies fit side by side on a big screen. */
+body{ max-width:1960px!important; }
+.pick{ font-family:var(--font-sans); color:var(--foreground); }
+.pick h2{ font-size:17px; font-weight:600; margin:26px 0 4px; }
+.pick h2:first-child{ margin-top:2px; }
+.pick .lede{ font-size:14px; color:var(--muted-foreground); margin:0 0 14px; max-width:78ch; line-height:1.5; }
+.pick .lede b{ color:var(--foreground); font-weight:600; }
+.duo{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,720px),1fr)); gap:20px; align-items:start; }
+.duo p{ margin:8px 2px 0; font-size:12.5px; color:var(--muted-foreground); }
+</style>
+<div class="pick">
+  <h2>Styles</h2>
+  <p class="lede">A theme is a set of colors, light or dark, plus a surface style. The layout and the icons never change. <b>Flat</b> is the default: flat surfaces, thin edges, strong type, and a colored line on top of each panel. <b>Soft</b> has raised tiles with soft shadows. It is the first look of Split Mix, and stays as a choice in Settings. Michael picked Flat on 2026-12-02, from Flat and a darker "Screen" look.</p>
+  <p class="lede">Every copy works. No sound plays: a made-up signal moves the meters, the bars, the logo and the display. Tap the display to switch between the scope and the blend.</p>
+
+  <h2>Flat, the default</h2>
+  <div class="duo"><div><div id="fl"></div><p>Flat, light</p></div><div><div id="fd"></div><p>Flat, dark, showing the blend of the last 8 seconds</p></div></div>
+
+  <h2>Soft, the second choice</h2>
+  <div class="duo"><div><div id="ol"></div><p>Soft, light</p></div><div><div id="od"></div><p>Soft, dark</p></div></div>
+</div>
+<script>
+(function(){
+  const m=(id,style,theme,extra)=>TM.mount(document.getElementById(id),Object.assign({interactive:true,live:true,style,state:{theme}},extra||{}));
+  m('fl','flat','light');
+  m('fd','flat','dark',{state:{theme:'dark',view:'hist'}});
+  m('ol','soft','light');
+  m('od','soft','dark');
+})();
+</script>
