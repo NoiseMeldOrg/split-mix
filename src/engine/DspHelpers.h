@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <vector>
 
 // Small building blocks used by the engine. Everything here is safe on the audio thread
 // once prepared: no memory, no locks.
@@ -171,6 +172,61 @@ struct KWeighting
     float processSample (float x) noexcept { return highPass.processSample (shelf.processSample (x)); }
 
     Biquad shelf, highPass;
+};
+
+// A delay line read at any number of taps, each at any delay up to its size. For each sample:
+// push() every channel, read the taps, then advance(). A tap of 0 reads the sample just pushed.
+// Memory is taken in prepare() only.
+class TapDelay
+{
+public:
+    void prepare (int numChannels, int maxDelaySamples)
+    {
+        size = juce::nextPowerOfTwo (juce::jmax (2, maxDelaySamples + 1));
+        mask = size - 1;
+        channels = numChannels;
+        data.assign ((size_t) (channels * size), 0.0f);
+        write = 0;
+    }
+
+    void reset() noexcept { std::fill (data.begin(), data.end(), 0.0f); write = 0; }
+    int maxDelay() const noexcept { return size - 1; }
+
+    void push (int channel, float x) noexcept { data[(size_t) (channel * size + write)] = x; }
+    float tap (int channel, int delay) const noexcept
+    {
+        return data[(size_t) (channel * size + ((write - juce::jlimit (0, size - 1, delay)) & mask))];
+    }
+    void advance() noexcept { write = (write + 1) & mask; }
+
+private:
+    std::vector<float> data;
+    int size = 0, mask = 0, channels = 0, write = 0;
+};
+
+// A one-slot, two-way hand-over between a worker thread and the audio thread. The worker puts a
+// new item in while the box is empty and marks it ready. The audio thread swaps it with its own
+// (a move: no memory, no lock) and marks it taken. The worker then deletes what came back (or
+// keeps it) and empties the box. So nothing is ever freed on the audio thread.
+template <typename T>
+struct SwapBox
+{
+    enum State { empty = 0, ready = 1, taken = 2 };
+
+    T item {};
+    std::atomic<int> state { empty };
+
+    // Audio thread: swaps a ready item into `mine`. Returns true when it did.
+    bool take (T& mine) noexcept
+    {
+        if (state.load (std::memory_order_acquire) != ready)
+            return false;
+        std::swap (mine, item);
+        state.store (taken, std::memory_order_release);
+        return true;
+    }
+
+    bool isReady() const noexcept { return state.load (std::memory_order_acquire) == ready; }
 };
 
 // A one-slot hand-over of an impulse response from the worker thread to the audio thread.

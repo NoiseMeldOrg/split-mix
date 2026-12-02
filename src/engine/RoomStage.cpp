@@ -37,7 +37,7 @@ juce::AudioBuffer<float> RoomStage::shapeRoom (const BuiltInSounds::Ir& ir, floa
     return out;
 }
 
-void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params)
+void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params, const BuiltInSounds::Ir& ir)
 {
     hostRate = rate;
     const juce::dsp::ProcessSpec spec { hostRate, (juce::uint32) maxBlock, 2 };
@@ -48,7 +48,6 @@ void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params)
     distanceSamples.reset (hostRate, 0.05);
     distanceSamples.setCurrentAndTargetValue (params.roomDistanceMs / 1000.0f * (float) hostRate);
 
-    const auto& ir = BuiltInSounds::get().room (params.roomVoice);
     room.loadImpulseResponse (shapeRoom (ir, params.roomSize), ir.sampleRate, juce::dsp::Convolution::Stereo::yes,
                               juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
     room.prepare (spec);
@@ -56,6 +55,10 @@ void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params)
     tone.prepare (hostRate);
     lowCut.prepare (hostRate, 2, dsp::CutFilter::Type::lowCut);
     highCut.prepare (hostRate, 2, dsp::CutFilter::Type::highCut);
+
+    switchGain.reset (hostRate, 0.015);
+    switchGain.setCurrentAndTargetValue (1.0f);
+    activePlugin = params.roomSource == Source::plugin;
 }
 
 void RoomStage::takeNewRoom() noexcept
@@ -70,7 +73,7 @@ void RoomStage::takeNewRoom() noexcept
     roomBox.state.store (dsp::IrMailbox::free, std::memory_order_release);
 }
 
-void RoomStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams& params) noexcept
+void RoomStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept
 {
     distanceSamples.setTargetValue (juce::jlimit (0.0f, maxDistanceMs, params.roomDistanceMs) / 1000.0f * (float) hostRate);
 
@@ -88,8 +91,31 @@ void RoomStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams
 
     takeNewRoom();
 
-    juce::dsp::AudioBlock<float> block (io.getArrayOfWritePointers(), 2, (size_t) n);
-    room.process (juce::dsp::ProcessContextReplacing<float> (block));
+    const bool wantPlugin = params.roomSource == Source::plugin;
+    if (wantPlugin != activePlugin && ! switchGain.isSmoothing() && switchGain.getCurrentValue() <= 0.0f)
+        activePlugin = wantPlugin;
+    switchGain.setTargetValue (wantPlugin != activePlugin ? 0.0f : 1.0f);
+
+    if (activePlugin)
+    {
+        if (external != nullptr)
+            external->process (io, n, false, offset);   // silent when no plugin is ready
+        else
+            io.clear (0, n);
+    }
+    else
+    {
+        juce::dsp::AudioBlock<float> block (io.getArrayOfWritePointers(), 2, (size_t) n);
+        room.process (juce::dsp::ProcessContextReplacing<float> (block));
+    }
+
+    if (switchGain.isSmoothing() || switchGain.getCurrentValue() < 1.0f)
+        for (int i = 0; i < n; ++i)
+        {
+            const auto g = switchGain.getNextValue();
+            io.getWritePointer (0)[i] *= g;
+            io.getWritePointer (1)[i] *= g;
+        }
 
     tone.process (io, 2, n, params.roomTone);
 

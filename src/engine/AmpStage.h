@@ -1,7 +1,11 @@
 #pragma once
 
+#include "AmpCurve.h"
+#include "BuiltInSounds.h"
 #include "DspHelpers.h"
 #include "EngineParams.h"
+#include "External.h"
+#include "UserSounds.h"
 
 #include <juce_dsp/juce_dsp.h>
 
@@ -15,44 +19,92 @@ namespace dsp { template <typename T, int NCHANS, size_t A> class ResamplingCont
 
 namespace splitmix
 {
-// The amp layer's processor, in the order of the Amp panel: the Filter's low cut, Drive, the
-// neural amp capture, Tone, Cab, then the Filter's high cut (it tames the fizz the amp makes).
-// Runs in mono (one capture) or stereo (two captures).
+// The amp layer's processor, in the order of the Amp panel: the Filter's low cut, Drive, the amp,
+// Tone, Cab, then the Filter's high cut (it tames the fizz the amp makes). The amp is a built-in
+// neural capture, the user's capture file, or the user's own plugin (phase 4). Runs in mono (one
+// capture, or the plugin fed and summed in mono) or stereo (two captures, or the plugin in stereo).
 class AmpStage
 {
 public:
     AmpStage();
     ~AmpStage();
 
-    // Message thread, audio stopped. Allocates.
-    void prepare (double hostRate, int maxBlock, const EngineParams& params);
+private:
+    using Resampler = ::dsp::ResamplingContainer<float, 1, 12>;
 
-    // Audio thread. `io` has two channels; on return both hold the amp sound.
-    void process (juce::AudioBuffer<float>& io, int n, const EngineParams& params) noexcept;
+public:
+    // A capture file made ready for one DAW rate: a copy per side and its rate converters.
+    // Both sides are ready, so mono and stereo switch without loading.
+    struct UserVoice
+    {
+        UserVoice();
+        ~UserVoice();   // in AmpStage.cpp, where NAM's and the resampler's types are complete
 
-    // Samples of delay the rate conversion adds (0 when the DAW runs at 48 kHz).
-    int getLatencySamples() const noexcept { return latency; }
+        std::shared_ptr<const UserCapture> capture;
+        std::array<std::unique_ptr<nam::DSP>, 2> models;
+        std::array<std::unique_ptr<Resampler>, 2> resamplers;
+        std::array<std::function<void (float**, float**, int)>, 2> callbacks;
+        int latency = 0;
+    };
 
-    // The voice playing now (a change waits for a short dip to zero).
+    // Message thread, audio stopped. Allocates. The built-in captures are made once, on the
+    // first call; later calls only redo what the sample rate changes. `cabIr`: the cabinet
+    // to load (built-in or the user's cab file), or none. `capture`: the user's capture file,
+    // if one is loaded.
+    void prepare (double hostRate, int maxBlock, const EngineParams& params,
+                  const BuiltInSounds::Ir* cabIr, std::shared_ptr<const UserCapture> capture);
+
+    // Audio thread. `io` has two channels; on return both hold the amp sound. `offset`: where
+    // this chunk starts in the DAW's block (for the user's plugin).
+    void process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept;
+
+    void setExternal (ExternalProcessor* plugin) noexcept { external = plugin; }
+
+    // Samples of delay the amp now playing adds: a capture's rate conversion (0 when the DAW
+    // runs at the capture's rate) or the user's plugin.
+    int getLatencySamples (const EngineParams&) const noexcept;
+
+    // The voice playing now (a change waits for a short dip to zero), and where the amp comes from.
     int getActiveVoice() const noexcept { return activeVoice; }
+    Source getActiveSource() const noexcept { return activeSource; }
+
+    // For Level match: the level curve of the amp now playing (empty when unknown), and the
+    // level Drive 0 sends into it in dB (-24 for captures, 0 for the user's plugin).
+    const AmpCurve& activeCurve() const noexcept;
+    float activeInputScaleDb() const noexcept;
 
     // The cabinet convolution, so the engine's worker can hand it new impulse responses.
     dsp::IrMailbox& cabMailbox() noexcept { return cabBox; }
 
-private:
-    using Resampler = ::dsp::ResamplingContainer<float, 1, 12>;
+    // Hand-overs from the engine's worker: a capture file ready for this rate, and the curve
+    // measured for the user's amp plugin.
+    dsp::SwapBox<std::unique_ptr<UserVoice>>& userVoiceBox() noexcept { return userBox; }
+    dsp::SwapBox<AmpCurve>& pluginCurveBox() noexcept { return curveBox; }
 
+    // Worker or message thread: makes a capture file ready to play at this stage's DAW rate.
+    std::unique_ptr<UserVoice> makeUserVoice (std::shared_ptr<const UserCapture>) const;
+    double getHostRate() const noexcept { return hostRate; }
+
+private:
     void runCapture (int channel, float* in, float* out, int n) noexcept;
     void takeNewCab() noexcept;
+    void switchNow (const EngineParams&) noexcept;
 
-    double hostRate = 48000.0;
-    int latency = 0;
+    double hostRate = 0.0;
+    int maxBlockSize = 0;
+    int builtInLatency = 0;
 
     // [channel][voice]: every built-in voice is ready on both channels, so a switch never loads.
     std::array<std::vector<std::unique_ptr<nam::DSP>>, 2> captures;
     std::array<std::unique_ptr<Resampler>, 2> resamplers;
     std::array<std::function<void (float**, float**, int)>, 2> captureCallbacks;
     std::vector<float> scratch;
+
+    std::unique_ptr<UserVoice> userActive;
+    dsp::SwapBox<std::unique_ptr<UserVoice>> userBox;
+    AmpCurve pluginCurve;
+    dsp::SwapBox<AmpCurve> curveBox;
+    ExternalProcessor* external = nullptr;
 
     dsp::CutFilter lowCut, highCut;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> drive;
@@ -61,8 +113,9 @@ private:
     dsp::IrMailbox cabBox;
     bool cabOn = true;
 
-    // A short dip to zero hides a change of voice or of mono and stereo.
+    // A short dip to zero hides a change of voice, of source, or of mono and stereo.
     juce::SmoothedValue<float> switchGain;
+    Source activeSource = Source::builtIn;
     int activeVoice = 0;
     bool activeStereo = false;
     float activeTrim = 1.0f;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AmpCurve.h"
+
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <memory>
@@ -27,29 +29,16 @@ public:
     // Must match the training data in tools/test-sounds.
     static constexpr float modelInputScale = 1.0f / 15.85f;
 
-    struct AmpVoice
+    struct AmpVoice : AmpCurve
     {
         juce::String name;
         juce::MemoryBlock json;   // the .nam file
-        float outputTrim = 1.0f;  // makes each voice about as loud as the clean sound at Drive 0
-
-        // How much louder than its input the amp layer is (dB, trim included), by the level
-        // reaching the capture (dB). Measured once with noise. Level match uses it so a Drive
-        // move is matched at once, squeezing included.
-        static constexpr float curveLowDb = -72.0f, curveStepDb = 3.0f;
-        std::vector<float> curveDb;
-        float gainDbAt (float captureInputDb) const noexcept;
-
-        // How closely the amp layer follows the clean sound (correlation, -1 to 1), by the
-        // same level. Distortion makes the two less alike, which changes how they add up.
-        std::vector<float> curveCorrelation;
-        float correlationAt (float captureInputDb) const noexcept;
     };
 
     struct Ir
     {
         juce::String name;
-        juce::AudioBuffer<float> buffer;  // at 48 kHz
+        juce::AudioBuffer<float> buffer;  // at sampleRate (48 kHz for the built-in sounds)
         double sampleRate = 48000.0;
         float rt60Seconds = 0.0f;          // rooms only: how long it rings at Size 100%
     };
@@ -67,6 +56,18 @@ public:
 
     // cab choice 1 to 3 are the built-in cabinets; anything else means no cabinet.
     const Ir* cab (int choice) const;
+
+    // A capture, ready to run at `rate` (its own rate) in blocks of up to maxAmpBlock. Throws
+    // (nlohmann or NAM) when the file is not a capture NAM can read. Allocates.
+    static std::unique_ptr<nam::DSP> loadCapture (const juce::MemoryBlock& json, double rate);
+
+    // Runs a capture on a mono block in place, in pieces of up to maxAmpBlock.
+    static void runCapture (nam::DSP&, float* io, int n);
+
+    // How a capture's trim and level curve are measured (see AmpCurve.h): from a clean state at
+    // each level, at `rate`, through a cabinet, with the captures' input level.
+    static AmpRunner captureRunner (nam::DSP&, double rate);
+    static CurveMeasure captureMeasure (double rate, const juce::AudioBuffer<float>* cab);
 
 private:
     BuiltInSounds();

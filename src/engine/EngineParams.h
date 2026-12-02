@@ -9,6 +9,9 @@ namespace splitmix
 {
 enum Layer { clean = 0, amp = 1, room = 2, numLayers = 3 };
 
+// What plays in the Amp or the Room slot. Phase 4.
+enum class Source { builtIn = 0, plugin = 1, file = 2, nothing = 3 };
+
 struct EngineParams
 {
     std::array<float, numLayers> level { 0.7f, 0.6f, 0.35f };   // 0 to 1
@@ -40,5 +43,13 @@ struct EngineParams
     int roomVoice = 0;          // built-in room choice, 0 to 5
     float roomFilter = 0.0f;    // the Room's Filter knob, -100 to +100
     bool roomHearsClean = false;
+
+    // Phase 4: the user's own plugins and files. A slot with nothing playing (empty, missing, or a
+    // plugin that did not load) comes with ampOn or roomOn false, so it acts as switched off.
+    Source ampSource = Source::builtIn;
+    Source roomSource = Source::builtIn;
+    bool cabFileLoaded = false; // Cab choice 4 ("Your cab file") has a file to play
+    int ampPluginLatency = 0;   // samples the user's own amp plugin delays its sound
+    int roomPluginLatency = 0;  // the same for the room plugin
 };
 } // namespace splitmix

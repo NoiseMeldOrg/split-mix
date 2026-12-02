@@ -2,8 +2,10 @@
 
 #include "AmpStage.h"
 #include "EngineParams.h"
+#include "External.h"
 #include "LevelMatch.h"
 #include "RoomStage.h"
+#include "UserSounds.h"
 
 #include <juce_dsp/juce_dsp.h>
 
@@ -15,11 +17,16 @@ namespace splitmix
 {
 // Split Mix's sound: Clean, Amp and Room from one input, mixed by the bars.
 //
-//   in -> Input -+-- (wait for the amp) ------------------------------------------------ Clean
-//                +-- Filter low cut -> Drive -> amp -> Tone -> Cab -> Filter high cut --- Amp
-//                       room feed: the amp before its bar (+ clean if asked; clean alone if the amp is off)
+//   in -> Input -+-- (wait for the amp and the room) ------------------------------------ Clean
+//                +-- Filter low cut -> Drive -> amp -> Tone -> Cab -> Filter high cut -+- (wait for the room) -- Amp
+//                       room feed: the amp before its bar (+ clean waited for the amp; clean alone if the amp is off)
 //                       -> Distance -> room -> Tone -> Filter ---------------------------- Room
 //   each layer -> Flip -> Width -> Pan -> bar, Mute, Solo -> sum -> Level match -> Output
+//
+// The amp is a built-in capture, the user's capture file or the user's plugin; the room is a
+// recording (built in or the user's file) or the user's plugin (phase 4). Whatever delay the amp
+// and the room add, the layers stay in time: Clean waits for both, the Amp layer for the room,
+// and the DAW is told the total. A change of delay dips the output to zero for a moment.
 //
 // prepare() runs on the message thread with audio stopped. process() runs on the audio
 // thread and never allocates, locks, or touches files.
@@ -41,7 +48,23 @@ public:
                   const std::array<float* const*, numLayers>& extra,
                   int numSamples, const EngineParams& params) noexcept;
 
-    int getLatencySamples() const noexcept { return amp.getLatencySamples(); }
+    // The total delay the layers are lined up to now: the amp's plus the room's. Changes on the
+    // audio thread when a loaded plugin changes its delay; the plugin side tells the DAW.
+    int getLatencySamples() const noexcept { return latencyNow.load (std::memory_order_relaxed); }
+
+    // The longest delay one slot may add and still be kept in time.
+    static constexpr double maxSlotDelaySeconds = 1.0;
+
+    // The user's own plugin in a slot (Layer::amp or Layer::room), or nullptr. Set once, before
+    // prepare. The engine calls it on the audio thread while that slot's source is a plugin.
+    void setExternal (int layer, ExternalProcessor*) noexcept;
+
+    // The user's files and the measured curve of the user's amp plugin. Message thread. The
+    // engine's worker makes them ready and hands them to the audio thread. A null file clears it.
+    void setUserRoom (std::shared_ptr<const UserImpulse>);
+    void setUserCab (std::shared_ptr<const UserImpulse>);
+    void setUserCapture (std::shared_ptr<const UserCapture>);
+    void setPluginCurve (AmpCurve);
     float getLevelMatchDb() const noexcept { return levelMatch.getLastGainDb(); }
 
     // For the meters: the loudest sample of each channel since the last call, as plain gain.
@@ -80,13 +103,31 @@ private:
     int numIn = 2, numOut = 2;
     bool prepared = false;
 
+    // The user's files, set on the message thread and read by the worker (never by the audio thread).
+    struct UserData
+    {
+        std::shared_ptr<const UserImpulse> room, cab;
+        std::shared_ptr<const UserCapture> capture;
+        AmpCurve pluginCurve;
+        int roomVersion = 0, cabVersion = 0, captureVersion = 0, curveVersion = 0;
+    };
+    juce::CriticalSection userLock;
+    UserData user;
+
     AmpStage amp;
     RoomStage roomStage;
     LevelMatch levelMatch;
     std::unique_ptr<IrWorker> worker;
 
-    juce::AudioBuffer<float> input, dry, cleanBuf, ampBuf, roomBuf, mix;
-    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> cleanDelay, dryDelay;
+    juce::AudioBuffer<float> input, dry, cleanBuf, cleanForRoom, ampBuf, roomBuf, mix;
+
+    // Lining up: Clean has two taps (the amp's delay, for the room's feed; the amp's plus the
+    // room's, for the Clean layer). The Amp layer waits for the room. Bypass's dry sound and the
+    // Drive value Level match reads wait for the total.
+    dsp::TapDelay cleanDelay, dryDelay, ampWait, driveWait;
+    int alignAmp = 0, alignRoom = 0, maxSlotDelay = 0;
+    juce::SmoothedValue<float> alignGain;
+    std::atomic<int> latencyNow { 0 };
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inputGain, outputGain;
     juce::SmoothedValue<float> matchOn, driveDb, bypassMix, ampPanel, roomPanel, feedAmp, feedClean;

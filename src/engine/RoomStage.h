@@ -3,23 +3,31 @@
 #include "BuiltInSounds.h"
 #include "DspHelpers.h"
 #include "EngineParams.h"
+#include "External.h"
 
 #include <juce_dsp/juce_dsp.h>
 
 namespace splitmix
 {
 // The room layer's processor: Distance (a delay before the room), the room itself (a
-// convolution with a recording of a room's sound), Tone, then the Filter. Always stereo.
+// convolution with a recording of a room's sound, built in or the user's file, or the user's
+// own reverb plugin), Tone, then the Filter. Always stereo.
 class RoomStage
 {
 public:
     static constexpr float maxDistanceMs = 60.0f;
 
-    // Message thread, audio stopped. Allocates.
-    void prepare (double hostRate, int maxBlock, const EngineParams& params);
+    // Message thread, audio stopped. Allocates. `ir`: the room recording to load (built in or
+    // the user's file).
+    void prepare (double hostRate, int maxBlock, const EngineParams& params, const BuiltInSounds::Ir& ir);
 
-    // Audio thread. `io` has two channels.
-    void process (juce::AudioBuffer<float>& io, int n, const EngineParams& params) noexcept;
+    // Audio thread. `io` has two channels. `offset`: where this chunk starts in the DAW's block.
+    void process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept;
+
+    void setExternal (ExternalProcessor* plugin) noexcept { external = plugin; }
+
+    // True while the user's plugin plays in place of a recording (after the switch's dip).
+    bool isPluginActive() const noexcept { return activePlugin; }
 
     dsp::IrMailbox& roomMailbox() noexcept { return roomBox; }
 
@@ -37,5 +45,10 @@ private:
     dsp::IrMailbox roomBox;
     dsp::Tilt tone;
     dsp::CutFilter lowCut, highCut;
+
+    // A change between a recording and the user's plugin dips to zero first, then switches.
+    ExternalProcessor* external = nullptr;
+    juce::SmoothedValue<float> switchGain;
+    bool activePlugin = false;
 };
 } // namespace splitmix

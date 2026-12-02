@@ -6,26 +6,34 @@
 namespace splitmix
 {
 //==============================================================================
-// Builds new impulse responses off the audio thread when the room voice, the room Size or
-// the cabinet changes, and hands them over through the stages' mailboxes.
+// Works off the audio thread for it: builds new impulse responses when the room, the room Size
+// or the cabinet changes, makes the user's capture file ready, hands over the measured curve of
+// the user's amp plugin, and deletes what the audio thread gives back. All through the stages'
+// mailboxes, so the audio thread never takes memory, frees it or waits.
 class Engine::IrWorker final : public juce::Thread
 {
 public:
-    IrWorker (AmpStage& a, RoomStage& r) : juce::Thread ("Split Mix IR worker"), amp (a), room (r) {}
+    IrWorker (Engine& e) : juce::Thread ("Split Mix IR worker"), engine (e) {}
     ~IrWorker() override { stopThread (2000); }
 
     void request (const EngineParams& p) noexcept
     {
         wantedRoomVoice.store (p.roomVoice, std::memory_order_relaxed);
         wantedRoomSize.store (p.roomSize, std::memory_order_relaxed);
+        wantedRoomFile.store (p.roomSource == Source::file, std::memory_order_relaxed);
         wantedCab.store (p.cab, std::memory_order_relaxed);
     }
 
-    void setBuilt (const EngineParams& p)
+    // Called by prepare, with the worker stopped: what the stages were just loaded with.
+    void setBuilt (const EngineParams& p, const UserData& data)
     {
         builtRoomVoice = p.roomVoice;
+        builtRoomFile = p.roomSource == Source::file ? data.roomVersion : -1;
         builtRoomSize = p.roomSize;
         builtCab = p.cab;
+        builtCabFile = data.cabVersion;
+        builtCapture = data.captureVersion;
+        builtCurve = data.curveVersion;
         request (p);
     }
 
@@ -37,46 +45,88 @@ public:
         {
             wait (40);
 
+            UserData data;
+            {
+                const juce::ScopedLock sl (engine.userLock);
+                data = engine.user;
+            }
+
+            // The room: a built-in recording or the user's file, shaped by Size.
             const auto rv = wantedRoomVoice.load (std::memory_order_relaxed);
             const auto rs = wantedRoomSize.load (std::memory_order_relaxed);
-            auto& roomBox = room.roomMailbox();
-            if ((rv != builtRoomVoice || std::abs (rs - builtRoomSize) > 0.004f)
+            const auto fromFile = wantedRoomFile.load (std::memory_order_relaxed) && data.room != nullptr;
+            const auto fileKey = fromFile ? data.roomVersion : -1;
+            auto& roomBox = engine.roomStage.roomMailbox();
+            if ((fileKey != builtRoomFile || (! fromFile && rv != builtRoomVoice) || std::abs (rs - builtRoomSize) > 0.004f)
                 && roomBox.state.load (std::memory_order_acquire) == dsp::IrMailbox::free)
             {
-                const auto& ir = sounds.room (rv);
+                const auto& ir = fromFile ? data.room->ir : sounds.room (rv);
                 roomBox.buffer = RoomStage::shapeRoom (ir, rs);
                 roomBox.sampleRate = ir.sampleRate;
                 roomBox.state.store (dsp::IrMailbox::ready, std::memory_order_release);
                 builtRoomVoice = rv;
+                builtRoomFile = fileKey;
                 builtRoomSize = rs;
             }
 
+            // The cabinet: built in, or the user's cab file (choice 4).
             const auto cab = wantedCab.load (std::memory_order_relaxed);
-            auto& cabBox = amp.cabMailbox();
-            if (cab != builtCab && cabBox.state.load (std::memory_order_acquire) == dsp::IrMailbox::free)
+            auto& cabBox = engine.amp.cabMailbox();
+            const bool cabFileChanged = cab == 4 && data.cabVersion != builtCabFile;
+            if ((cab != builtCab || cabFileChanged) && cabBox.state.load (std::memory_order_acquire) == dsp::IrMailbox::free)
             {
-                if (auto* ir = sounds.cab (cab))
+                const auto* ir = cab == 4 ? (data.cab != nullptr ? &data.cab->ir : nullptr) : sounds.cab (cab);
+                if (ir != nullptr)
                 {
                     cabBox.buffer = ir->buffer;
                     cabBox.sampleRate = ir->sampleRate;
                     cabBox.state.store (dsp::IrMailbox::ready, std::memory_order_release);
                 }
                 builtCab = cab;
+                builtCabFile = data.cabVersion;
+            }
+
+            // The user's capture file, made ready for the DAW's rate. What comes back is deleted here.
+            auto& voiceBox = engine.amp.userVoiceBox();
+            if (voiceBox.state.load (std::memory_order_acquire) == voiceBox.taken)
+            {
+                voiceBox.item.reset();
+                voiceBox.state.store (voiceBox.empty, std::memory_order_release);
+            }
+            if (data.captureVersion != builtCapture && voiceBox.state.load (std::memory_order_acquire) == voiceBox.empty)
+            {
+                voiceBox.item = engine.amp.makeUserVoice (data.capture);
+                voiceBox.state.store (voiceBox.ready, std::memory_order_release);
+                builtCapture = data.captureVersion;
+            }
+
+            // The measured curve of the user's amp plugin.
+            auto& curveBox = engine.amp.pluginCurveBox();
+            if (curveBox.state.load (std::memory_order_acquire) == curveBox.taken)
+            {
+                curveBox.item = {};
+                curveBox.state.store (curveBox.empty, std::memory_order_release);
+            }
+            if (data.curveVersion != builtCurve && curveBox.state.load (std::memory_order_acquire) == curveBox.empty)
+            {
+                curveBox.item = data.pluginCurve;
+                curveBox.state.store (curveBox.ready, std::memory_order_release);
+                builtCurve = data.curveVersion;
             }
         }
     }
 
 private:
-    AmpStage& amp;
-    RoomStage& room;
+    Engine& engine;
     std::atomic<int> wantedRoomVoice { 0 }, wantedCab { 2 };
+    std::atomic<bool> wantedRoomFile { false };
     std::atomic<float> wantedRoomSize { 0.5f };
-    int builtRoomVoice = -1, builtCab = -1;
+    int builtRoomVoice = -1, builtRoomFile = -1, builtCab = -1, builtCabFile = -1, builtCapture = -1, builtCurve = -1;
     float builtRoomSize = -1.0f;
 };
 
 //==============================================================================
-Engine::Engine() : worker (std::make_unique<IrWorker> (amp, roomStage)), scope (std::make_unique<ScopeRing>()) {}
+Engine::Engine() : worker (std::make_unique<IrWorker> (*this)), scope (std::make_unique<ScopeRing>()) {}
 
 Engine::~Engine()
 {
@@ -89,6 +139,42 @@ void Engine::release()
     prepared = false;
 }
 
+void Engine::setExternal (int layer, ExternalProcessor* plugin) noexcept
+{
+    if (layer == Layer::amp)
+        amp.setExternal (plugin);
+    else if (layer == Layer::room)
+        roomStage.setExternal (plugin);
+}
+
+void Engine::setUserRoom (std::shared_ptr<const UserImpulse> file)
+{
+    const juce::ScopedLock sl (userLock);
+    user.room = std::move (file);
+    ++user.roomVersion;
+}
+
+void Engine::setUserCab (std::shared_ptr<const UserImpulse> file)
+{
+    const juce::ScopedLock sl (userLock);
+    user.cab = std::move (file);
+    ++user.cabVersion;
+}
+
+void Engine::setUserCapture (std::shared_ptr<const UserCapture> file)
+{
+    const juce::ScopedLock sl (userLock);
+    user.capture = std::move (file);
+    ++user.captureVersion;
+}
+
+void Engine::setPluginCurve (AmpCurve curve)
+{
+    const juce::ScopedLock sl (userLock);
+    user.pluginCurve = std::move (curve);
+    ++user.curveVersion;
+}
+
 void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChannels, const EngineParams& params)
 {
     worker->stopThread (2000);
@@ -97,22 +183,39 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
     numIn = juce::jlimit (1, 2, numInputChannels);
     numOut = juce::jlimit (1, 2, numOutputChannels);
 
-    amp.prepare (rate, maxChunk, params);
-    roomStage.prepare (rate, maxChunk, params);
+    UserData data;
+    {
+        const juce::ScopedLock sl (userLock);
+        data = user;
+    }
+
+    const auto& sounds = BuiltInSounds::get();
+    const auto* cabIr = params.cab == 4 ? (data.cab != nullptr ? &data.cab->ir : nullptr) : sounds.cab (params.cab);
+    const auto& roomIr = params.roomSource == Source::file && data.room != nullptr ? data.room->ir : sounds.room (params.roomVoice);
+
+    amp.prepare (rate, maxChunk, params, cabIr, data.capture);
+    roomStage.prepare (rate, maxChunk, params, roomIr);
     levelMatch.prepare (rate);
 
-    for (auto* b : { &input, &dry, &cleanBuf, &ampBuf, &roomBuf, &mix })
+    for (auto* b : { &input, &dry, &cleanBuf, &cleanForRoom, &ampBuf, &roomBuf, &mix })
         b->setSize (2, maxChunk, false, true, false);
 
-    const auto latency = amp.getLatencySamples();
-    const juce::dsp::ProcessSpec spec { rate, (juce::uint32) maxChunk, 2 };
-    for (auto* d : { &cleanDelay, &dryDelay })
+    // Room for each slot's delay, up to a second each.
+    maxSlotDelay = (int) std::ceil (rate * maxSlotDelaySeconds);
+    cleanDelay.prepare (2, 2 * maxSlotDelay);
+    dryDelay.prepare (2, 2 * maxSlotDelay);
+    ampWait.prepare (2, maxSlotDelay);
+    driveWait.prepare (1, 2 * maxSlotDelay);
+    driveWait.push (0, params.driveDb);
+    for (int i = 0; i < driveWait.maxDelay(); ++i)
     {
-        d->prepare (spec);
-        d->setMaximumDelayInSamples (juce::jmax (1, latency) + 1);
-        d->setDelay ((float) latency);
-        d->reset();
+        driveWait.push (0, params.driveDb);
+        driveWait.advance();
     }
+
+    alignAmp = juce::jlimit (0, maxSlotDelay, amp.getLatencySamples (params));
+    alignRoom = params.roomSource == Source::plugin ? juce::jlimit (0, maxSlotDelay, params.roomPluginLatency) : 0;
+    latencyNow.store (alignAmp + alignRoom, std::memory_order_relaxed);
 
     const auto setUp = [this] (auto& s, float value, double seconds = rampSeconds)
     {
@@ -120,6 +223,7 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
         s.setCurrentAndTargetValue (value);
     };
 
+    setUp (alignGain, 1.0f, 0.015);
     setUp (inputGain, dsp::dbToGain (params.inputDb));
     setUp (outputGain, dsp::dbToGain (params.outputDb));
     setUp (matchOn, params.levelMatch ? 1.0f : 0.0f);
@@ -158,7 +262,7 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
         box->state.store (dsp::IrMailbox::free, std::memory_order_release);
     }
 
-    worker->setBuilt (params);
+    worker->setBuilt (params, data);
     worker->startThread (juce::Thread::Priority::low);
     prepared = true;
 }
@@ -268,20 +372,35 @@ void Engine::processChunk (const float* const* in, float* const* out,
                            const std::array<float* const*, numLayers>& extra,
                            int offset, int n, const EngineParams& params) noexcept
 {
+    // 0. The delays to line up to: what the amp and the room add now. A change dips the output
+    //    to zero, switches, and comes back, so the jump in time is never heard as a click.
+    {
+        const auto wantAmp = juce::jlimit (0, maxSlotDelay, amp.getLatencySamples (params));
+        const auto wantRoom = roomStage.isPluginActive() ? juce::jlimit (0, maxSlotDelay, params.roomPluginLatency) : 0;
+        const bool changed = wantAmp != alignAmp || wantRoom != alignRoom;
+        if (changed && ! alignGain.isSmoothing() && alignGain.getCurrentValue() <= 0.0f)
+        {
+            alignAmp = wantAmp;
+            alignRoom = wantRoom;
+            latencyNow.store (alignAmp + alignRoom, std::memory_order_relaxed);
+        }
+        alignGain.setTargetValue (wantAmp != alignAmp || wantRoom != alignRoom ? 0.0f : 1.0f);
+    }
+    const auto total = alignAmp + alignRoom;
+
     // 1. Input, as two channels, with the Input trim.
     input.copyFrom (0, 0, in[0] + offset, n);
     input.copyFrom (1, 0, in[numIn > 1 ? 1 : 0] + offset, n);
 
     // The untouched input, delayed like the processed sound, for bypass.
-    for (int ch = 0; ch < 2; ++ch)
+    for (int i = 0; i < n; ++i)
     {
-        const auto* src = input.getReadPointer (ch);
-        auto* dst = dry.getWritePointer (ch);
-        for (int i = 0; i < n; ++i)
+        for (int ch = 0; ch < 2; ++ch)
         {
-            dryDelay.pushSample (ch, src[i]);
-            dst[i] = dryDelay.popSample (ch);
+            dryDelay.push (ch, input.getSample (ch, i));
+            dry.setSample (ch, i, dryDelay.tap (ch, total));
         }
+        dryDelay.advance();
     }
 
     inputGain.setTargetValue (dsp::dbToGain (params.inputDb));
@@ -291,16 +410,17 @@ void Engine::processChunk (const float* const* in, float* const* out,
     notePeak (inputPeak[0], input.getMagnitude (0, 0, n));
     notePeak (inputPeak[1], input.getMagnitude (1, 0, n));
 
-    // 2. Clean: waits as long as the amp takes.
-    for (int ch = 0; ch < 2; ++ch)
+    // 2. Clean: waits as long as the amp takes for the room's feed, and as long as the amp and
+    //    the room take for the Clean layer.
+    for (int i = 0; i < n; ++i)
     {
-        const auto* src = input.getReadPointer (ch);
-        auto* dst = cleanBuf.getWritePointer (ch);
-        for (int i = 0; i < n; ++i)
+        for (int ch = 0; ch < 2; ++ch)
         {
-            cleanDelay.pushSample (ch, src[i]);
-            dst[i] = cleanDelay.popSample (ch);
+            cleanDelay.push (ch, input.getSample (ch, i));
+            cleanForRoom.setSample (ch, i, cleanDelay.tap (ch, alignAmp));
+            cleanBuf.setSample (ch, i, cleanDelay.tap (ch, total));
         }
+        cleanDelay.advance();
     }
 
     // 3. Amp. Switched off, it stops (after its fade).
@@ -311,7 +431,7 @@ void Engine::processChunk (const float* const* in, float* const* out,
     {
         ampBuf.copyFrom (0, 0, input, 0, 0, n);
         ampBuf.copyFrom (1, 0, input, 1, 0, n);
-        amp.process (ampBuf, n, params);
+        amp.process (ampBuf, n, params, offset);
     }
     else
     {
@@ -331,15 +451,27 @@ void Engine::processChunk (const float* const* in, float* const* out,
             const auto a = feedAmp.getNextValue();
             const auto c = feedClean.getNextValue();
             for (int ch = 0; ch < 2; ++ch)
-                roomBuf.getWritePointer (ch)[i] = a * ampBuf.getSample (ch, i) + c * cleanBuf.getSample (ch, i);
+                roomBuf.getWritePointer (ch)[i] = a * ampBuf.getSample (ch, i) + c * cleanForRoom.getSample (ch, i);
         }
-        roomStage.process (roomBuf, n, params);
+        roomStage.process (roomBuf, n, params, offset);
     }
     else
     {
         feedAmp.skip (n);
         feedClean.skip (n);
         roomBuf.clear (0, n);
+    }
+
+    // The Amp layer waits for the room (after the room heard it). Always written, so a new
+    // wait has the sound that came before it.
+    for (int i = 0; i < n; ++i)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            ampWait.push (ch, ampBuf.getSample (ch, i));
+            ampBuf.setSample (ch, i, ampWait.tap (ch, alignRoom));
+        }
+        ampWait.advance();
     }
 
     // 5. Each layer: Flip, Width, Pan.
@@ -353,14 +485,17 @@ void Engine::processChunk (const float* const* in, float* const* out,
 
     // 6. The amp's expected gain for each sample, from Drive (with the amp's own Drive ramp)
     //    and the voice's level curve. Level match uses it so a Drive move is matched at once.
+    //    The Drive value waits as long as the Amp layer does, so it meets the sound it shaped.
     {
-        const auto& voice = BuiltInSounds::get().ampVoice (amp.getActiveVoice());
+        const auto& voice = amp.activeCurve();
         const auto inputDb = levelMatch.ampInputLevelDb() > -99.0f ? levelMatch.ampInputLevelDb() : -18.0f;
-        const auto scaleDb = juce::Decibels::gainToDecibels (BuiltInSounds::modelInputScale);
+        const auto scaleDb = amp.activeInputScaleDb();
         driveDb.setTargetValue (params.driveDb);
         for (int i = 0; i < n; ++i)
         {
-            const auto d = driveDb.getNextValue();
+            driveWait.push (0, driveDb.getNextValue());
+            const auto d = driveWait.tap (0, total);
+            driveWait.advance();
             const auto at = inputDb + d + scaleDb;
             const auto g = std::exp ((d + voice.gainDbAt (at)) * 0.11512925f);   // 10^(dB/20)
             auto rho = voice.correlationAt (at);
@@ -432,8 +567,9 @@ void Engine::processChunk (const float* const* in, float* const* out,
     for (int i = 0; i < n; ++i)
     {
         const auto m = bypassMix.getNextValue();
-        const auto l = mixL[i] + m * (dryL[i] - mixL[i]);
-        const auto r = mixR[i] + m * (dryR[i] - mixR[i]);
+        const auto align = alignGain.getNextValue();
+        const auto l = (mixL[i] + m * (dryL[i] - mixL[i])) * align;
+        const auto r = (mixR[i] + m * (dryR[i] - mixR[i])) * align;
 
         // The display: each layer as heard (none while bypassed), and what goes out, in mono.
         const auto at = (written + (juce::uint32) i) & (juce::uint32) (scopeSize - 1);
@@ -460,8 +596,8 @@ void Engine::processChunk (const float* const* in, float* const* out,
         {
             if (extra[(size_t) k] == nullptr)
                 continue;
-            extra[(size_t) k][0][offset + i] = (1.0f - m) * layers[(size_t) k]->getSample (0, i);
-            extra[(size_t) k][1][offset + i] = (1.0f - m) * layers[(size_t) k]->getSample (1, i);
+            extra[(size_t) k][0][offset + i] = (1.0f - m) * align * layers[(size_t) k]->getSample (0, i);
+            extra[(size_t) k][1][offset + i] = (1.0f - m) * align * layers[(size_t) k]->getSample (1, i);
         }
     }
 

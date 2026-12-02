@@ -98,11 +98,13 @@ file(GLOB NAM_SOURCES CONFIGURE_DEPENDS "${NAM_DIR}/NAM/*.cpp" "${NAM_DIR}/NAM/*
 set_source_files_properties(${NAM_SOURCES} PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")
 
 set(SPLIT_MIX_ENGINE_SOURCES
+    src/engine/AmpCurve.cpp
     src/engine/AmpStage.cpp
     src/engine/BuiltInSounds.cpp
     src/engine/Engine.cpp
     src/engine/LevelMatch.cpp
-    src/engine/RoomStage.cpp)
+    src/engine/RoomStage.cpp
+    src/engine/UserSounds.cpp)
 
 function(split_mix_add_engine target)
     target_sources(${target} PRIVATE ${SPLIT_MIX_ENGINE_SOURCES} ${NAM_SOURCES})
