@@ -32,6 +32,9 @@ public:
     // Samples of delay the rate conversion adds (0 when the DAW runs at 48 kHz).
     int getLatencySamples() const noexcept { return latency; }
 
+    // The voice playing now (a change waits for a short dip to zero).
+    int getActiveVoice() const noexcept { return activeVoice; }
+
     // The cabinet convolution, so the engine's worker can hand it new impulse responses.
     dsp::IrMailbox& cabMailbox() noexcept { return cabBox; }
 

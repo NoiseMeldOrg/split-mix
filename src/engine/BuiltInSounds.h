@@ -32,6 +32,18 @@ public:
         juce::String name;
         juce::MemoryBlock json;   // the .nam file
         float outputTrim = 1.0f;  // makes each voice about as loud as the clean sound at Drive 0
+
+        // How much louder than its input the amp layer is (dB, trim included), by the level
+        // reaching the capture (dB). Measured once with noise. Level match uses it so a Drive
+        // move is matched at once, squeezing included.
+        static constexpr float curveLowDb = -72.0f, curveStepDb = 3.0f;
+        std::vector<float> curveDb;
+        float gainDbAt (float captureInputDb) const noexcept;
+
+        // How closely the amp layer follows the clean sound (correlation, -1 to 1), by the
+        // same level. Distortion makes the two less alike, which changes how they add up.
+        std::vector<float> curveCorrelation;
+        float correlationAt (float captureInputDb) const noexcept;
     };
 
     struct Ir

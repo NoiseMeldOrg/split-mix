@@ -50,3 +50,8 @@ desktop.ini
 
 # Scratch
 *.tmp
+
+# Python
+__pycache__/
+*.pyc
+.venv/

@@ -9,6 +9,7 @@
 
 #include <array>
 #include <atomic>
+#include <vector>
 
 namespace splitmix
 {
@@ -50,6 +51,8 @@ private:
                        const std::array<float* const*, numLayers>& extra,
                        int offset, int n, const EngineParams& params) noexcept;
     void shapeLayer (juce::AudioBuffer<float>& buf, int layer, int n, const EngineParams& params) noexcept;
+    static std::array<float, numLayers> barTargets (const EngineParams&) noexcept;
+    static std::array<float, numLayers> heardTargets (const EngineParams&) noexcept;
 
     double rate = 48000.0;
     int numIn = 2, numOut = 2;
@@ -64,9 +67,11 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> cleanDelay, dryDelay;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inputGain, outputGain;
-    juce::SmoothedValue<float> matchGain, bypassMix, ampPanel, roomPanel, feedAmp, feedClean;
-    std::array<juce::SmoothedValue<float>, numLayers> layerGain, flip;
-    float lastDriveDb = 0.0f;
-    std::array<float, numLayers> lastPanL { 1, 1, 1 }, lastPanR { 1, 1, 1 }, lastWidth { 1, 1, 1 };
+    juce::SmoothedValue<float> matchOn, driveDb, bypassMix, ampPanel, roomPanel, feedAmp, feedClean;
+    std::array<juce::SmoothedValue<float>, numLayers> barGain, heardGain, flip, panL, panR, width;
+    // Per sample: the amp's expected gain and its inverse, its expected correlation with the
+    // clean sound and its inverse. Level match uses them so Drive is matched at once.
+    std::vector<float> ampGain, ampUnscale, ampCorrelation, crossUnscale, roomGain, roomUnscale;
+    float roomPower = -1.0f, roomEase = 0.0f;
 };
 } // namespace splitmix

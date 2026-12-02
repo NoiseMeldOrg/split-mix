@@ -239,7 +239,7 @@ void testClickAlignment (double rate)
 
 void testLevelMatch (double rate)
 {
-    const int seconds = 3;
+    const int seconds = 6;
     const auto in = pinkNoise ((int) rate * seconds, -20.0f, 11);
     const auto tailFrom = (int) (rate * (seconds - 1));
     const auto inLoud = loudnessDb (in, tailFrom, in.size(), rate);
@@ -308,7 +308,7 @@ void testLevelMatch (double rate)
         p.ampVoice = 1;   // the crunch voice, which squeezes hard
         e.prepare (rate, 2, 2, p);
 
-        Signal hits ((int) rate * 8);
+        Signal hits ((int) rate * 10);
         std::mt19937 rng (5);
         std::uniform_real_distribution<float> loud (0.05f, 0.8f);
         for (int start = 0; start < hits.size(); start += (int) (rate * 0.25))
@@ -325,7 +325,7 @@ void testLevelMatch (double rate)
         float lo = 1000, hi = -1000;
         const auto hitOut = run (e, hits, p, 512, false, [&] (int index, EngineParams&)
         {
-            if (index * 512 > (int) rate * 3)
+            if (index * 512 > (int) rate * 5)   // after start-up: pumping is a wobble with the music
             {
                 lo = std::min (lo, e.getLevelMatchDb());
                 hi = std::max (hi, e.getLevelMatchDb());
@@ -357,6 +357,69 @@ void testLevelMatch (double rate)
         check (std::abs ((inputUp - base) - 6.0) < 0.5, "Input +6 dB raises the output 6 dB (" + juce::String (inputUp - base, 2) + ")");
         check (std::abs ((outputDown - base) + 6.0) < 0.1, "Output -6 dB lowers the output 6 dB (" + juce::String (outputDown - base, 2) + ")");
         check (soloAmp < base - 0.5, "Solo on the amp drops the level, Level match holds still (" + juce::String (soloAmp - base, 2) + " dB)");
+    }
+}
+
+// A sudden or hand-speed change, compared window by window with a run that had the final
+// settings from the start. Any difference is Level match lagging or overshooting.
+void testLevelMatchSteps (double rate)
+{
+    const auto in = pinkNoise ((int) rate * 8, -20.0f, 21);
+    const auto changeAt = (int) rate * 5;
+    const auto window = (int) (0.025 * rate);
+
+    struct Step { const char* name; int voice; float driveFrom, driveTo; float ampFrom, ampTo; double rampSeconds; double tolerance; };
+    const Step steps[] {
+        // "About 1 dB" (the PRD): 1.5 dB by hand. A sudden 24 dB jump gets 2 dB for its first
+        // moments, as the room still rings with the old sound. Before the level curve, these missed by up to 10 dB.
+        { "crunch, Drive 0 to +24 at once",    1,  0.0f, 24.0f, 0.6f, 0.6f, 0.0, 2.0 },
+        { "crunch, Drive +24 to 0 at once",    1, 24.0f,  0.0f, 0.6f, 0.6f, 0.0, 2.0 },
+        { "crunch, Drive 0 to +24 by hand",    1,  0.0f, 24.0f, 0.6f, 0.6f, 0.5, 1.5 },
+        { "crunch, Drive +24 to 0 by hand",    1, 24.0f,  0.0f, 0.6f, 0.6f, 0.5, 1.5 },
+        { "clean, Drive 0 to +24 at once",     0,  0.0f, 24.0f, 0.6f, 0.6f, 0.0, 2.0 },
+        { "clean, Drive +24 to 0 at once",     0, 24.0f,  0.0f, 0.6f, 0.6f, 0.0, 2.0 },
+        { "clean, Drive +24 to 0 by hand",     0, 24.0f,  0.0f, 0.6f, 0.6f, 0.5, 1.5 },
+        { "Amp bar 20% to 100% at once",       0,  0.0f,  0.0f, 0.2f, 1.0f, 0.0, 1.0 },
+    };
+
+    for (const auto& st : steps)
+    {
+        const auto settings = [&] (float drive, float ampBar)
+        {
+            EngineParams p;
+            p.ampVoice = st.voice;
+            p.driveDb = drive;
+            p.level = { 0.7f, ampBar, 0.35f };
+            return p;
+        };
+
+        Engine settledEngine;
+        const auto finalParams = settings (st.driveTo, st.ampTo);
+        settledEngine.prepare (rate, 2, 2, finalParams);
+        const auto settled = run (settledEngine, in, finalParams);
+
+        Engine e;
+        const auto startParams = settings (st.driveFrom, st.ampFrom);
+        e.prepare (rate, 2, 2, startParams);
+        const auto stepped = run (e, in, startParams, 256, false, [&] (int index, EngineParams& q)
+        {
+            const auto t = (double) (index * 256 - changeAt) / rate;
+            const auto m = t < 0 ? 0.0 : (st.rampSeconds <= 0 ? 1.0 : juce::jlimit (0.0, 1.0, t / st.rampSeconds));
+            q.driveDb = (float) (st.driveFrom + m * (st.driveTo - st.driveFrom));
+            q.level[1] = (float) (st.ampFrom + m * (st.ampTo - st.ampFrom));
+        });
+
+        const auto settleEnd = changeAt + (int) ((st.rampSeconds + 2.5) * rate);
+        double worst = 0;
+        double worstAt = 0;
+        for (int from = changeAt + (int) (st.rampSeconds * rate); from + window <= settleEnd; from += window)
+        {
+            const auto d = std::abs (rmsDb (stepped.main, from, from + window) - rmsDb (settled.main, from, from + window));
+            if (d > worst) { worst = d; worstAt = (double) (from - changeAt) / rate; }
+        }
+        check (worst < st.tolerance, juce::String ("Level match, ") + st.name + ": every 25 ms within " + juce::String (st.tolerance, 1)
+                                         + " dB of the settled sound (worst " + juce::String (worst, 2) + " dB, "
+                                         + juce::String (worstAt, 3) + " s after the change)");
     }
 }
 
@@ -424,7 +487,9 @@ void testMono()
 {
     const double rate = 48000.0;
     Engine e;
-    const auto p = onlyClean();
+    auto p = onlyClean();
+    p.pan[0] = -1.0f;      // on a mono output Pan and Width do nothing
+    p.width[0] = 0.3f;
     e.prepare (rate, 1, 1, p);
     auto in = pinkNoise ((int) rate, -18.0f);
     in.r = in.l;
@@ -433,7 +498,7 @@ void testMono()
     float worst = 0;
     for (int i = (int) (0.1 * rate); i < in.size(); ++i)
         worst = std::max (worst, std::abs (out.main.l[(size_t) i] - in.l[(size_t) i]));
-    check (worst < 1.0e-5f, "mono in, mono out: Clean alone is the input (worst error " + juce::String (worst) + ")");
+    check (worst < 1.0e-5f, "mono in, mono out: Clean alone is the input, and Pan and Width do nothing (worst error " + juce::String (worst) + ")");
 }
 
 void testStateNumbers()
@@ -541,6 +606,7 @@ int main()
         testCleanNull (rate);
         testClickAlignment (rate);
         testLevelMatch (rate);
+        testLevelMatchSteps (rate);
     }
     testMuteSoloAndPanels();
     testExtrasSumToMain();

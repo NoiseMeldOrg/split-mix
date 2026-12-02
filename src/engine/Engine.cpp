@@ -120,20 +120,42 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
         s.setCurrentAndTargetValue (value);
     };
 
-    lastDriveDb = params.driveDb;
     setUp (inputGain, dsp::dbToGain (params.inputDb));
     setUp (outputGain, dsp::dbToGain (params.outputDb));
-    setUp (matchGain, 1.0f, 0.05);
+    setUp (matchOn, params.levelMatch ? 1.0f : 0.0f);
+    setUp (driveDb, params.driveDb);
     setUp (bypassMix, params.bypass ? 1.0f : 0.0f);
     setUp (ampPanel, params.ampOn ? 1.0f : 0.0f);
     setUp (roomPanel, params.roomOn ? 1.0f : 0.0f);
     setUp (feedAmp, params.ampOn ? 1.0f : 0.0f);
     setUp (feedClean, (! params.ampOn || params.roomHearsClean) ? 1.0f : 0.0f);
+
+    const auto bars = barTargets (params);
+    const auto heard = heardTargets (params);
     for (int k = 0; k < numLayers; ++k)
     {
-        setUp (layerGain[(size_t) k], 0.0f);
+        setUp (barGain[(size_t) k], bars[(size_t) k]);
+        setUp (heardGain[(size_t) k], heard[(size_t) k]);
         setUp (flip[(size_t) k], 1.0f);
-        lastPanL[(size_t) k] = lastPanR[(size_t) k] = lastWidth[(size_t) k] = 1.0f;
+        setUp (panL[(size_t) k], 1.0f);
+        setUp (panR[(size_t) k], 1.0f);
+        setUp (width[(size_t) k], 1.0f);
+    }
+
+    ampGain.assign ((size_t) maxChunk, 1.0f);
+    ampUnscale.assign ((size_t) maxChunk, 1.0f);
+    ampCorrelation.assign ((size_t) maxChunk, 1.0f);
+    crossUnscale.assign ((size_t) maxChunk, 1.0f);
+    roomGain.assign ((size_t) maxChunk, 1.0f);
+    roomUnscale.assign ((size_t) maxChunk, 1.0f);
+    roomEase = 1.0f - std::exp (-1.0f / (0.1f * (float) rate));
+    roomPower = -1.0f;   // set from the first sample
+
+    // Nothing half-handed-over may survive a new prepare: the stages loaded their sounds above.
+    for (auto* box : { &amp.cabMailbox(), &roomStage.roomMailbox() })
+    {
+        box->buffer.setSize (0, 0);
+        box->state.store (dsp::IrMailbox::free, std::memory_order_release);
     }
 
     worker->setBuilt (params);
@@ -154,7 +176,26 @@ void Engine::process (const float* const* in, float* const* out,
         processChunk (in, out, extra, offset, juce::jmin (maxChunk, numSamples - offset), params);
 }
 
-// Flip, Width and Pan for one layer, ramped across the chunk so a change never clicks.
+std::array<float, numLayers> Engine::barTargets (const EngineParams& p) noexcept
+{
+    // The bar, times the panel's switch. Level match counts these; Mute and Solo are separate.
+    return { juce::jlimit (0.0f, 1.0f, p.level[0]),
+             p.ampOn  ? juce::jlimit (0.0f, 1.0f, p.level[1]) : 0.0f,
+             p.roomOn ? juce::jlimit (0.0f, 1.0f, p.level[2]) : 0.0f };
+}
+
+std::array<float, numLayers> Engine::heardTargets (const EngineParams& p) noexcept
+{
+    // Mute wins over Solo. With any Solo on, only soloed layers are heard.
+    const bool anySolo = p.solo[0] || p.solo[1] || p.solo[2];
+    std::array<float, numLayers> heard {};
+    for (size_t k = 0; k < (size_t) numLayers; ++k)
+        heard[k] = (! p.mute[k] && (! anySolo || p.solo[k])) ? 1.0f : 0.0f;
+    return heard;
+}
+
+// Flip, Width and Pan for one layer, each ramped over about 30 ms so a change never clicks.
+// On a mono output Pan and Width do nothing.
 void Engine::shapeLayer (juce::AudioBuffer<float>& buf, int layer, int n, const EngineParams& params) noexcept
 {
     const auto k = (size_t) layer;
@@ -164,29 +205,30 @@ void Engine::shapeLayer (juce::AudioBuffer<float>& buf, int layer, int n, const 
     const bool flipped = (layer == Layer::amp ? params.ampFlip : layer == Layer::room ? params.roomFlip : false);
     flip[k].setTargetValue (flipped ? -1.0f : 1.0f);
 
-    // Balance-style pan with equal power: centre is unity on both sides.
-    const auto angle = (juce::jlimit (-1.0f, 1.0f, params.pan[k]) + 1.0f) * juce::MathConstants<float>::pi / 4.0f;
-    const auto panL = juce::MathConstants<float>::sqrt2 * std::cos (angle);
-    const auto panR = juce::MathConstants<float>::sqrt2 * std::sin (angle);
-    const auto width = juce::jlimit (0.0f, 1.5f, params.width[k]);
-
-    const auto stepL = (panL - lastPanL[k]) / (float) n;
-    const auto stepR = (panR - lastPanR[k]) / (float) n;
-    const auto stepW = (width - lastWidth[k]) / (float) n;
+    if (numOut == 1)
+    {
+        panL[k].setTargetValue (1.0f);
+        panR[k].setTargetValue (1.0f);
+        width[k].setTargetValue (1.0f);
+    }
+    else
+    {
+        // Balance-style pan with equal power: unity on both sides at the centre.
+        const auto angle = (juce::jlimit (-1.0f, 1.0f, params.pan[k]) + 1.0f) * juce::MathConstants<float>::pi / 4.0f;
+        panL[k].setTargetValue (juce::MathConstants<float>::sqrt2 * std::cos (angle));
+        panR[k].setTargetValue (juce::MathConstants<float>::sqrt2 * std::sin (angle));
+        width[k].setTargetValue (juce::jlimit (0.0f, 1.5f, params.width[k]));
+    }
 
     for (int i = 0; i < n; ++i)
     {
         const auto f = flip[k].getNextValue();
-        const auto w = lastWidth[k] + stepW * (float) (i + 1);
+        const auto w = width[k].getNextValue();
         const auto mid = 0.5f * (l[i] + r[i]) * f;
         const auto side = 0.5f * (l[i] - r[i]) * f * w;
-        l[i] = (mid + side) * (lastPanL[k] + stepL * (float) (i + 1));
-        r[i] = (mid - side) * (lastPanR[k] + stepR * (float) (i + 1));
+        l[i] = (mid + side) * panL[k].getNextValue();
+        r[i] = (mid - side) * panR[k].getNextValue();
     }
-
-    lastPanL[k] = panL;
-    lastPanR[k] = panR;
-    lastWidth[k] = width;
 }
 
 void Engine::processChunk (const float* const* in, float* const* out,
@@ -227,6 +269,7 @@ void Engine::processChunk (const float* const* in, float* const* out,
     // 3. Amp. Switched off, it stops (after its fade).
     ampPanel.setTargetValue (params.ampOn ? 1.0f : 0.0f);
     const bool ampRunning = params.ampOn || ampPanel.getCurrentValue() > 0.0f;
+    ampPanel.skip (n);
     if (ampRunning)
     {
         ampBuf.copyFrom (0, 0, input, 0, 0, n);
@@ -241,6 +284,7 @@ void Engine::processChunk (const float* const* in, float* const* out,
     // 4. Room: hears the amp before its bar; plus the clean sound if asked, or instead of the amp when it is off.
     roomPanel.setTargetValue (params.roomOn ? 1.0f : 0.0f);
     const bool roomRunning = params.roomOn || roomPanel.getCurrentValue() > 0.0f;
+    roomPanel.skip (n);
     feedAmp.setTargetValue (params.ampOn ? 1.0f : 0.0f);
     feedClean.setTargetValue ((! params.ampOn || params.roomHearsClean) ? 1.0f : 0.0f);
     if (roomRunning)
@@ -266,42 +310,68 @@ void Engine::processChunk (const float* const* in, float* const* out,
     for (int k = 0; k < numLayers; ++k)
         shapeLayer (*layers[(size_t) k], k, n, params);
 
-    // 6. Level match measures the layers before their bars. A Drive move is passed on at once.
-    if (std::abs (params.driveDb - lastDriveDb) > 1.0e-6f)
+    // 6. The amp's expected gain for each sample, from Drive (with the amp's own Drive ramp)
+    //    and the voice's level curve. Level match uses it so a Drive move is matched at once.
     {
-        levelMatch.scaleLayer (Layer::amp, std::pow (10.0f, (params.driveDb - lastDriveDb) / 10.0f));
-        lastDriveDb = params.driveDb;
+        const auto& voice = BuiltInSounds::get().ampVoice (amp.getActiveVoice());
+        const auto inputDb = levelMatch.ampInputLevelDb() > -99.0f ? levelMatch.ampInputLevelDb() : -18.0f;
+        const auto scaleDb = juce::Decibels::gainToDecibels (BuiltInSounds::modelInputScale);
+        driveDb.setTargetValue (params.driveDb);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto d = driveDb.getNextValue();
+            const auto at = inputDb + d + scaleDb;
+            const auto g = std::exp ((d + voice.gainDbAt (at)) * 0.11512925f);   // 10^(dB/20)
+            auto rho = voice.correlationAt (at);
+            if (std::abs (rho) < 0.1f)
+                rho = rho < 0.0f ? -0.1f : 0.1f;   // never divide by almost nothing
+            ampGain[(size_t) i] = g;
+            ampUnscale[(size_t) i] = 1.0f / g;
+            ampCorrelation[(size_t) i] = rho;
+            crossUnscale[(size_t) i] = 1.0f / rho;
+
+            // The room hears the amp (before its bar), so it gets louder with Drive too: all of
+            // it when it hears the amp alone, about half when it also hears the clean sound.
+            // Eased over 0.1 s, as a room rings on after its input changes.
+            const auto target = ! params.ampOn ? 1.0f : params.roomHearsClean ? 0.5f * (g * g + 1.0f) : g * g;
+            roomPower = roomPower < 0.0f ? target : roomPower + roomEase * (target - roomPower);
+            const auto rg = std::sqrt (roomPower);
+            roomGain[(size_t) i] = rg;
+            roomUnscale[(size_t) i] = 1.0f / rg;
+        }
     }
-    levelMatch.analyse (input, { layers[0], layers[1], layers[2] }, { true, params.ampOn, params.roomOn }, numOut == 1, n);
 
-    const std::array<float, numLayers> panelOn { 1.0f, params.ampOn ? 1.0f : 0.0f, params.roomOn ? 1.0f : 0.0f };
-    std::array<float, numLayers> bars {};
+    // 7. Level match measures the layers before their bars.
+    levelMatch.analyse (input, { layers[0], layers[1], layers[2] }, { true, params.ampOn, params.roomOn },
+                        ampUnscale.data(), roomUnscale.data(), crossUnscale.data(), ! params.ampStereo, numOut == 1, n);
+
+    // 8. Bars, Mute and Solo, Level match and Output, sample by sample, and the sum.
+    const auto bars = barTargets (params);
+    const auto heard = heardTargets (params);
     for (int k = 0; k < numLayers; ++k)
-        bars[(size_t) k] = juce::jlimit (0.0f, 1.0f, params.level[(size_t) k]) * panelOn[(size_t) k];
+    {
+        barGain[(size_t) k].setTargetValue (bars[(size_t) k]);
+        heardGain[(size_t) k].setTargetValue (heard[(size_t) k]);
+    }
+    matchOn.setTargetValue (params.levelMatch ? 1.0f : 0.0f);
+    outputGain.setTargetValue (dsp::dbToGain (params.outputDb));
 
-    matchGain.setTargetValue (params.levelMatch ? levelMatch.gainFor (bars) : 1.0f);
-
-    // 7. Bars, Mute and Solo, and the sum.
-    const bool anySolo = params.solo[0] || params.solo[1] || params.solo[2];
     mix.clear (0, n);
-    for (int k = 0; k < numLayers; ++k)
-    {
-        const auto heard = ! params.mute[(size_t) k] && (! anySolo || params.solo[(size_t) k]);
-        layerGain[(size_t) k].setTargetValue (heard ? juce::jlimit (0.0f, 1.0f, params.level[(size_t) k]) : 0.0f);
-    }
-
     auto* mixL = mix.getWritePointer (0);
     auto* mixR = mix.getWritePointer (1);
     for (int i = 0; i < n; ++i)
     {
-        const auto panelAmp = ampPanel.getNextValue();
-        const auto panelRoom = roomPanel.getNextValue();
-        const std::array<float, numLayers> panel { 1.0f, panelAmp, panelRoom };
-        const auto shared = matchGain.getNextValue() * outputGain.getNextValue();
+        std::array<float, numLayers> b {};
+        for (int k = 0; k < numLayers; ++k)
+            b[(size_t) k] = barGain[(size_t) k].getNextValue();
+
+        const auto match = levelMatch.gainAt (b[0], b[1], b[2], ampGain[(size_t) i], roomGain[(size_t) i], ampCorrelation[(size_t) i]);
+        const auto on = matchOn.getNextValue();
+        const auto shared = (1.0f + on * (match - 1.0f)) * outputGain.getNextValue();
 
         for (int k = 0; k < numLayers; ++k)
         {
-            const auto g = layerGain[(size_t) k].getNextValue() * panel[(size_t) k] * shared;
+            const auto g = b[(size_t) k] * heardGain[(size_t) k].getNextValue() * shared;
             auto* l = layers[(size_t) k]->getWritePointer (0);
             auto* r = layers[(size_t) k]->getWritePointer (1);
             l[i] *= g;
@@ -310,9 +380,9 @@ void Engine::processChunk (const float* const* in, float* const* out,
             mixR[i] += r[i];
         }
     }
-    outputGain.setTargetValue (dsp::dbToGain (params.outputDb));
+    levelMatch.publish();
 
-    // 8. Bypass, then out. Extra outputs carry what each layer adds to the mix.
+    // 9. Bypass, then out. Extra outputs carry what each layer adds to the mix.
     bypassMix.setTargetValue (params.bypass ? 1.0f : 0.0f);
     const auto* dryL = dry.getReadPointer (0);
     const auto* dryR = dry.getReadPointer (1);
