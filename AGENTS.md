@@ -14,7 +14,8 @@ Read `README.md` for the folder map. Read `agent-os/product/` for the mission, t
 - Write plainly: warm, direct, short. No en dashes and no em dashes.
 - Keep secret values out of files. Name the environment variable instead. Signing certificates and passwords never go in git.
 - Ask before anything that reaches other people or costs money: a release, a public post, making the repo public, buying a certificate.
-- The look is locked in `design/mockup/`. To change the look, change the mockup first, rebuild it, then change the code.
+- The look is locked in `design/mockup/`. To change the look, change the mockup first, rebuild it, then change the code. Take pictures of the mockup with `design/mockup/shot.py`, and of the plugin with `SplitMixUiTests --shots <folder>`.
+- Save what you had to work out. When you find how to do a task the next agent will need again (a picture, a test in a DAW, a build step), make it a script or a short note in the repo, and name it here or in `agent-os/product/tech-stack.md`. Michael asked for this on 2026-12-02, after an agent had to work out again how to take pictures of the mockup.
 - Ship only sounds we may ship. An amp capture or a room recording goes in the plugin only after it has a line in `design/content-permissions.md`.
 - Every part made by someone else keeps its license notice and gets a line in `THIRD_PARTY.md`. The code license is AGPLv3, so a new part must have a license that fits it.
 - Parameter names and ids never change after phase 1. A user's saved automation depends on them.

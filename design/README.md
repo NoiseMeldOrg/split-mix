@@ -143,6 +143,7 @@ A mix bar. The bright part runs from its bottom color to its top color. The pale
 | `mockup/kit.js` | The mockup's parts: the icons, the plugin, the sheets, the settings, and the made-up sound that moves the meters and the display. |
 | `mockup/*.body.html` | The content of each page. |
 | `mockup/build.py` | Puts the files above into the pages in `mockup/built/`. |
+| `mockup/shot.py` | Takes a picture of the mockup at the plugin's size, 960 by 736, in any theme, style or state, with Chrome and no window. For comparing the plugin with the mockup. `python3 design/mockup/shot.py --help` shows how. |
 | `mockup/fonts/` | Outfit and Unbounded, under the SIL Open Font License. |
 | `mockup/nm-logo-144.png` | A small copy of the Noise Meld logo, for the pages. |
 | `assets/noise-meld-logo.png` | The Noise Meld logo at full size, for the plugin. |
@@ -154,7 +155,7 @@ A mix bar. The bright part runs from its bottom color to its top color. The pale
 
 1. Edit `mockup/kit.css`, `mockup/kit.js` or a `.body.html` file.
 2. Run `python3 design/mockup/build.py`.
-3. Open the page and check it in light and dark.
+3. Open the page and check it in light and dark. For a picture, use `python3 design/mockup/shot.py out.png --theme dark --js "api.picker('amp',1)"`.
 4. Commit the source and the built pages together.
 
 The names of the built-in amps and rooms in the mockup are working names. The plugin lists in the mockup are examples from Michael's Mac mini.
