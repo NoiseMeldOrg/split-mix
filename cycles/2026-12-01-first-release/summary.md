@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 3b built, in review (2026-12-02). Code `ec44a31`. Log: [phases/3b-filter-meters-look/log.md](phases/3b-filter-meters-look/log.md).
-**Next step:** A separate reviewer agent checks phase 3b and writes `phases/3b-filter-meters-look/review.md`. Fix its must-fix findings, then stop at the gate for Michael's go. Michael also hears the Filter in Bitwig (restart Bitwig first, with his yes).
+**Status:** Phase 3b built and reviewed (pass with nice-to-haves, 2 rounds), waiting for Michael's go (2026-12-02). Code `d601405`. Log: [phases/3b-filter-meters-look/log.md](phases/3b-filter-meters-look/log.md). Review: [phases/3b-filter-meters-look/review.md](phases/3b-filter-meters-look/review.md).
+**Next step:** Michael says go, fix first, or stop. Before go he can hear the Filter in Bitwig: restart Bitwig (the new build is installed in `~/Library/Audio/Plug-Ins`). Check GitHub run 46967554579 (started by hand on the warm Windows cache) for the Windows build time, the last open "Done when" item; write its time in the log. On go: "review the newest cycle and start phase 4".
 
 ## Goal
 
@@ -14,7 +14,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
 3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
-   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - built, in review ([log](phases/3b-filter-meters-look/log.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
+   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - built, reviewed, waiting for go ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
@@ -133,10 +133,13 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
+- **For phase 5 (undo):** a tap on Level match changes two DAW parameters (Output, then the switch). It must be one undo step. A DAW that reads automation on Output also overwrites the handed-over gain at once (phase 3b review, finding 14).
+- **Phase 3's open touch fault** (review finding 15): a tap that stops a list still gliding after a flick also presses the control under the finger. Proposed for phase 4, which adds the long plugin lists. Not fixed in 3b.
+- **The Windows build time:** run 46967554579 (on a warm sccache) shows it; the reviewer estimated 18 to 22 minutes. Run 46961199808 filled the cache and took 32.5 minutes.
+
 
 - Idea (Michael, 2026-12-02): a third look, Screen with a light Mix panel (`phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`). Not in phase 3b, which ships two looks. It is on the roadmap's "Later" list. Ask Michael which phase gets it.
 - The idea notes for phase 3b are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git. Leave it untracked unless Michael says otherwise.
-- Phase 3 review, finding 15, still open: a tap that stops a list still gliding after a flick also sets off the control under the finger. Small. For the agent in phase 3b, with the other touch work.
 - The screen has not been seen in a DAW window. Restart Bitwig once, then open Split Mix: the window, the space bar after a click in it, and a change of window size in Settings. Reaper too.
 - The microphone question comes back each time the standalone app opens its sound device, in this unsigned build. Check that the signed app of phase 6 asks only once.
 - Real touch is untested: Michael tries the Windows build from GitHub on the Lenovo with a touch monitor (hold a finger still on a bar for two seconds; scroll Settings with a finger that starts on the Window size row; two fingers on two bars).
