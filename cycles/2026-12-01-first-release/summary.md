@@ -61,7 +61,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: The header holds Undo, Redo, A and B, Help, Settings and Bypass. Save moved into the preset list, and About opens from the name "split mix" and from Settings (to make room in one row).
 - 2026-12-01: The name under a bar is a button that opens the layer's sheet, with level, pan, width, reset and MIDI learn. It replaces the double tap on the name. A long touch on a bar's track never opens a sheet (a held finger on the main control must not pop a sheet by accident).
 - 2026-12-01: The plan stays at six phases. Phases 2, 3 and 5 are bigger now.
-- 2026-12-01: Pro Tools and iPad are dropped. They are not on the later list either (Michael: "Forget Pro Tools and forget iPad"). The reasons are in `agent-os/product/roadmap.md` under "Not planned". This replaces the earlier line that said they come later.
+- 2026-12-01: Pro Tools and iPad are not in version 1. They are on a "Possibly later" list in `agent-os/product/roadmap.md`, with what each one would need. Michael has not decided on them, so ask him before any work on either. (He first said to forget both, then said they can be on the possibly later list.)
 - 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
 
 ## What went wrong

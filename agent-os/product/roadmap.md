@@ -22,9 +22,9 @@ Version 1.0 is free and open source. It runs as VST3, AU and CLAP, as LV2 on Lin
 - A paid version. The open source license allows a price. A closed version, with code that is not public, needs a JUCE license first.
 - A page for Split Mix on noisemeld.com.
 
-## Not planned
+## Possibly later
 
-Michael dropped these on 2026-12-01. Do not add them back without asking him.
+Michael has not decided on these. They are not in version 1. Ask him before any work on either one.
 
 - **Pro Tools (AAX).** Each release would need signing with tools from Avid and PACE, an approval from Avid, and a physical iLok key.
 - **iPad and iPhone.** Apple does not let a plugin load other plugins there, so it would be a separate app. The App Store also does not accept the open source license of JUCE, so it would need a JUCE license.

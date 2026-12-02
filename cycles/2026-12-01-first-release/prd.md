@@ -53,8 +53,8 @@ No plugin code exists yet. The repo holds the design and the product notes.
 
 ### Out of scope
 
-- **An iPhone or iPad version:** not planned. Apple does not let a plugin load other plugins there, and the App Store does not accept the open source license of JUCE.
-- **Pro Tools (AAX):** not planned. Each release would need signing with tools from Avid, an approval from Avid and a physical iLok key.
+- **An iPhone or iPad version:** possibly later, and not in version 1. Apple does not let a plugin load other plugins there, and the App Store does not accept the open source license of JUCE.
+- **Pro Tools (AAX):** possibly later, and not in version 1. Each release would need signing with tools from Avid, an approval from Avid and a physical iLok key.
 - **Loading CLAP or LV2 plugins in the slots:** version 1 loads VST3 plugins on every system and AU plugins on the Mac.
 - **More than one plugin per slot:** one amp and one room keep it simple. Chains can come later.
 - **A full amp tone stack, pedals or microphone choices:** the Amp panel has Drive, Tone and Cab, and no more.
