@@ -641,6 +641,7 @@ void Fader::mouseDown (const juce::MouseEvent& e)
     }
     // The fader moves from where it is. A touch alone changes nothing.
     pressed = true;
+    moved = false;
     startY = e.position.y;
     startValue = param.norm();
     showBubble();
@@ -651,7 +652,12 @@ void Fader::mouseDrag (const juce::MouseEvent& e)
 {
     if (! pressed)
         return;
-    const auto dy = startY - e.position.y;
+    // A finger that wobbles on a touch screen moves nothing (and writes no automation).
+    auto dy = startY - e.position.y;
+    if (! moved && std::abs (dy) <= deadZone)
+        return;
+    moved = true;
+    dy -= dy > 0.0f ? deadZone : -deadZone;
     param.drag (juce::jlimit (0.0f, 1.0f, startValue + dy / track().getHeight() * (e.mods.isShiftDown() ? 0.25f : 1.0f)));
     refresh();
     showBubble();
@@ -720,35 +726,88 @@ void Display::update()
     std::array<float*, 4> dest { lines[0].data(), lines[1].data(), lines[2].data(), lines[3].data() };
     const auto written = ui.host().readScope (dest, feedSamples);
 
-    // The samples that arrived since the last update (none while the DAW sends no sound).
-    const auto fresh = haveRead ? (int) juce::jmin<juce::uint32> (written - lastWritten, (juce::uint32) feedSamples) : 0;
+    // The samples that arrived since the last update. None while the DAW sends no sound, and
+    // often none on an extra update (a tap on the screen runs one, and a big DAW block arrives
+    // only every second or third update).
+    // The blend gets one column for each 1/30 second of sound that arrives, whatever the DAW's
+    // block size and however often the screen updates. With no sound arriving, it waits.
+    const auto perColumn = juce::jmax (64, juce::roundToInt (ui.host().sampleRate() / 30.0));
+    const auto arrived = haveRead ? (int) juce::jmin<juce::uint32> (written - lastWritten, (juce::uint32) (perColumn * historySize)) : 0;
+    const auto fresh = juce::jmin (arrived, feedSamples);
     lastWritten = written;
     haveRead = true;
 
-    std::array<float, 3> rms {}, peaks {};
-    for (int k = 0; k < 3; ++k)
+    bool newColumn = false;
+    const auto addToColumn = [&] (std::array<double, 3> power, int samples)
     {
-        double power = 0.0;
-        float loudest = 0.0f;
-        for (int i = feedSamples - fresh; i < feedSamples; ++i)
+        while (samples > 0)
         {
-            const auto s = lines[(size_t) k][(size_t) i];
-            power += (double) s * s;
-            loudest = juce::jmax (loudest, std::abs (s));
+            const auto take = juce::jmin (samples, perColumn - columnSamples);
+            for (size_t k = 0; k < 3; ++k)
+                columnPower[k] += power[k] * take;
+            columnSamples += take;
+            samples -= take;
+            if (columnSamples >= perColumn)
+            {
+                pushColumn ({ (float) std::sqrt (columnPower[0] / columnSamples), (float) std::sqrt (columnPower[1] / columnSamples),
+                              (float) std::sqrt (columnPower[2] / columnSamples) });
+                columnPower = {};
+                columnSamples = 0;
+                newColumn = true;
+            }
         }
-        rms[(size_t) k] = fresh > 0 ? (float) std::sqrt (power / fresh) : 0.0f;
-        peaks[(size_t) k] = loudest;
+    };
+
+    // More arrived than the feed holds (a big DAW block, or a slow update): the part that is
+    // gone is counted at the average power of the part that is here, so the blend keeps time.
+    std::array<float, 3> peaks {};
+    std::array<double, 3> mean {};
+    for (int i = feedSamples - fresh; i < feedSamples; ++i)
+        for (size_t k = 0; k < 3; ++k)
+        {
+            const auto s = lines[k][(size_t) i];
+            mean[k] += (double) s * s;
+            peaks[k] = juce::jmax (peaks[k], std::abs (s));
+        }
+    if (fresh > 0)
+        for (auto& m : mean)
+            m /= fresh;
+    addToColumn (mean, arrived - fresh);
+
+    for (int i = feedSamples - fresh; i < feedSamples; ++i)
+    {
+        const auto at = (size_t) i;
+        addToColumn ({ (double) lines[0][at] * lines[0][at], (double) lines[1][at] * lines[1][at], (double) lines[2][at] * lines[2][at] }, 1);
     }
-    newestPeaks = peaks;
 
-    history.erase (history.begin());
-    history.push_back (rms);
+    // The logo's waves follow the newest sound. An update with none keeps the last peaks for
+    // about 0.2 s, so a tap on the screen does not make the waves dip.
+    if (fresh > 0)
+    {
+        newestPeaks = peaks;
+        emptyUpdates = 0;
+    }
+    else if (++emptyUpdates > 6)
+    {
+        newestPeaks = {};
+    }
 
-    // Redraw while there is sound, and once more when it stops.
-    const bool sound = peaks[0] + peaks[1] + peaks[2] > 1.0e-5f || fresh > 0;
-    if (sound || showingSound)
+    // Redraw while there is sound, once more when it stops, and while old sound scrolls out of the blend.
+    const bool sound = peaks[0] + peaks[1] + peaks[2] > 1.0e-5f;
+    if (sound || showingSound || (view == View::blend && newColumn && loudColumns > 0))
         repaint();
     showingSound = sound;
+}
+
+void Display::pushColumn (std::array<float, 3> rms)
+{
+    const auto loud = [] (const std::array<float, 3>& c) { return c[0] + c[1] + c[2] > 1.0e-6f; };
+    if (loud (history.front()))
+        --loudColumns;
+    history.erase (history.begin());
+    history.push_back (rms);
+    if (loud (rms))
+        ++loudColumns;
 }
 
 namespace

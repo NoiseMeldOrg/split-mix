@@ -530,9 +530,22 @@ void Screen::build()
     };
     matchButton.onClick = [this]
     {
+        // A tap hands Level match's gain to Output (off) or takes it back (on), so the level does
+        // not jump (Michael, 2026-12-02). Only a tap does this: a DAW that automates the switch
+        // just switches. Output's own range can leave a small jump, and the message says so.
+        const bool turningOff = paramSet.levelMatch.on();
+        const auto gain = hostRef.levelMatchDb();
+        const auto wanted = paramSet.output.real() + (turningOff ? gain : -gain);
+        const auto got = juce::jlimit (paramSet.output.toReal (0.0f), paramSet.output.toReal (1.0f), wanted);
+        paramSet.output.setReal (got);
         paramSet.levelMatch.toggle();
-        toast (paramSet.levelMatch.on() ? "Level match is on. The mix stays as loud as the input."
-                                        : "Level match is off. Higher bars and more Drive make a louder mix.");
+
+        auto text = turningOff ? "Level match is off. Output took over its " + decibelText (gain) + ", so the level stays the same."
+                               : "Level match is on. Output gave back " + decibelText (gain) + ", so the level stays the same.";
+        if (std::abs (wanted - got) > 0.05f)
+            text = text.upToLastOccurrenceOf (", so", false, false)
+                 + ". Output reached its limit, so the level changes by " + juce::String (std::abs (wanted - got), 1) + " dB.";
+        toast (text);
         tick();
     };
     addAndMakeVisible (matchButton);

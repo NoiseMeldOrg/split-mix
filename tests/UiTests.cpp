@@ -600,6 +600,8 @@ void testFilter()
                && about (typed ("Off"), 0.0f, 0.01f),
            "text typed into a DAW sets the Filter: Low cut 120 Hz, High cut 5 kHz, Off");
     check (p->getText (p->getValueForText ("Low cut 120 Hz"), 100) == "Low cut 120 Hz", "Low cut 120 Hz comes back as the same words");
+    check (about (splitmix::filter::lowCutHz (typed ("150")), 150.0f, 1.0f) && about (splitmix::filter::highCutHz (typed ("4000")), 4000.0f, 20.0f),
+           "a bare number bigger than the knob's range is a frequency: 150 is a 150 Hz low cut, 4000 a 4 kHz high cut");
 
     // The tiles.
     r.drag (ampFilterTile, ampFilterTile + Pt (0.0f, -55.0f));
@@ -642,14 +644,21 @@ void testFaders()
         r.tap (inputTrack + Pt (0.0f, -150.0f));
         check (about (r.value (id::input), 0.0f, 0.01f), "a tap on the Input fader never jumps the level: Input " + juce::String (r.value (id::input), 1));
 
+        // The first 3 points of a drag are the dead zone (a wobble moves nothing), so a drag moves 3 points less.
+        const auto deadDb = 48.0f * 3.0f / faderTrackHeight;
         r.drag (inputTrack, inputTrack + Pt (0.0f, -faderTrackHeight * 0.25f));
-        check (about (r.value (id::input), 12.0f, 0.3f), "a drag up by a quarter of the track moves Input a quarter of its range, from 0 to +12 dB: " + juce::String (r.value (id::input), 1));
+        check (about (r.value (id::input), 12.0f - deadDb, 0.3f), "a drag up by a quarter of the track moves Input a quarter of its range (less the 3 point dead zone), from 0 to about +12 dB: " + juce::String (r.value (id::input), 1));
         r.drag (inputTrack + Pt (0.0f, 100.0f), inputTrack + Pt (0.0f, 100.0f - faderTrackHeight * 0.125f));
-        check (about (r.value (id::input), 18.0f, 0.3f), "a second drag starts from where the fader is, wherever the finger lands: " + juce::String (r.value (id::input), 1));
+        check (about (r.value (id::input), 18.0f - 2.0f * deadDb, 0.3f), "a second drag starts from where the fader is, wherever the finger lands: " + juce::String (r.value (id::input), 1));
         check (r.gestures.balanced() && r.gestures.begins == 2, "two drags reach the DAW as 2 gestures, each begun and ended once (" + r.gestures.text() + ")");
 
         r.drag (inputTrack, inputTrack + Pt (0.0f, faderTrackHeight * 2.0f));
         check (about (r.value (id::input), -24.0f, 0.01f), "a long drag down stops at the bottom, -24 dB");
+
+        const auto before = r.gestures.begins;
+        r.drag (inputTrack, inputTrack + Pt (1.0f, -2.5f), 4);
+        check (about (r.value (id::input), -24.0f, 0.01f) && r.gestures.begins == before,
+               "a finger that wobbles less than 3 points moves nothing and tells the DAW nothing");
     }
     {
         Rig r;
@@ -765,11 +774,38 @@ void testDisplay()
     const auto ampOnly = r.screen.getLogoWaves();
     check (ampOnly[0] < 0.35f && ampOnly[1] > 0.6f && ampOnly[2] < 0.35f, "with only the amp heard, only the middle wave stays lit");
 
-    // A tick with no new samples (the DAW sends no sound) counts as silence.
+    // An extra tick with no new samples (a tap on the screen runs one) changes nothing: the
+    // waves keep their peaks for a moment, and the blend gets no empty column.
     r.host.scope = { 0.2f, 0.2f, 0.2f };
-    r.screen.tick();
+    for (int i = 0; i < 4; ++i)
+        r.soundTick();
+    const auto columns = d.getHistory();
+    const auto held = d.getLayerPeaks();
+    for (int i = 0; i < 3; ++i)
+        r.screen.tick();
+    check (d.getHistory() == columns, "a tick with no new sound adds no column to the blend, so it never gets a gap");
+    check (d.getLayerPeaks() == held, "and the logo's waves do not dip on such a tick");
+    for (int i = 0; i < 8; ++i)
+        r.screen.tick();
     const auto still = d.getLayerPeaks();
-    check (still[0] <= 0.0f && still[1] <= 0.0f && still[2] <= 0.0f, "when no new sound arrives, the display hears nothing");
+    check (still[0] <= 0.0f && still[1] <= 0.0f && still[2] <= 0.0f, "when no new sound arrives for a while, the display hears nothing");
+
+    // Big DAW blocks: 4800 samples every third tick (more than the feed holds) still make one
+    // column per 1/30 second of sound.
+    {
+        Rig big;
+        big.host.scope = { 0.2f, 0.2f, 0.2f };
+        for (int i = 0; i < 30; ++i)
+        {
+            if (i % 3 == 0)
+                big.host.written += 4800;
+            big.screen.tick();
+        }
+        int loudColumns = 0;
+        for (const auto& c : big.screen.getDisplay().getHistory())
+            loudColumns += c[0] + c[1] + c[2] > 1.0e-6f ? 1 : 0;
+        check (loudColumns == 30, "big blocks fill the blend evenly, one column per 1/30 second of sound: " + juce::String (loudColumns) + " columns from 1 second");
+    }
 
     // Help mode explains it, and a tap does not switch it.
     r.tap (help);
@@ -834,8 +870,22 @@ void testPanelsAndHeader()
 
     r.tap (matchLabel);
     check (r.value (id::levelMatch) < 0.5f, "a tap on Level match turns it off");
+    check (about (r.value (id::output), -2.7f, 0.05f) && r.screen.getMessage().contains ("Output took over"),
+           "switched off, Output takes over the -2.7 dB Level match was adding, so the level does not jump: Output " + juce::String (r.value (id::output), 1));
     r.tap (matchSwitch);
     check (r.value (id::levelMatch) > 0.5f, "a tap on its switch turns it on again");
+    check (about (r.value (id::output), 0.0f, 0.05f) && r.screen.getMessage().contains ("Output gave back"),
+           "switched on, Output gives it back: Output " + juce::String (r.value (id::output), 1));
+
+    r.set (id::output, 11.0f);
+    r.host.matchDb = 3.0f;
+    r.tap (matchLabel);
+    check (about (r.value (id::output), 12.0f, 0.05f) && r.screen.getMessage().contains ("reached its limit, so the level changes by 2.0 dB"),
+           "when Output cannot take it all, it stops at +12 dB and the message says the level changes by 2.0 dB");
+    r.host.matchDb = -2.7f;
+    r.set (id::output, 0.0f);
+    r.set (id::levelMatch, 1.0f);
+    check (about (r.value (id::output), 0.0f, 0.05f), "a change of the switch from the DAW (automation) leaves Output alone");
 
     r.tap (bypass);
     check (r.value (id::bypass) > 0.5f && r.screen.getMessage().startsWith ("Bypassed"), "the Bypass button bypasses, and a message says so");
@@ -1137,6 +1187,41 @@ void testRules()
 
 //==============================================================================
 // The extra output switches, through the real audio path.
+void testOldProject()
+{
+    std::cout << "\nAn older project\n";
+    SplitMixProcessor proc;
+    auto& state = proc.getState();
+    const auto setReal = [&state] (const char* paramId, float v) { auto* p = state.getParameter (paramId); p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+    const auto real = [&state] (const char* paramId) { auto* p = state.getParameter (paramId); return p->convertFrom0to1 (p->getValue()); };
+
+    // A project saved before phase 3b: "amp_low_cut", and no filters. Made from today's state.
+    juce::MemoryBlock saved;
+    proc.getStateInformation (saved);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
+    for (auto* e : { xml->getChildByAttribute ("id", id::ampFilter), xml->getChildByAttribute ("id", id::roomFilter) })
+        xml->removeChildElement (e, true);
+    auto* old = xml->createNewChildElement ("PARAM");
+    old->setAttribute ("id", "amp_low_cut");
+    old->setAttribute ("value", 180.0);
+    xml->getChildByAttribute ("id", id::cleanLevel)->setAttribute ("value", 40.0);
+    juce::MemoryBlock oldProject;
+    juce::AudioProcessor::copyXmlToBinary (*xml, oldProject);
+
+    // This copy of the plugin has its filters turned. The old project must not keep them.
+    setReal (id::ampFilter, 50.0f);
+    setReal (id::roomFilter, -30.0f);
+    proc.setStateInformation (oldProject.getData(), (int) oldProject.getSize());
+    check (about (real (id::cleanLevel), 40.0f, 0.01f), "an older project loads its own settings: Clean at 40%");
+    check (about (real (id::ampFilter), 0.0f, 0.01f) && about (real (id::roomFilter), 0.0f, 0.01f),
+           "its missing Filters load flat, whatever this plugin had before: " + juce::String (real (id::ampFilter), 1) + ", " + juce::String (real (id::roomFilter), 1));
+
+    juce::MemoryBlock again;
+    proc.getStateInformation (again);
+    const auto resaved = juce::AudioProcessor::getXmlFromBinary (again.getData(), (int) again.getSize());
+    check (resaved->getChildByAttribute ("id", "amp_low_cut") == nullptr, "the old Low cut is dropped, so a saved project no longer carries it");
+}
+
 void testExtraOutputs()
 {
     std::cout << "\nExtra outputs\n";
@@ -1415,6 +1500,7 @@ int main (int argc, char* argv[])
     testSheetsAndSettings();
     testHelp();
     testRules();
+    testOldProject();
     testExtraOutputs();
 
     if (const auto at = args.indexOf ("--shots"); at >= 0 && at + 1 < args.size())

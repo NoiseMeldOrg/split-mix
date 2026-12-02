@@ -793,9 +793,9 @@ function plugin(el,opt={}){
     const g=levels().gain||0, was=outDbOf(S.output), off=S.match;
     const want=off?was+g:was-g, got=Math.max(-24,Math.min(12,want));
     S.output=(got+24)/36; S.match=!S.match; dirty(); paint();
-    const limit=Math.abs(want-got)>0.05?' Output reached its limit, so the level changes by '+fmtDb(want-got).replace('+','')+'.':'';
-    toast(off?'Level match is off. Output took over its '+fmtDb(g)+', so the level stays the same.'+limit
-             :'Level match is on. Output gave back '+fmtDb(g)+', so the level stays the same.'+limit); };
+    const head=off?'Level match is off. Output took over its '+fmtDb(g):'Level match is on. Output gave back '+fmtDb(g);
+    toast(Math.abs(want-got)>0.05?head+'. Output reached its limit, so the level changes by '+Math.abs(want-got).toFixed(1)+' dB.'
+                                 :head+', so the level stays the same.'); };
   $('.prev').onclick=()=>{S.preset=(S.preset+S.presets.length-1)%S.presets.length; paint();};
   $('.next').onclick=()=>{S.preset=(S.preset+1)%S.presets.length; paint();};
   $('.pname').onclick=presets;

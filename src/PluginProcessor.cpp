@@ -239,6 +239,32 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
     for (int k = 0; k < splitmix::numLayers; ++k)
         extraOutputOn[(size_t) k].store ((bool) tree.getProperty (extraOutputKeys[k], false), std::memory_order_relaxed);
 
+    // An older project lacks the parameters added since (Room filter, phase 3b) and may hold ones
+    // that are gone (phase 1's "amp_low_cut"). The gone ones are dropped. A missing one, or one
+    // with no readable value, loads at its default: JUCE would otherwise keep whatever this copy
+    // of the plugin had before the project loaded.
+    static const juce::Identifier paramTag { "PARAM" }, idKey { "id" }, valueKey { "value" };
+    const auto known = splitmix::params::allIdsInOrder();
+    for (int i = tree.getNumChildren(); --i >= 0;)
+    {
+        const auto child = tree.getChild (i);
+        if (child.hasType (paramTag) && ! known.contains (child.getProperty (idKey).toString()))
+            tree.removeChild (i, nullptr);
+    }
+    for (const auto& paramId : known)
+    {
+        auto child = tree.getChildWithProperty (idKey, paramId);
+        if (! child.isValid())
+        {
+            child = juce::ValueTree (paramTag);
+            child.setProperty (idKey, paramId, nullptr);
+            tree.appendChild (child, nullptr);
+        }
+        if (! child.hasProperty (valueKey))
+            if (auto* p = state.getParameter (paramId))
+                child.setProperty (valueKey, p->convertFrom0to1 (p->getDefaultValue()), nullptr);
+    }
+
     state.replaceState (tree);
 }
 

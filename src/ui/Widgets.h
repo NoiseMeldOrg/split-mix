@@ -172,8 +172,9 @@ private:
     Param param;
     int colourLayer;
     float shown = -1.0f;
-    bool pressed = false;
+    bool pressed = false, moved = false;
     float startY = 0.0f, startValue = 0.0f;
+    static constexpr float deadZone = 3.0f;   // points a finger may wobble before the fader moves
 };
 
 //==============================================================================
@@ -229,13 +230,15 @@ public:
     View getView() const noexcept { return view; }
     void setView (View);
 
-    static constexpr int feedSamples = 2048;   // read from the engine on each update
-    static constexpr int historySize = 240;    // 8 seconds at 30 updates a second
+    static constexpr int feedSamples = 4096;   // read from the engine on each update (25 ms of scope up to 160 kHz)
+    static constexpr int historySize = 240;    // 8 seconds: one column per 1/30 second of sound
 
     // From the screen's timer: reads the engine's feed and keeps the blend history.
     void update();
     // The loudest sample of each layer, as heard, in the newest update (for the logo's waves).
     std::array<float, 3> getLayerPeaks() const noexcept { return newestPeaks; }
+    // The blend's columns, oldest first (for the tests).
+    const std::vector<std::array<float, 3>>& getHistory() const noexcept { return history; }
 
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -245,12 +248,16 @@ private:
     void paintScope (juce::Graphics&, juce::Rectangle<float>);
     void paintBlend (juce::Graphics&, juce::Rectangle<float>);
 
+    void pushColumn (std::array<float, 3> rms);
+
     View view = View::scope;
     std::array<std::vector<float>, 4> lines;
     juce::uint32 lastWritten = 0;
     bool haveRead = false, showingSound = false;
     std::array<float, 3> newestPeaks {};
     std::vector<std::array<float, 3>> history;   // RMS of Clean, Amp, Room as heard, oldest first
+    std::array<double, 3> columnPower {};        // the column being filled
+    int columnSamples = 0, emptyUpdates = 0, loudColumns = 0;
 };
 
 //==============================================================================

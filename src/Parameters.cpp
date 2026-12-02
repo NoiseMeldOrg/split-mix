@@ -101,7 +101,7 @@ float filterFromText (const String& raw)
         return filter::fromLowCutHz (hasHz || number > filter::range ? hz : number);
     if (t.contains ("high"))
         return filter::fromHighCutHz (hasHz || number > filter::range ? hz : number * 1000.0f);
-    if (hasHz || t.endsWithChar ('k'))
+    if (hasHz || t.endsWithChar ('k') || number > filter::range)
         return hz <= 750.0f ? filter::fromLowCutHz (hz) : filter::fromHighCutHz (hz);
     return juce::jlimit (-filter::range, filter::range, firstNumber (t));
 }

@@ -102,7 +102,14 @@ void MixBar::paint (juce::Graphics& g)
             if (look == Look::playing && lit.getHeight() > 0.5f)
             {
                 if (p.screen())
-                    box::glow (g, ui.shadows(), lit, 0.0f, 14.0f, colours.bottom);   // it glows in its color
+                {
+                    // It glows into the pale part above it, 14 points: a plain fade. (A blurred
+                    // picture would be a new one for every height, 30 times a second.)
+                    const juce::Rectangle<float> halo (lit.getX(), lit.getY() - 14.0f, lit.getWidth(), 14.0f);
+                    g.setGradientFill ({ colours.bottom.withAlpha (0.55f), halo.getX(), halo.getBottom(),
+                                         colours.bottom.withAlpha (0.0f), halo.getX(), halo.getY(), false });
+                    g.fillRect (halo);
+                }
                 g.setGradientFill ({ colours.bottom, lit.getX(), lit.getBottom(), colours.top, lit.getX(), lit.getY(), false });
                 g.fillRect (lit);
             }

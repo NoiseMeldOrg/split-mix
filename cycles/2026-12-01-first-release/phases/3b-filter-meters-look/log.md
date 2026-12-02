@@ -92,6 +92,29 @@
 - **Real touch,** on the Lenovo.
 - **The Windows build time** until the GitHub run below finishes. The first run fills the cache, so the second run is the one that shows the usual time.
 
+## Fixed after the review
+
+Review round 1 (`review.md`) found 3 must-fix faults and 8 nice-to-haves.
+
+| Finding | What changed |
+|---|---|
+| Must-fix: the blend got black stripes | One column per 1/30 second of sound that arrived, counted from the feed's sample count, not one per screen update. A tap that runs an extra update adds nothing. If more arrived than the feed holds (a big DAW block, a slow update), the missing part is counted at the average power of the part that is there, so the blend keeps time. The logo's waves keep their peaks for about 0.2 s through updates with no sound. |
+| Must-fix: the bar glow made a new blurred picture for every height | The glow is a plain fade, 14 points above the bright part. No picture is stored. |
+| Must-fix: the Windows cache never ran | `CMakeLists.txt` used any `ccache` it found, and that beat the workflow's sccache. Now ccache is used only when no other launcher was asked for. |
+| Nice-to-have: the display redrew 30 times a second while silent | It redraws while there is sound, once more when it stops, and while old sound scrolls out of the blend. |
+| Nice-to-have: an older project kept the open plugin's Filters | A project without a parameter loads it at its default, and parameters that are gone (`amp_low_cut`) are dropped from it (`SplitMixProcessor::setStateInformation`). A new screen test loads a made-up older project. |
+| Nice-to-have: a wobbling finger nudged a fader | A fader moves only after 3 points of movement, and then from there, so it does not jump. |
+| Nice-to-have: a bare "150" typed into a DAW gave the biggest low cut | A bare number bigger than the knob's range is a frequency: up to 750 is a low cut, above it a high cut. |
+| Nice-to-have: the scope showed less than 25 ms above 48 kHz | The display reads 4096 samples, so it shows 25 ms up to 160 kHz. |
+| Nice-to-have: the log did not say Room pan moved in Logic's AU order | It did move, from place 48 to 47, because the new id `amp_filter` sorts differently. No version has shipped, so no saved Logic project is hurt. It is part of the one-time exception. |
+| Nice-to-have: phase 3's open finding 15 is not mentioned | Still open: a tap that stops a list still gliding after a flick also presses the control under the finger. Not touched in this phase. |
+| Nice-to-have: Windows spends about 3 minutes on setup, and link-time optimisation is not cached | Left as is. LTO stays on, so the checks build what a release builds. Phase 6 can look at it with the release workflow. |
+
+Also added after the review, at Michael's ask: **a tap on Level match hands its gain over.** Switched off, Output takes over the gain Level match was adding; switched on, Output gives it back. A message says so with the number, and the help texts for Level match and Output explain it. Output's range (−24 to +12 dB) can leave a small jump; the message then says how much. A DAW that automates the switch just switches. `Screen.cpp`, the matchButton's `onClick`. Screen tests check both ways, the limit, and automation.
+
+After these: `ctest` 3 of 3, the screen 199 of 199 checks, no warnings.
+
 ## GitHub Actions
 
-- Run 46952284350 (`ec44a31`): started 2026-12-02 19:28 UTC. Its result was not known when this log was written.
+- Run 46952284350 (`ec44a31`): **Mac, Windows and Linux all passed** their tests and pluginval (the reviewer checked it). Windows took 34.5 minutes, but its cache never ran (fixed above).
+- The run after the review fixes fills the Windows cache. The one after that shows the usual Windows time.
