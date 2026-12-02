@@ -70,7 +70,7 @@
 
 ## What the next phase needs to know
 
-- Read parameters in `processBlock` through `getRawParameterValue()` pointers cached in the constructor (the `juce-review` skill's rule). Phase 1 reads none.
+- Read parameters in `processBlock` through `getRawParameterValue()` pointers cached in the constructor (the `juce-review` skill's rule). Phase 1 reads only Bypass, this way.
 - Bypass is read in `processBlock` from a cached `getRawParameterValue` pointer. Phase 2 puts the delayed dry sound and the fade in that `if (bypassed)` branch, not in `processBlockBypassed`.
 - `setStateInformation` hands the tree to `replaceState`. A host with a decimal comma in its locale could save `0,7`, and JUCE would read 0. Phase 2 ("the session saves and comes back") should read each value with a comma allowed before `replaceState`. See `references/production-plugin-practices.md` in the `juce-plugin` skill.
 - The saved state has `stateVersion="1"` and `pluginVersion` on its root, for upgrades later.
@@ -84,4 +84,6 @@
 
 ## GitHub Actions
 
-(filled in below when the run ends)
+- Run 46805689315 (`d4f938e`): Mac and Linux passed. Windows was cancelled by the next push.
+- Run 46807527694 (`2e5fe1d`, the review fixes): **Mac, Windows and Linux all passed.** Every job built the plugin and passed the parameter test and pluginval at strictness 5 on the VST3. The Mac job also passed `auval` and pluginval on the AU, and the Linux job passed clap-validator.
+- Time per job: Windows 20 min, Linux 8 min, Mac 2 min (ccache filled by the first run).

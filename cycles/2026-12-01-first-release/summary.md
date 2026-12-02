@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Planned. No phase has started.
-**Next step:** In a fresh session in this repo, say "review the newest cycle and start phase 1".
+**Status:** Phase 1 built and reviewed (pass with nice-to-haves). Waiting for Michael's go.
+**Next step:** Michael says go, fix first, or stop. On go, in a fresh session in this repo, say "review the newest cycle and start phase 2".
 
 ## Goal
 
@@ -11,7 +11,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 
 ## Phases
 
-1. [Foundation](phases/1-foundation/) - not started
+1. [Foundation](phases/1-foundation/) - built, reviewed, waiting for go ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
 2. [Sound engine](phases/2-sound-engine/) - not started
 3. [The screen](phases/3-the-screen/) - not started
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
@@ -63,8 +63,17 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: The plan stays at six phases. Phases 2, 3 and 5 are bigger now.
 - 2026-12-01: Pro Tools and iPad are not in version 1. They are on a "Possibly later" list in `agent-os/product/roadmap.md`, with what each one would need. Michael has not decided on them, so ask him before any work on either. (He first said to forget both, then said they can be on the possibly later list.)
 - 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
+- 2026-12-01 (phase 1): Pinned JUCE 9.0.6 and clap-juce-extensions `3837f4a6ed`. The identity is fixed for good: `com.noisemeld.splitmix`, codes `Nmld` and `Spmx`, AU type `aumf` (MIDI input from day one, for MIDI learn), LV2 URI `https://noisemeld.com/plugins/split-mix`. Written in `agent-os/product/tech-stack.md`.
+- 2026-12-01 (phase 1): The 50 DAW parameters are fixed in `src/Parameters.cpp`, and `ctest` guards them and the AU order Logic sees. A new parameter goes at the end with a higher version hint. Cab has a fifth choice, "Your cab file".
+- 2026-12-01 (phase 1): The cabinet parameter's DAW name is "Amp cab", next to the other Amp parameters. The screen label stays "Cab" (Michael's choice).
+- 2026-12-01 (phase 1): Split Mix reads only WAV and AIFF files. Other audio formats are off until a phase needs one and its license is listed.
+- 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
+
+- Phase 1: the first review found the bypass wired to `processBlockBypassed`, which no DAW calls when a plugin has its own Bypass parameter, and a parts list missing code that JUCE builds in. Both were fixed before the gate. Read `juce-review` and the JUCE wrappers before trusting a JUCE callback.
+- Phase 1: a screenshot command that asked the standalone app to come to the front hung for two minutes, because the app waited on macOS's microphone question. Look on both displays for a system question first.
+- Phase 1: Bitwig did not list the new CLAP, because `~/Library/Audio/Plug-Ins/CLAP` did not exist when it started. Making a test track in Bitwig also took the record arm from Michael's track; it was set back. Both are in the `bitwig-control` skill now.
 
 - The second mockup left out the amp, cab and reverb controls, and put Amp drive in the In column, away from the amp. Michael caught both. The Amp and Room panels fixed it before any code was written.
 - The first notes said the studio trick came from the late 1980s. The sources say 1983 and 1984, with the engineer Gareth Jones. The docs are fixed, and the story with its sources is in `agent-os/product/background.md`.
@@ -76,6 +85,12 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
+- Phase 1 "Done when" items only Michael can check: CLAP in Bitwig (restart Bitwig once so it scans the new CLAP folder), VST3 and AU in Reaper, a mono track, and his synth by ear through the plugin and the standalone app (no audio interface was connected on 2026-12-01). Install the latest build with `scripts/install-local.sh` after `cmake --build build`.
+- The standalone app can start with a buffer of 0 samples and no sound, when the input and output are two devices. A JUCE 9.0.6 quirk; see the phase 1 log, "Known problems". For the agent in phase 3.
+- Saved state and a decimal-comma locale: JUCE can misread `0,7` as 0. For the agent in phase 2 (see the phase 1 log).
+- The Linux build runs on Ubuntu 24.04, so its files may not load on an older Linux such as the Dell's Debian. Build in an `ubuntu:22.04` container. For the agent in phase 6.
+- Reaper may show many "MIDI CC" parameters on the VST3. JUCE adds them because Split Mix takes MIDI. Phase 5 decides whether MIDI learn needs them.
+
 - How does Level match measure loudness without pumping? For the agent in phase 2, who writes the choice in `agent-os/product/tech-stack.md`.
 - After phase 2: do the measured false tones need a Quality setting? Waiting on the phase 2 log, then on Michael.
 - Real touch, the cost of the shadows in JUCE, sharp text at 75% and keyboard focus in a DAW are untested. For the agent in phase 3.
@@ -84,6 +99,5 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.
 - Mac signing: which Apple Developer team signs the installer? Needed by phase 6. Waiting on Michael.
 - Which service takes the gifts for the support link (for example GitHub Sponsors, Ko-fi or Patreon)? Needed by phase 5. Waiting on Michael.
-- The repo is private until phase 6, and a private repo has limited build time on GitHub. Watch the build minutes. For the agent in phase 1.
+- The repo is private until phase 6, and a private repo has limited build time on GitHub. Only code changes start a build; a full run costs about 2 Mac, 20 Windows and 8 Linux minutes (more when ccache is empty). Watch the minutes.
 - MIDI into an effect plugin does not work the same in every DAW. Check what Bitwig, Reaper and Logic need. For the agent in phase 5.
-- JUCE 9 cannot make CLAP plugins by itself, so CLAP depends on an add-on pinned to one commit. Confirm it builds on all three systems. For the agent in phase 1.
