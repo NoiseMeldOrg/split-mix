@@ -2,8 +2,12 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-// Split Mix, phase 1: the sound passes through unchanged.
-// The three layers come in phase 2.
+#include "engine/Engine.h"
+
+#include <array>
+
+// Split Mix: one sound, played clean, through an amp and through a room.
+// The sound itself is in engine/; this class connects it to the DAW.
 class SplitMixProcessor final : public juce::AudioProcessor
 {
 public:
@@ -11,7 +15,7 @@ public:
     ~SplitMixProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override;
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
@@ -26,7 +30,7 @@ public:
     bool acceptsMidi() const override { return true; }   // for MIDI learn in phase 5
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return 3.0; }   // the longest room rings about 3 s
 
     // One program. Presets are Split Mix's own, in phase 5.
     int getNumPrograms() override { return 1; }
@@ -45,12 +49,42 @@ public:
     // The saved state carries this number, so a later version can read an older project.
     static constexpr int stateVersion = 1;
 
+    float getLevelMatchDb() const noexcept { return engine.getLevelMatchDb(); }
+
 private:
-    void passThrough (juce::AudioBuffer<float>&);
+    static BusesProperties makeBuses();
+
+    // The parameters' values, read once per block on the audio thread.
+    splitmix::EngineParams readParams() const noexcept;
 
     juce::AudioProcessorValueTreeState state;
     juce::AudioParameterBool* bypass = nullptr;      // for the DAW, through getBypassParameter
-    std::atomic<float>* bypassValue = nullptr;       // for the audio thread
+
+    struct RawParameters
+    {
+        std::array<std::atomic<float>*, 3> level {}, mute {}, solo {}, pan {}, width {};
+        std::atomic<float>* input = nullptr;
+        std::atomic<float>* output = nullptr;
+        std::atomic<float>* levelMatch = nullptr;
+        std::atomic<float>* bypass = nullptr;
+        std::atomic<float>* ampOn = nullptr;
+        std::atomic<float>* roomOn = nullptr;
+        std::atomic<float>* lowCut = nullptr;
+        std::atomic<float>* drive = nullptr;
+        std::atomic<float>* ampTone = nullptr;
+        std::atomic<float>* cab = nullptr;
+        std::atomic<float>* ampFlip = nullptr;
+        std::atomic<float>* ampStereo = nullptr;
+        std::atomic<float>* ampModel = nullptr;
+        std::atomic<float>* roomSize = nullptr;
+        std::atomic<float>* roomDistance = nullptr;
+        std::atomic<float>* roomTone = nullptr;
+        std::atomic<float>* roomFlip = nullptr;
+        std::atomic<float>* roomModel = nullptr;
+        std::atomic<float>* roomHears = nullptr;
+    } raws;
+
+    splitmix::Engine engine;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SplitMixProcessor)
 };

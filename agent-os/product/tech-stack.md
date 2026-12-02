@@ -18,13 +18,17 @@ Decided on 2026-12-01, before any code. Phase 1 pinned the versions on the same 
 
 | Piece | Choice | Why |
 |---|---|---|
-| Built-in amp | Neural Amp Modeler Core (MIT), with Eigen | Plays amp captures (`.nam` files). Open source, and the same files work in many other tools. |
-| Built-in room | Convolution, with JUCE's own module (candidate) | Plays a recording of a real room (an impulse response, a `.wav` file). It is the closest thing to a room mic. |
-| Cabinet | Convolution with short speaker recordings (candidate) | The same engine as the room, placed after the amp. It also plays the user's own cab file. |
+| Built-in amp | Neural Amp Modeler Core (MIT), with Eigen, pinned at `d3189ed` in `libs/NeuralAmpModelerCore`, built with `NAM_SAMPLE_FLOAT` | Plays amp captures (`.nam` files). Open source, and the same files work in many other tools. Every built-in voice is loaded and warmed up in `prepareToPlay`, on both channels, so a voice change never loads anything while sound plays. Use plain WaveNet or LSTM captures: NAM's ConvNet and Slimmable models take memory or a lock on every block (NAM issues #350, #349). |
+| Amp rate conversion | AudioDSPTools' ResamplingContainer (Lanczos, A = 12) around the capture | Captures run at 48 kHz. At 48 kHz there is no delay; at 44.1 kHz it is 27 samples, at 96 kHz 42. The delay is reported and the clean sound waits (Michael's choice, 2026-12-01). |
+| Built-in room | `juce::dsp::Convolution`, zero latency | Plays a recording of a room (an impulse response). Size shortens how long it rings by reshaping the response's decay (100% is the full recording); the level is kept with JUCE's normalising. |
+| Cabinet | `juce::dsp::Convolution`, zero latency, after the amp and its Tone | The same engine as the room. Off is the convolution's own 50 ms crossfade to dry. |
+| New impulse responses | Built on a worker thread, handed to the audio thread through a one-slot mailbox (`dsp::IrMailbox`), loaded there with `loadImpulseResponse (AudioBuffer&&)` | JUCE's convolution must be loaded from the thread that processes it; a load from the message thread is a data race. |
 | Stereo amp | Two copies of the amp, one per side | A neural amp works in mono. Stereo uses twice the computer power, so the user chooses it. |
-| Low cut | A high-pass filter before the amp (candidate) | It keeps the amp tight and leaves the low end to the Clean layer. |
+| Low cut | A 12 dB per octave high-pass (`StateVariableTPTFilter`) before the amp, mixed in and out so Off is really off | It keeps the amp tight and leaves the low end to the Clean layer. |
 | Bypass | The dry sound, delayed by the plugin's own delay, with a short fade | So bypass stays in time and never clicks. |
-| Tone controls | A simple tilt filter, one after the amp and one after the room (candidate) | One control that goes from darker to brighter. |
+| Tone controls | A tilt: a low shelf and a high shelf around 800 Hz, ±6 dB at the ends, one after the amp and one after the room | One control that goes from darker to brighter. |
+| Pan and Width | Width scales the side signal (mid and side), then an equal-power balance pan: unity on both sides at the centre | A mono amp has no side signal, so Width does nothing to it, as the design says. |
+| Extra outputs | Three optional stereo buses, Clean, Amp and Room, off by default. Each carries exactly what its layer adds to the main mix (Michael's choice, 2026-12-01) | In AU all buses are always on (JUCE), in CLAP all ports are always stereo; both are fine. |
 | Plugins loaded in the slots | VST3 on every system, AU on the Mac, through JUCE's hosting classes | CLAP and LV2 hosting are out of version 1. |
 | Plugin scan | In a separate process | A plugin that crashes while it is scanned must not take the DAW down. |
 
@@ -32,12 +36,19 @@ Sound rules that the code must keep:
 
 - The audio callback never waits: no memory allocation, no locks, no files, no network, no logging.
 - The clean path is delayed to match the amp path, and the total delay is reported to the DAW. Both update when a loaded plugin changes its delay.
-- The built-in amp and room add no delay.
+- The built-in amp and room add no delay at 48 kHz. At other rates the amp's rate conversion adds a small, reported delay.
 - Input trims the sound before the split. Drive changes only the level into the amp.
 - The room is fed from the amp before the Amp bar (pre-fader).
 - Every level change is ramped over about 30 ms, so a tap on a bar never clicks. The same goes for Flip, Bypass, and a jump between A and B.
-- Level match must not pump. It moves slowly, holds its gain while no sound comes in, and ignores Mute and Solo. How it measures loudness is for phase 2 to choose and to write down here.
+- Level match must not pump. It moves slowly, holds its gain while no sound comes in, and ignores Mute and Solo.
+- **How Level match measures (phase 2):** it K-weights (a high shelf and a high-pass, as in ITU-R BS.1770) the trimmed input and each layer after Flip, Width and Pan, before its bar. It keeps slow averages (1.5 s) of the input's power, each layer's power, and the cross-power of each pair of layers. The mix's power is predicted from those and the bars: the sum of bar² × power plus 2 × bar × bar × cross-power for each pair. So a bar move is matched at once, and correlated layers (clean and amp) are counted right. A Drive move is passed on at once as a known gain change, and the measurement corrects what the amp's squeezing adds. Other changes inside a layer (Tone, Cab, Size, a new voice) are matched within a second or two. The gain is the square root of input power over mix power, limited to +24 dB of boost and 40 dB of cut (a clean amp at Drive +24 can be 30 dB louder than its input), and smoothed over 50 ms. A 0.25 s average was tried first and pumped 7 dB with stop-start hits into a squeezed amp; 1.5 s keeps that under 1.2 dB (`tests/EngineTests.cpp`). The averages stop while the input is below −60 dBFS, and a layer's numbers are held while its panel is off, so turning a panel back on never jumps. Code: `src/engine/LevelMatch.cpp`.
 - Amp captures are made at one sample rate. Convert when the DAW runs at another.
+
+## Building the sound engine
+
+- The engine (`src/engine/`) has no JUCE plugin code in it, so the tests and the renderer build it on its own.
+- NAM's model types register themselves from static objects. In the plugin, JUCE puts the code into a static library, and the linker dropped those files: the plugin crashed with "No config parser registered for architecture: WaveNet" while the tests worked. `BuiltInSounds.cpp` now registers WaveNet, LSTM and Linear by hand when they are missing. Run pluginval on the plugin itself, not only the tests, after any change to how NAM is built.
+- The test sounds are made by `tools/test-sounds/` and listed in `design/content-permissions.md`.
 
 ## Identity
 

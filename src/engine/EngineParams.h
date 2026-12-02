@@ -1,0 +1,43 @@
+#pragma once
+
+#include <array>
+
+// One block's worth of settings, in plain units. The processor fills it from the DAW
+// parameters at the start of each block; the engine never touches the parameter tree.
+
+namespace splitmix
+{
+enum Layer { clean = 0, amp = 1, room = 2, numLayers = 3 };
+
+struct EngineParams
+{
+    std::array<float, numLayers> level { 0.7f, 0.6f, 0.35f };   // 0 to 1
+    std::array<bool,  numLayers> mute  {};
+    std::array<bool,  numLayers> solo  {};
+    std::array<float, numLayers> pan   {};                        // -1 (left) to 1 (right)
+    std::array<float, numLayers> width { 1.0f, 1.0f, 1.0f };     // 0 (mono) to 1.5
+
+    float inputDb  = 0.0f;
+    float outputDb = 0.0f;
+    bool levelMatch = true;
+    bool bypass = false;
+
+    bool ampOn = true;
+    bool roomOn = true;
+
+    float lowCutHz = 20.0f;     // 20 means Off
+    float driveDb = 0.0f;
+    float ampTone = 0.0f;       // -1 (dark) to 1 (bright)
+    int cab = 2;                // 0 Off, 1 1x12, 2 2x12, 3 4x12, 4 your cab file (Off until phase 4)
+    bool ampFlip = false;
+    bool ampStereo = false;
+    int ampVoice = 0;           // built-in amp choice, 0 to 5
+
+    float roomSize = 0.5f;      // 0 to 1
+    float roomDistanceMs = 9.0f;
+    float roomTone = 0.0f;      // -1 to 1
+    bool roomFlip = false;
+    int roomVoice = 0;          // built-in room choice, 0 to 5
+    bool roomHearsClean = false;
+};
+} // namespace splitmix

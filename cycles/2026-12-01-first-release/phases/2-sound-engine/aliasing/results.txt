@@ -1,0 +1,15 @@
+test-clean at 44100 Hz, Drive +24 dB: everything that is not a harmonic is -27.2 dB below the whole output
+test-crunch at 44100 Hz, Drive +24 dB: everything that is not a harmonic is -24.9 dB below the whole output
+test-clean at 48000 Hz, Drive +24 dB: everything that is not a harmonic is -27.3 dB below the whole output
+test-crunch at 48000 Hz, Drive +24 dB: everything that is not a harmonic is -25.0 dB below the whole output
+reference: the test-clean test amp itself at 48000 Hz: -27.8 dB
+reference: the test-crunch test amp itself at 48000 Hz: -26.5 dB
+
+Steady tones at -6 dBFS, Drive +24 dB: energy that is not a harmonic, in dB below the whole output
+tone (Hz):                        1000    3000    5000    7000   10000   14000
+capture test-clean   44100 Hz:  -70.2   -66.1   -42.0   -42.7   -30.0   -33.5
+capture test-crunch  44100 Hz:  -54.9   -65.4   -30.7   -29.5   -20.4   -16.5
+capture test-clean   48000 Hz:  -87.5   -50.9   -40.6   -42.7   -29.9   -33.5
+capture test-crunch  48000 Hz:  -52.5   -36.9   -30.1   -29.5   -20.3   -16.4
+test amp test-clean   (4x): -128.1   -69.5   -50.0   -87.8   -82.7   -67.7
+test amp test-crunch  (4x):  -67.7   -42.5   -43.1   -45.5   -29.8   -24.1

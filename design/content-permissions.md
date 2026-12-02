@@ -6,7 +6,11 @@ A sound goes into the plugin only after it has a line in this table. That covers
 
 | Sound | Kind | Made by | License or permission | Proof | Added |
 |---|---|---|---|---|---|
-| (none yet) | | | | | |
+| Test clean (`resources/sounds/test/test-amp-clean.nam`) | amp capture | Noise Meld, made by code: a neural capture trained on an in-house test amp written in `tools/test-sounds/test_amp.py`, not modelled on any product | test, made in house | `tools/test-sounds/` makes it again | 2026-12-02 |
+| Test crunch (`resources/sounds/test/test-amp-crunch.nam`) | amp capture | Noise Meld, made by code, as above | test, made in house | `tools/test-sounds/` | 2026-12-02 |
+| Test small room (`resources/sounds/test/test-room-small.wav`) | room | Noise Meld, made by code (`make_test_irs.py`), no recording used | test, made in house | `tools/test-sounds/` | 2026-12-02 |
+| Test hall (`resources/sounds/test/test-room-hall.wav`) | room | Noise Meld, made by code, no recording used | test, made in house | `tools/test-sounds/` | 2026-12-02 |
+| Test cabinets 1x12, 2x12, 4x12 (`resources/sounds/test/test-cab-*.wav`) | cabinet | Noise Meld, made by code, no recording used | test, made in house | `tools/test-sounds/` | 2026-12-02 |
 
 ## What counts as permission
 

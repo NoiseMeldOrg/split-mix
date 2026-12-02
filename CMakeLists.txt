@@ -70,11 +70,55 @@ juce_add_binary_data(SplitMixAssets
         resources/fonts/Outfit-SemiBold.ttf
         resources/fonts/Unbounded-Light.ttf)
 
+# The test sounds made in house (tools/test-sounds). Replaced by the final sounds in phase 5.
+juce_add_binary_data(SplitMixSounds
+    HEADER_NAME SplitMixSounds.h
+    NAMESPACE SplitMixSounds
+    SOURCES
+        resources/sounds/test/test-amp-clean.nam
+        resources/sounds/test/test-amp-crunch.nam
+        resources/sounds/test/test-room-small.wav
+        resources/sounds/test/test-room-hall.wav
+        resources/sounds/test/test-cab-1x12.wav
+        resources/sounds/test/test-cab-2x12.wav
+        resources/sounds/test/test-cab-4x12.wav)
+
+# The sound engine and Neural Amp Modeler Core. Added to each target that needs them (the
+# plugin, the tests, the renderer). NAM's model types register themselves from static
+# objects, so its sources go straight into each target, never into a static library.
+set(NAM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libs/NeuralAmpModelerCore")
+file(GLOB NAM_SOURCES CONFIGURE_DEPENDS "${NAM_DIR}/NAM/*.cpp" "${NAM_DIR}/NAM/*/*.cpp")
+set_source_files_properties(${NAM_SOURCES} PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")
+
+set(SPLIT_MIX_ENGINE_SOURCES
+    src/engine/AmpStage.cpp
+    src/engine/BuiltInSounds.cpp
+    src/engine/Engine.cpp
+    src/engine/LevelMatch.cpp
+    src/engine/RoomStage.cpp)
+
+function(split_mix_add_engine target)
+    target_sources(${target} PRIVATE ${SPLIT_MIX_ENGINE_SOURCES} ${NAM_SOURCES})
+    target_include_directories(${target} SYSTEM PRIVATE
+        "${NAM_DIR}"
+        "${NAM_DIR}/Dependencies/eigen"
+        "${NAM_DIR}/Dependencies/nlohmann"
+        "${NAM_DIR}/Dependencies/AudioDSPTools/dsp")
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_definitions(${target} PRIVATE NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /bigobj)
+    endif()
+    target_link_libraries(${target} PRIVATE SplitMixSounds juce::juce_dsp juce::juce_audio_formats)
+endfunction()
+
 target_sources(SplitMix
     PRIVATE
         src/Parameters.cpp
         src/PluginProcessor.cpp
-        src/PluginEditor.cpp)
+        src/PluginEditor.cpp
+        src/StateReader.cpp)
+split_mix_add_engine(SplitMix)
 
 target_compile_definitions(SplitMix
     PUBLIC
@@ -110,6 +154,32 @@ if(SPLIT_MIX_TESTS)
     target_link_libraries(SplitMixParameterTest
         PRIVATE
             juce::juce_audio_processors
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
+    # The sound engine: timing, Level match, Mute and Solo, bypass, state, no memory while playing.
+    juce_add_console_app(SplitMixEngineTests PRODUCT_NAME "SplitMixEngineTests")
+    target_sources(SplitMixEngineTests PRIVATE tests/EngineTests.cpp src/StateReader.cpp)
+    split_mix_add_engine(SplitMixEngineTests)
+    target_compile_definitions(SplitMixEngineTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0 JUCE_USE_OPUS=0 JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_WINDOWS_MEDIA_FORMAT=0)
+    target_link_libraries(SplitMixEngineTests
+        PRIVATE
+            juce::juce_audio_basics
+            juce::juce_data_structures
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+    add_test(NAME engine COMMAND SplitMixEngineTests)
+
+    # Renders a WAV file through the engine. Used for the aliasing measurement.
+    juce_add_console_app(SplitMixRender PRODUCT_NAME "SplitMixRender")
+    target_sources(SplitMixRender PRIVATE tools/render/Render.cpp)
+    split_mix_add_engine(SplitMixRender)
+    target_compile_definitions(SplitMixRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0 JUCE_USE_OPUS=0 JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_WINDOWS_MEDIA_FORMAT=0)
+    target_link_libraries(SplitMixRender
         PUBLIC
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)

@@ -1,0 +1,554 @@
+// Tests for Split Mix's sound engine. Run by ctest on every build.
+//
+// Each check prints PASS or FAIL with the numbers it saw. The program fails if any check fails.
+
+#include "engine/Engine.h"
+#include "StateReader.h"
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+#include <atomic>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <new>
+#include <random>
+#include <thread>
+#include <vector>
+
+//==============================================================================
+// Counts memory allocations made on the thread that is "playing sound".
+namespace
+{
+thread_local bool countingAllocations = false;
+std::atomic<int> allocationsWhilePlaying { 0 };
+} // namespace
+
+void* operator new (std::size_t size)
+{
+    if (countingAllocations)
+        allocationsWhilePlaying.fetch_add (1);
+    if (auto* p = std::malloc (size == 0 ? 1 : size))
+        return p;
+    throw std::bad_alloc();
+}
+
+void* operator new[] (std::size_t size) { return operator new (size); }
+void operator delete (void* p) noexcept { std::free (p); }
+void operator delete[] (void* p) noexcept { std::free (p); }
+void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+void operator delete[] (void* p, std::size_t) noexcept { std::free (p); }
+
+namespace
+{
+using splitmix::Engine;
+using splitmix::EngineParams;
+
+int failures = 0;
+int checks = 0;
+
+void check (bool ok, const juce::String& what)
+{
+    ++checks;
+    if (! ok)
+        ++failures;
+    std::cout << (ok ? "PASS  " : "FAIL  ") << what << "\n";
+}
+
+struct Signal
+{
+    std::vector<float> l, r;
+    explicit Signal (int n) : l ((size_t) n), r ((size_t) n) {}
+    int size() const { return (int) l.size(); }
+};
+
+Signal pinkNoise (int n, float rmsDb, unsigned seed = 7)
+{
+    Signal s (n);
+    std::mt19937 rng (seed);
+    std::normal_distribution<float> normal (0.0f, 1.0f);
+    float b0 = 0, b1 = 0, b2 = 0, c0 = 0, c1 = 0, c2 = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        auto w = normal (rng);
+        b0 = 0.99765f * b0 + w * 0.0990460f; b1 = 0.96300f * b1 + w * 0.2965164f; b2 = 0.57000f * b2 + w * 1.0526913f;
+        s.l[(size_t) i] = b0 + b1 + b2 + w * 0.1848f;
+        w = normal (rng);
+        c0 = 0.99765f * c0 + w * 0.0990460f; c1 = 0.96300f * c1 + w * 0.2965164f; c2 = 0.57000f * c2 + w * 1.0526913f;
+        s.r[(size_t) i] = c0 + c1 + c2 + w * 0.1848f;
+    }
+    double p = 0;
+    for (int i = 0; i < n; ++i) p += 0.5 * ((double) s.l[(size_t) i] * s.l[(size_t) i] + (double) s.r[(size_t) i] * s.r[(size_t) i]);
+    const auto g = (float) (std::pow (10.0, rmsDb / 20.0) / std::sqrt (p / n));
+    for (int i = 0; i < n; ++i) { s.l[(size_t) i] *= g; s.r[(size_t) i] *= g; }
+    return s;
+}
+
+struct Render
+{
+    Signal main;
+    std::array<Signal, 3> extra { Signal (0), Signal (0), Signal (0) };
+};
+
+// Runs a signal through the engine in DAW-sized blocks. `change` may edit the settings
+// before each block (block index, params).
+template <typename Change>
+Render run (Engine& e, const Signal& in, EngineParams p, int block, bool withExtras, Change change, int numOut = 2)
+{
+    Render r { Signal (in.size()) };
+    if (withExtras)
+        for (auto& x : r.extra) x = Signal (in.size());
+
+    for (int pos = 0, index = 0; pos < in.size(); pos += block, ++index)
+    {
+        const auto n = std::min (block, in.size() - pos);
+        change (index, p);
+        const float* ins[] { in.l.data() + pos, in.r.data() + pos };
+        float* outs[] { r.main.l.data() + pos, r.main.r.data() + pos };
+        float* ex[3][2];
+        std::array<float* const*, 3> extra {};
+        for (int k = 0; k < 3; ++k)
+        {
+            if (! withExtras) continue;
+            ex[k][0] = r.extra[(size_t) k].l.data() + pos;
+            ex[k][1] = r.extra[(size_t) k].r.data() + pos;
+            extra[(size_t) k] = ex[k];
+        }
+        e.process (ins, outs, extra, n, p);
+        if (numOut == 1)
+            std::copy (r.main.l.begin() + pos, r.main.l.begin() + pos + n, r.main.r.begin() + pos);
+    }
+    return r;
+}
+
+Render run (Engine& e, const Signal& in, EngineParams p, int block = 512, bool withExtras = false)
+{
+    return run (e, in, p, block, withExtras, [] (int, EngineParams&) {});
+}
+
+double rmsDb (const Signal& s, int from, int to)
+{
+    double p = 0;
+    for (int i = from; i < to; ++i)
+        p += 0.5 * ((double) s.l[(size_t) i] * s.l[(size_t) i] + (double) s.r[(size_t) i] * s.r[(size_t) i]);
+    return 10.0 * std::log10 (p / (to - from) + 1.0e-30);
+}
+
+// K-weighted level, the way Level match itself listens.
+double loudnessDb (const Signal& s, int from, int to, double rate)
+{
+    splitmix::dsp::KWeighting kl, kr;
+    kl.prepare (rate);
+    kr.prepare (rate);
+    double p = 0;
+    for (int i = 0; i < to; ++i)
+    {
+        const auto l = kl.processSample (s.l[(size_t) i]);
+        const auto r = kr.processSample (s.r[(size_t) i]);
+        if (i >= from) p += 0.5 * ((double) l * l + (double) r * r);
+    }
+    return 10.0 * std::log10 (p / (to - from) + 1.0e-30);
+}
+
+EngineParams onlyClean()
+{
+    EngineParams p;
+    p.level = { 1.0f, 0.0f, 0.0f };
+    p.levelMatch = false;
+    return p;
+}
+
+//==============================================================================
+void testLatency()
+{
+    for (auto rate : { 48000.0, 44100.0, 96000.0 })
+    {
+        Engine e;
+        e.prepare (rate, 2, 2, EngineParams{});
+        const auto latency = e.getLatencySamples();
+        if (rate == 48000.0)
+            check (latency == 0, "no delay at 48 kHz (got " + juce::String (latency) + ")");
+        else
+            check (latency > 0 && latency < (int) (0.002 * rate), "rate conversion delay at " + juce::String (rate) + " Hz is small and reported (" + juce::String (latency) + " samples)");
+    }
+}
+
+void testBypassNull (double rate)
+{
+    Engine e;
+    EngineParams p;
+    p.bypass = true;
+    e.prepare (rate, 2, 2, p);
+    const auto in = pinkNoise ((int) rate, -18.0f);
+    const auto out = run (e, in, p);
+    const auto d = e.getLatencySamples();
+
+    float worst = 0;
+    for (int i = d; i < in.size(); ++i)
+        worst = std::max ({ worst, std::abs (out.main.l[(size_t) i] - in.l[(size_t) (i - d)]),
+                            std::abs (out.main.r[(size_t) i] - in.r[(size_t) (i - d)]) });
+    check (worst < 1.0e-6f, "bypass passes the sound unchanged, in time, at " + juce::String (rate) + " Hz (worst error " + juce::String (worst) + ")");
+}
+
+void testCleanNull (double rate)
+{
+    Engine e;
+    const auto p = onlyClean();
+    e.prepare (rate, 2, 2, p);
+    const auto in = pinkNoise ((int) rate, -18.0f);
+    const auto out = run (e, in, p);
+    const auto d = e.getLatencySamples();
+
+    float worst = 0;
+    for (int i = (int) (0.1 * rate); i < in.size(); ++i)
+        worst = std::max ({ worst, std::abs (out.main.l[(size_t) i] - in.l[(size_t) (i - d)]),
+                            std::abs (out.main.r[(size_t) i] - in.r[(size_t) (i - d)]) });
+    check (worst < 1.0e-5f, "Clean alone at 100% is the input, in time, at " + juce::String (rate) + " Hz (worst error " + juce::String (worst) + ")");
+}
+
+// A click through Clean and Amp must arrive at the same moment from both.
+void testClickAlignment (double rate)
+{
+    const auto onset = [&] (const EngineParams& p)
+    {
+        Engine e;
+        e.prepare (rate, 2, 2, p);
+        Signal in ((int) rate);
+        const int at = (int) (0.5 * rate);
+        in.l[(size_t) at] = in.r[(size_t) at] = 0.5f;
+        auto out = run (e, in, p);
+        float peak = 0;
+        for (auto v : out.main.l) peak = std::max (peak, std::abs (v));
+        for (int i = at - 200; i < in.size(); ++i)
+            if (std::abs (out.main.l[(size_t) i]) > 0.25f * peak)
+                return i - at;
+        return -9999;
+    };
+
+    auto clean = onlyClean();
+    auto ampOnly = onlyClean();
+    ampOnly.level = { 0.0f, 1.0f, 0.0f };
+    ampOnly.cab = 0;
+    ampOnly.driveDb = 12.0f;
+
+    const auto c = onset (clean);
+    const auto a = onset (ampOnly);
+    check (std::abs (c - a) <= 2, "a click through Clean and Amp lines up at " + juce::String (rate) + " Hz (clean at "
+                                       + juce::String (c) + ", amp at " + juce::String (a) + " samples)");
+}
+
+void testLevelMatch (double rate)
+{
+    const int seconds = 3;
+    const auto in = pinkNoise ((int) rate * seconds, -20.0f, 11);
+    const auto tailFrom = (int) (rate * (seconds - 1));
+    const auto inLoud = loudnessDb (in, tailFrom, in.size(), rate);
+
+    struct Case { const char* name; std::array<float, 3> level; float drive; float tone; int cab; float size; };
+    const Case cases[] {
+        { "default bars", { 0.7f, 0.6f, 0.35f }, 0.0f, 0.0f, 2, 0.5f },
+        { "amp up, Drive +12", { 0.3f, 1.0f, 0.2f }, 12.0f, 0.0f, 2, 0.5f },
+        { "clean only", { 1.0f, 0.0f, 0.0f }, 0.0f, 0.0f, 2, 0.5f },
+        { "room up, dark tones, 4x12", { 0.2f, 0.4f, 1.0f }, -6.0f, -0.8f, 3, 1.0f },
+        { "Drive +24, no cab", { 0.5f, 0.9f, 0.3f }, 24.0f, 0.5f, 0, 0.2f },
+    };
+
+    for (const auto& c : cases)
+    {
+        Engine e;
+        EngineParams p;
+        p.level = c.level;
+        p.driveDb = c.drive;
+        p.ampTone = c.tone;
+        p.cab = c.cab;
+        p.roomSize = c.size;
+        e.prepare (rate, 2, 2, p);
+        const auto out = run (e, in, p);
+        const auto diff = loudnessDb (out.main, tailFrom, in.size(), rate) - inLoud;
+        check (std::abs (diff) < 1.0, juce::String ("Level match, ") + c.name + ": output within 1 dB of input (" + juce::String (diff, 2) + " dB)");
+    }
+
+    // Moving the bars and Drive while it plays: the level must stay within about 1 dB.
+    {
+        Engine e;
+        EngineParams p;
+        e.prepare (rate, 2, 2, p);
+        const auto long_in = pinkNoise ((int) rate * 8, -20.0f, 12);
+        const auto blocksPerSecond = (int) rate / 512;
+        const auto out = run (e, long_in, p, 512, false, [&] (int index, EngineParams& q)
+        {
+            // From 2 s, the bars and Drive start to move, the way a hand moves them.
+            const auto t = (double) index / blocksPerSecond;
+            const auto m = juce::jlimit (0.0, 1.0, t - 2.0);
+            const auto u = t - 2.0;
+            q.level[0] = (float) (0.7 + m * 0.25 * std::sin (u * 1.3));
+            q.level[1] = (float) (0.6 + m * 0.35 * std::sin (u * 0.7));
+            q.level[2] = (float) (0.35 + m * 0.3 * std::sin (u * 0.9));
+            q.driveDb = (float) (m * 9.0 * std::sin (u * 0.5));
+        });
+        // Compare each half second of output with the same half second of input.
+        double worst = 0;
+        juce::String each;
+        for (int h = 4; h < 16; ++h)
+        {
+            const auto from = (int) (rate * h / 2), to = (int) (rate * (h + 1) / 2);
+            const auto d = loudnessDb (out.main, from, to, rate) - loudnessDb (long_in, from, to, rate);
+            worst = std::max (worst, std::abs (d));
+            each << juce::String (d, 1) << " ";
+        }
+        check (worst < 1.0, "Level match while bars and Drive move: every half second within 1 dB (worst " + juce::String (worst, 2) + " dB; " + each.trim() + ")");
+    }
+
+    // A punchy, stop-start signal into a pushed amp: Level match's gain must hold steady.
+    {
+        Engine e;
+        EngineParams p;
+        p.level = { 0.4f, 0.9f, 0.3f };
+        p.driveDb = 18.0f;
+        p.ampVoice = 1;   // the crunch voice, which squeezes hard
+        e.prepare (rate, 2, 2, p);
+
+        Signal hits ((int) rate * 8);
+        std::mt19937 rng (5);
+        std::uniform_real_distribution<float> loud (0.05f, 0.8f);
+        for (int start = 0; start < hits.size(); start += (int) (rate * 0.25))
+        {
+            const auto a = loud (rng);
+            const auto f = 55.0f * (1 + (start / (int) (rate * 0.25)) % 4);
+            for (int i = 0; i < (int) (rate * 0.2) && start + i < hits.size(); ++i)
+            {
+                const auto v = a * std::exp (-(float) i / (float) (0.04 * rate)) * (std::fmod (f * (float) i / (float) rate, 1.0f) * 2.0f - 1.0f);
+                hits.l[(size_t) (start + i)] = hits.r[(size_t) (start + i)] = v;
+            }
+        }
+
+        float lo = 1000, hi = -1000;
+        const auto hitOut = run (e, hits, p, 512, false, [&] (int index, EngineParams&)
+        {
+            if (index * 512 > (int) rate * 3)
+            {
+                lo = std::min (lo, e.getLevelMatchDb());
+                hi = std::max (hi, e.getLevelMatchDb());
+            }
+        });
+        std::cout << "      hits: input " << loudnessDb (hits, (int) rate * 4, hits.size(), rate) << " dB, output "
+                  << loudnessDb (hitOut.main, (int) rate * 4, hits.size(), rate) << " dB\n";
+        check (hi - lo < 1.5 && lo > -39.0f && hi < 23.0f, "Level match does not pump with stop-start hits into a pushed amp (its gain stays between "
+                                   + juce::String (lo, 2) + " and " + juce::String (hi, 2) + " dB)");
+    }
+
+    // Input and Output move the result dB for dB; Solo drops it.
+    {
+        const auto levelWith = [&] (auto edit)
+        {
+            Engine e;
+            EngineParams p;
+            edit (p);
+            e.prepare (rate, 2, 2, p);
+            const auto out = run (e, in, p);
+            return loudnessDb (out.main, tailFrom, in.size(), rate);
+        };
+
+        const auto base = levelWith ([] (EngineParams&) {});
+        const auto inputUp = levelWith ([] (EngineParams& p) { p.inputDb = 6.0f; });
+        const auto outputDown = levelWith ([] (EngineParams& p) { p.outputDb = -6.0f; });
+        const auto soloAmp = levelWith ([] (EngineParams& p) { p.solo[1] = true; });
+
+        check (std::abs ((inputUp - base) - 6.0) < 0.5, "Input +6 dB raises the output 6 dB (" + juce::String (inputUp - base, 2) + ")");
+        check (std::abs ((outputDown - base) + 6.0) < 0.1, "Output -6 dB lowers the output 6 dB (" + juce::String (outputDown - base, 2) + ")");
+        check (soloAmp < base - 0.5, "Solo on the amp drops the level, Level match holds still (" + juce::String (soloAmp - base, 2) + " dB)");
+    }
+}
+
+void testMuteSoloAndPanels()
+{
+    const double rate = 48000.0;
+    const auto in = pinkNoise ((int) rate, -20.0f);
+    const auto tail = (int) (0.5 * rate);
+
+    const auto extras = [&] (auto edit)
+    {
+        Engine e;
+        EngineParams p;
+        p.levelMatch = false;
+        edit (p);
+        e.prepare (rate, 2, 2, p);
+        auto r = run (e, in, p, 512, true);
+        return std::array<double, 3> { rmsDb (r.extra[0], tail, in.size()), rmsDb (r.extra[1], tail, in.size()), rmsDb (r.extra[2], tail, in.size()) };
+    };
+
+    const auto silent = [] (double db) { return db < -120.0; };
+
+    auto x = extras ([] (EngineParams& p) { p.mute[1] = true; });
+    check (silent (x[1]) && ! silent (x[2]), "Mute on the amp silences it, and the room still hears the amp");
+
+    x = extras ([] (EngineParams& p) { p.solo[2] = true; });
+    check (silent (x[0]) && silent (x[1]) && ! silent (x[2]), "Solo on the room: only the room plays");
+
+    x = extras ([] (EngineParams& p) { p.solo[0] = true; p.solo[2] = true; });
+    check (! silent (x[0]) && silent (x[1]) && ! silent (x[2]), "Two solos: both soloed layers play");
+
+    x = extras ([] (EngineParams& p) { p.solo[0] = true; p.mute[0] = true; });
+    check (silent (x[0]), "Mute wins over Solo");
+
+    x = extras ([] (EngineParams& p) { p.ampOn = false; });
+    check (silent (x[1]) && ! silent (x[2]), "Amp off: the amp is silent and the room hears the clean sound");
+
+    x = extras ([] (EngineParams& p) { p.roomOn = false; });
+    check (silent (x[2]) && ! silent (x[1]), "Room off: the room is silent");
+}
+
+void testExtrasSumToMain()
+{
+    const double rate = 48000.0;
+    Engine e;
+    EngineParams p;
+    p.pan = { -0.5f, 0.3f, 0.0f };
+    p.width = { 1.0f, 1.2f, 0.4f };
+    p.ampStereo = true;
+    e.prepare (rate, 2, 2, p);
+    const auto in = pinkNoise ((int) rate, -20.0f);
+    const auto r = run (e, in, p, 512, true);
+
+    float worst = 0;
+    for (int i = 0; i < in.size(); ++i)
+    {
+        const auto l = r.extra[0].l[(size_t) i] + r.extra[1].l[(size_t) i] + r.extra[2].l[(size_t) i];
+        const auto rr = r.extra[0].r[(size_t) i] + r.extra[1].r[(size_t) i] + r.extra[2].r[(size_t) i];
+        worst = std::max ({ worst, std::abs (l - r.main.l[(size_t) i]), std::abs (rr - r.main.r[(size_t) i]) });
+    }
+    check (worst < 1.0e-5f, "the extra outputs add up to the main mix (worst error " + juce::String (worst) + ")");
+}
+
+void testMono()
+{
+    const double rate = 48000.0;
+    Engine e;
+    const auto p = onlyClean();
+    e.prepare (rate, 1, 1, p);
+    auto in = pinkNoise ((int) rate, -18.0f);
+    in.r = in.l;
+    const auto out = run (e, in, p, 512, false, [] (int, EngineParams&) {}, 1);
+
+    float worst = 0;
+    for (int i = (int) (0.1 * rate); i < in.size(); ++i)
+        worst = std::max (worst, std::abs (out.main.l[(size_t) i] - in.l[(size_t) i]));
+    check (worst < 1.0e-5f, "mono in, mono out: Clean alone is the input (worst error " + juce::String (worst) + ")");
+}
+
+void testStateNumbers()
+{
+    double v = 0;
+    check (splitmix::parseStateNumber ("0.7", v) && std::abs (v - 0.7) < 1e-12, "a saved \"0.7\" reads as 0.7");
+    check (splitmix::parseStateNumber ("0,7", v) && std::abs (v - 0.7) < 1e-12, "a saved \"0,7\" reads as 0.7");
+    check (splitmix::parseStateNumber ("-3,25", v) && std::abs (v + 3.25) < 1e-12, "a saved \"-3,25\" reads as -3.25");
+    check (splitmix::parseStateNumber ("9,999e-7", v) && std::abs (v - 9.999e-7) < 1e-15, "a saved \"9,999e-7\" reads right");
+    check (! splitmix::parseStateNumber ("abc", v) && ! splitmix::parseStateNumber ("1.2,3", v)
+               && ! splitmix::parseStateNumber ("nan", v) && ! splitmix::parseStateNumber ("", v),
+           "text that is not a plain number is refused");
+
+    juce::ValueTree tree ("SplitMix");
+    juce::ValueTree a ("PARAM"); a.setProperty ("id", "clean_level", nullptr); a.setProperty ("value", "70,5", nullptr);
+    juce::ValueTree b ("PARAM"); b.setProperty ("id", "amp_level", nullptr); b.setProperty ("value", "oops", nullptr);
+    tree.appendChild (a, nullptr);
+    tree.appendChild (b, nullptr);
+    splitmix::cleanStateNumbers (tree);
+    check ((double) tree.getChild (0).getProperty ("value") == 70.5 && ! tree.getChild (1).hasProperty ("value"),
+           "a saved state with a decimal comma loads, and a broken value falls back to its default");
+}
+
+// Odd sample rates (a validator tries 1 kHz to 768 kHz): the output must stay finite.
+void testOddRates()
+{
+    for (auto rate : { 1234.57, 8000.0, 22050.0, 192000.0, 384000.0 })
+    {
+        Engine e;
+        EngineParams p;
+        p.lowCutHz = 400.0f;
+        e.prepare (rate, 2, 2, p);
+        const auto in = pinkNoise (juce::jmax (4096, (int) (rate * 0.5)), -12.0f);
+        const auto out = run (e, in, p, 333);
+        bool finite = true;
+        for (int i = 0; i < in.size(); ++i)
+            finite = finite && std::isfinite (out.main.l[(size_t) i]) && std::isfinite (out.main.r[(size_t) i]);
+        check (finite, "the output stays finite at " + juce::String (rate) + " Hz");
+    }
+}
+
+void testNoAllocationWhilePlaying()
+{
+    for (auto rate : { 48000.0, 44100.0 })
+    {
+        Engine e;
+        EngineParams p;
+        e.prepare (rate, 2, 2, p);
+        const auto in = pinkNoise ((int) (rate * 3), -18.0f);
+
+        Render r { Signal (in.size()) };
+        for (auto& x : r.extra) x = Signal (in.size());
+
+        allocationsWhilePlaying = 0;
+        const int block = 256;
+        for (int pos = 0, index = 0; pos + block <= in.size(); pos += block, ++index)
+        {
+            // Change everything that could make the engine load or build something.
+            p.ampVoice = (index / 40) % 6;
+            p.roomVoice = (index / 50) % 6;
+            p.roomSize = (float) ((index % 30) / 30.0);
+            p.cab = (index / 35) % 5;
+            p.ampStereo = (index / 45) % 2 == 1;
+            p.ampFlip = (index / 20) % 2 == 1;
+            p.bypass = (index / 70) % 3 == 2;
+            p.ampOn = (index / 90) % 4 != 3;
+            p.lowCutHz = 20.0f + (float) ((index % 50) * 4);
+
+            const float* ins[] { in.l.data() + pos, in.r.data() + pos };
+            float* outs[] { r.main.l.data() + pos, r.main.r.data() + pos };
+            float* ex[3][2];
+            std::array<float* const*, 3> extra {};
+            for (int k = 0; k < 3; ++k)
+            {
+                ex[k][0] = r.extra[(size_t) k].l.data() + pos;
+                ex[k][1] = r.extra[(size_t) k].r.data() + pos;
+                extra[(size_t) k] = ex[k];
+            }
+
+            countingAllocations = true;
+            e.process (ins, outs, extra, block, p);
+            countingAllocations = false;
+
+            // Give the worker time to deliver new impulse responses, as a real audio callback would.
+            std::this_thread::sleep_for (std::chrono::milliseconds (2));
+        }
+
+        check (allocationsWhilePlaying.load() == 0, "no memory taken while sound plays, with every setting changing, at "
+                                                       + juce::String (rate) + " Hz (" + juce::String (allocationsWhilePlaying.load()) + " allocations)");
+
+        bool finite = true;
+        for (auto v : r.main.l) finite = finite && std::isfinite (v);
+        check (finite, "the output stays finite while every setting changes");
+    }
+}
+} // namespace
+
+int main()
+{
+
+    testLatency();
+    for (auto rate : { 48000.0, 44100.0 })
+    {
+        testBypassNull (rate);
+        testCleanNull (rate);
+        testClickAlignment (rate);
+        testLevelMatch (rate);
+    }
+    testMuteSoloAndPanels();
+    testExtrasSumToMain();
+    testMono();
+    testStateNumbers();
+    testOddRates();
+    testNoAllocationWhilePlaying();
+
+    std::cout << "\nSUMMARY engine: " << checks << " checks, " << failures << " FAIL\n";
+    return failures == 0 ? 0 : 1;
+}

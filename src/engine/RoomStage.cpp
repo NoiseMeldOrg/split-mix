@@ -1,0 +1,93 @@
+#include "RoomStage.h"
+
+#include <cmath>
+
+namespace splitmix
+{
+juce::AudioBuffer<float> RoomStage::shapeRoom (const BuiltInSounds::Ir& ir, float size01)
+{
+    const auto fullRt = juce::jmax (0.05f, ir.rt60Seconds);
+    const auto targetRt = fullRt * (0.12f + 0.88f * juce::jlimit (0.0f, 1.0f, size01));
+
+    // Extra decay that turns a ring of fullRt into one of targetRt (-60 dB is a factor of 6.91 in e).
+    const auto extra = 6.91f * (1.0f / targetRt - 1.0f / fullRt);
+
+    // Keep the response until the extra decay has taken it 80 dB down, plus a short fade.
+    const auto sr = (float) ir.sampleRate;
+    const auto keepSeconds = extra > 1.0e-4f ? juce::jmin ((float) ir.buffer.getNumSamples() / sr, 9.2f / extra)
+                                             : (float) ir.buffer.getNumSamples() / sr;
+    const auto length = juce::jmax (64, (int) (keepSeconds * sr));
+
+    juce::AudioBuffer<float> out (ir.buffer.getNumChannels(), length);
+    const auto fade = juce::jmin (length / 4, (int) (0.02f * sr));
+
+    for (int ch = 0; ch < out.getNumChannels(); ++ch)
+    {
+        const auto* src = ir.buffer.getReadPointer (ch);
+        auto* dst = out.getWritePointer (ch);
+        for (int i = 0; i < length; ++i)
+        {
+            auto g = std::exp (-extra * (float) i / sr);
+            if (i > length - fade)
+                g *= (float) (length - i) / (float) fade;
+            dst[i] = src[i] * g;
+        }
+    }
+    return out;
+}
+
+void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params)
+{
+    hostRate = rate;
+    const juce::dsp::ProcessSpec spec { hostRate, (juce::uint32) maxBlock, 2 };
+
+    distance.prepare (spec);
+    distance.setMaximumDelayInSamples ((int) std::ceil (maxDistanceMs / 1000.0 * hostRate) + 4);
+    distance.reset();
+    distanceSamples.reset (hostRate, 0.05);
+    distanceSamples.setCurrentAndTargetValue (params.roomDistanceMs / 1000.0f * (float) hostRate);
+
+    const auto& ir = BuiltInSounds::get().room (params.roomVoice);
+    room.loadImpulseResponse (shapeRoom (ir, params.roomSize), ir.sampleRate, juce::dsp::Convolution::Stereo::yes,
+                              juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
+    room.prepare (spec);
+
+    tone.prepare (hostRate);
+}
+
+void RoomStage::takeNewRoom() noexcept
+{
+    if (roomBox.state.load (std::memory_order_acquire) != dsp::IrMailbox::ready)
+        return;
+
+    if (roomBox.buffer.getNumSamples() > 0)
+        room.loadImpulseResponse (std::move (roomBox.buffer), roomBox.sampleRate, juce::dsp::Convolution::Stereo::yes,
+                                  juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
+
+    roomBox.state.store (dsp::IrMailbox::free, std::memory_order_release);
+}
+
+void RoomStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams& params) noexcept
+{
+    distanceSamples.setTargetValue (juce::jlimit (0.0f, maxDistanceMs, params.roomDistanceMs) / 1000.0f * (float) hostRate);
+
+    for (int i = 0; i < n; ++i)
+    {
+        const auto d = distanceSamples.getNextValue();
+        distance.setDelay (d);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            auto* data = io.getWritePointer (ch);
+            distance.pushSample (ch, data[i]);
+            data[i] = distance.popSample (ch);
+        }
+    }
+
+    takeNewRoom();
+
+    juce::dsp::AudioBlock<float> block (io.getArrayOfWritePointers(), 2, (size_t) n);
+    room.process (juce::dsp::ProcessContextReplacing<float> (block));
+
+    tone.process (io, 2, n, params.roomTone);
+}
+} // namespace splitmix

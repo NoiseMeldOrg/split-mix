@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 1 built and reviewed (pass with nice-to-haves). Waiting for Michael's go.
-**Next step:** Michael says go, fix first, or stop. On go, in a fresh session in this repo, say "review the newest cycle and start phase 2".
+**Status:** Phase 1 done (Michael said go on 2026-12-01). Phase 2 is being planned.
+**Next step:** Plan phase 2 in plan mode, get Michael's OK on the plan, then build it.
 
 ## Goal
 
@@ -11,8 +11,8 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 
 ## Phases
 
-1. [Foundation](phases/1-foundation/) - built, reviewed, waiting for go ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
-2. [Sound engine](phases/2-sound-engine/) - not started
+1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
+2. [Sound engine](phases/2-sound-engine/) - planning
 3. [The screen](phases/3-the-screen/) - not started
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
@@ -67,6 +67,8 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01 (phase 1): The 50 DAW parameters are fixed in `src/Parameters.cpp`, and `ctest` guards them and the AU order Logic sees. A new parameter goes at the end with a higher version hint. Cab has a fifth choice, "Your cab file".
 - 2026-12-01 (phase 1): The cabinet parameter's DAW name is "Amp cab", next to the other Amp parameters. The screen label stays "Cab" (Michael's choice).
 - 2026-12-01 (phase 1): Split Mix reads only WAV and AIFF files. Other audio formats are off until a phase needs one and its license is listed.
+- 2026-12-01: Michael said go on phase 1, with its open "Done when" checks (CLAP in Bitwig, Reaper, a mono track, his synth by ear) still his to do.
+- 2026-12-01: Michael also likes the look of two plugins: SAWW by Syndicate Audio (with deadmau5) and Generate by Newfangled Audio. Both are installed on the Mac mini. Later the same night he added a third for theming: Tim Exile's Finalist 2. They are inspiration for phase 3, not a change to the locked mockup: show Michael anything worth borrowing as a mockup change first. Do not copy any one's look.
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
