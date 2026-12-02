@@ -25,5 +25,5 @@ Doing this today takes three tracks, an amp plugin, a reverb plugin and careful 
 
 ## What it is not
 
-- Not a guitar amp suite. It has no pedals, cab builder or tone stack.
+- Not a guitar amp suite. It has no pedals, microphone choices or full tone stack. The amp gets Drive, Tone and Cab, and that is all.
 - Not a general plugin chainer. Two slots, one job.

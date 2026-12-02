@@ -18,6 +18,8 @@ Decided on 2026-12-01, before any code. Phase 1 pins the versions. A line marked
 |---|---|---|
 | Built-in amp | Neural Amp Modeler Core (MIT), with Eigen | Plays amp captures (`.nam` files). Open source, and the same files work in many other tools. |
 | Built-in room | Convolution, with JUCE's own module (candidate) | Plays a recording of a real room (an impulse response, a `.wav` file). It is the closest thing to a room mic. |
+| Cabinet | Convolution with short speaker recordings (candidate) | The same engine as the room, placed after the amp. |
+| Tone controls | A simple tilt filter, one after the amp and one after the room (candidate) | One control that goes from darker to brighter. |
 | Plugins loaded in the slots | VST3 on every system, AU on the Mac, through JUCE's hosting classes | CLAP and LV2 hosting are out of version 1. |
 | Plugin scan | In a separate process | A plugin that crashes while it is scanned must not take the DAW down. |
 
@@ -26,7 +28,7 @@ Sound rules that the code must keep:
 - The audio callback never waits: no memory allocation, no locks, no files, no network, no logging.
 - The clean path is delayed to match the amp path, and the total delay is reported to the DAW. Both update when a loaded plugin changes its delay.
 - The built-in amp and room add no delay.
-- Input trims the sound before the split. Amp drive changes only the level into the amp.
+- Input trims the sound before the split. Drive changes only the level into the amp.
 - The room is fed from the amp before the Amp bar (pre-fader).
 - Amp captures are made at one sample rate. Convert when the DAW runs at another.
 

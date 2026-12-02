@@ -5,7 +5,7 @@
 The cycle `cycles/2026-12-01-first-release/` builds it in six phases. Its `summary.md` says where things stand.
 
 1. **Foundation.** An empty Split Mix that builds on Mac, Windows and Linux and loads in a DAW.
-2. **Sound engine.** The three layers, the built-in amp and room, Mute, Solo, Level match, timing and extra outputs.
+2. **Sound engine.** The three layers, the built-in amp and room with their controls, Mute, Solo, Level match, timing and extra outputs.
 3. **The screen.** The design in `design/mockup/`, working, in light and dark.
 4. **Your own plugins and files.** The slots load the user's plugins, amp captures and room recordings.
 5. **Presets, MIDI and settings.** Presets, MIDI learn, the About box and the final built-in sounds.

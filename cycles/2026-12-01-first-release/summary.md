@@ -32,7 +32,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: Input and Output gain, each with a meter (Michael asked for both).
 - 2026-12-01: A neural amp and a room are built in and are the default (the plugin works with nothing else installed).
 - 2026-12-01: Either slot can also hold the user's own plugin, an amp capture file or a room recording (the first idea for the plugin).
-- 2026-12-01: The panels follow the sound, left to right: In, Rig, Mix, Out.
+- 2026-12-01: The panels follow the sound, left to right: In, Rig, Mix, Out. (Updated the same day: Rig became an Amp panel above a Room panel.)
 - 2026-12-01: Amp is the Noise Meld orange `#DF5F2F`, Room is the Noise Meld blue `#2F5FDF`, Clean has no color, and Solo is the Noise Meld yellow `#FFD42A` (Michael asked for the logo colors. Clean without a color keeps the palette to the brand).
 - 2026-12-01: The Noise Meld logo is on the plugin, and tapping it switches light and dark (it replaces the square dot of the first mockup).
 - 2026-12-01: Every main control is a DAW parameter, MIDI learn is built in, and each loaded plugin gets eight link knobs (a DAW cannot see inside a plugin that Split Mix loads).
@@ -46,17 +46,20 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: Input is split in two. Input trims the whole plugin before the split, and Amp drive pushes only the amp. The In and Out meters get clip lights (with one Input control, pushing the amp also changed the clean level).
 - 2026-12-01: With Level match on, the output is as loud as the input after the Input trim.
 - 2026-12-01: The room's feed is pre-fader: the room hears the amp before the Amp bar. A chip between the two slots says so, and a tap on it adds the clean sound (Michael asked for this to be clear on the screen).
+- 2026-12-01: The amp and the room each get a panel with three controls. Amp: Drive, Tone and Cab. Room: Size, Distance and Tone. Drive moved out of the In column (Michael expected controls for the amp sim, the cab and the reverb, and Drive belongs with the amp).
+- 2026-12-01: Cab is a speaker cabinet stage after the amp, so the built-in amp voices are captures of the amp alone. Loading the user's own amp plugin turns Cab off (most amp plugins have their own cabinet).
 - 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
 
 ## What went wrong
 
+- The second mockup left out the amp, cab and reverb controls, and put Amp drive in the In column, away from the amp. Michael caught both. The Amp and Room panels fixed it before any code was written.
 - The first mix control was a blend triangle. Michael saw that it could not set all three layers to 100%. It was replaced by bars before the plan was written.
 - The plan page (`prd.html`) loads its styling script without an integrity check, because that server does not allow one. The script's version is pinned instead.
 
 ## Open questions
 
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.
-- Built-in rooms: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
+- Built-in rooms and cabinets: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
 - Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.
 - Mac signing: which Apple Developer team signs the installer? Needed by phase 6. Waiting on Michael.
 - Which service takes the gifts for the support link (for example GitHub Sponsors, Ko-fi or Patreon)? Needed by phase 5. Waiting on Michael.

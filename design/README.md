@@ -10,15 +10,17 @@ Open the pages in a web browser. They work with a mouse and with touch.
 |---|---|
 | `mockup/built/1-plugin.html` | The plugin itself. You can use it: sweep the bars, tap Mute and Solo, switch themes, open the lists, the settings and About. It makes no sound. |
 | `mockup/built/2-logo-colors-sound-path.html` | The logo, the colors, light and dark side by side, and the path the sound takes. |
-| `mockup/built/3-controls-and-slots.html` | Every control at low, middle and high, the mix bar rules, and the slot states. |
-| `mockup/built/4-daw-midi-gestures.html` | What the DAW can control, MIDI learn, and every touch and mouse action. |
+| `mockup/built/3-controls-and-slots.html` | Every control at low, middle and high, and the rules behind the controls. |
+| `mockup/built/4-daw-midi-gestures.html` | The states of the Amp and Room panels, what the DAW can control, MIDI learn, the standalone app, and every touch and mouse action. |
 
 ## What is locked
 
-- **Layout:** In, Rig, Mix, Out, left to right, in the order the sound travels. 960 by 628 at 100%, scaling from 75% to 200%.
+- **Layout:** In, then the Amp panel above the Room panel, then Mix, then Out. Left to right, in the order the sound travels. 960 by 628 at 100%, scaling from 75% to 200%.
 - **Mix:** three tall bars, Clean, Amp and Room. Touch sets a bar. A sweep across sets all three. Mute and Solo sit under each bar.
-- **Gain:** Input trims the whole plugin before the split. Amp drive pushes only the amp. Output is last. The In and Out meters each have a clip light.
-- **Room feed:** the room hears the amp before the Amp bar (pre-fader). A chip between the two slots says so, and a tap on it adds the clean sound.
+- **Gain:** Input trims the whole plugin before the split. Drive, in the Amp panel, pushes only the amp. Output is last. The In and Out meters each have a clip light.
+- **Amp panel:** Drive, Tone and Cab. Cab is off, 1x12, 2x12 or 4x12, and turns off when the user loads their own amp plugin.
+- **Room panel:** Size, Distance and Tone. Size is dim when the user loads their own reverb plugin.
+- **Room feed:** the room hears the amp before the Amp bar (pre-fader). A chip between the two panels says so, and a tap on it adds the clean sound.
 - **Colors:** Clean has no color (`#343741` on light, `#DADCE3` on dark). Amp is the Noise Meld orange, `#DF5F2F`. Room is the Noise Meld blue, `#2F5FDF`. Solo is the Noise Meld yellow, `#FFD42A`.
 - **Logos:** the Split Mix logo is a loudspeaker horn with three sound waves, one per layer. The Noise Meld logo sits at the top left, and tapping it switches between light and dark.
 - **Icons:** each control's icon redraws as its value changes. The drawing code is `IC` in `mockup/kit.js`.

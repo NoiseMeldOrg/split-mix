@@ -1,8 +1,8 @@
 # Sounds we may ship
 
-Split Mix ships with built-in amp voices and rooms. Each one is a sound file made by a person, and that person decides who may pass it on. The amp engine is open source, but the sounds are not covered by its license.
+Split Mix ships with built-in amp voices, cabinets and rooms. Each one is a sound file made by a person, and that person decides who may pass it on. The amp engine is open source, but the sounds are not covered by its license.
 
-A sound goes into the plugin only after it has a line in this table.
+A sound goes into the plugin only after it has a line in this table. That covers amp captures, cabinet recordings and room recordings.
 
 | Sound | Kind | Made by | License or permission | Proof | Added |
 |---|---|---|---|---|---|

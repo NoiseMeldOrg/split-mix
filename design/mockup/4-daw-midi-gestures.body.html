@@ -3,25 +3,11 @@
 .spec h2{ font-size:17px; font-weight:600; margin:30px 0 4px; letter-spacing:-.005em; }
 .spec h2:first-child{ margin-top:2px; }
 .spec .lede{ font-size:14px; color:var(--muted-foreground); margin:0 0 12px; max-width:64ch; line-height:1.5; }
-.rows{ display:grid; gap:8px; }
-.st-row{ display:grid; grid-template-columns:180px 1fr 1fr; gap:10px; align-items:center; }
-.st-row b{ font-size:14px; font-weight:600; display:block; }
-.st-row span{ font-size:12.5px; color:var(--muted-foreground); line-height:1.35; display:block; margin-top:2px; }
-.strip{ display:flex; justify-content:space-around; padding:10px 6px 8px; border-radius:16px; background:var(--bg); font-family:'Outfit',system-ui,sans-serif; }
-.mini{ display:flex; flex-direction:column; align-items:center; gap:5px; }
-.mini .t{ width:54px; height:54px; border-radius:14px; background:var(--tile); display:grid; place-items:center; box-shadow:4px 4px 10px var(--lo),-4px -4px 10px var(--hi); }
-.mini .t svg{ width:36px; height:36px; overflow:visible; }
-.mini small{ font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
-.colhead{ display:grid; grid-template-columns:180px 1fr 1fr; gap:10px; font-size:12px; color:var(--muted-foreground); margin-bottom:2px; }
-.colhead span:not(:first-child){ text-align:center; }
 .spec ul{ margin:0; padding-left:18px; font-size:14px; line-height:1.55; max-width:66ch; }
 .spec li{ margin:3px 0; }
-.slotdemo{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:14px 12px; border-radius:18px; background:var(--bg); font-family:'Outfit',system-ui,sans-serif; color:var(--ink); }
-.slotdemo button{ font:inherit; color:inherit; background:none; border:0; padding:0; }
-.slotdemo .slot{ height:186px; }
-.slotcaps{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:8px; }
-.slotcaps p{ margin:0; font-size:12.5px; color:var(--muted-foreground); line-height:1.4; }
-.slotcaps b{ color:var(--foreground); font-weight:600; }
+.units{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.units p{ margin:6px 2px 4px; font-size:12.5px; color:var(--muted-foreground); line-height:1.4; }
+.units p b{ color:var(--foreground); font-weight:600; }
 table.g{ width:100%; border-collapse:collapse; font-size:13.5px; }
 table.g th{ text-align:left; font-weight:600; font-size:12.5px; color:var(--muted-foreground); padding:6px 8px; border-bottom:1px solid var(--border); }
 table.g td{ padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top; line-height:1.4; }
@@ -29,11 +15,20 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
 .dim{ color:var(--muted-foreground); }
 </style>
 <div class="spec">
+  <h2>The Amp and Room panels</h2>
+  <p class="lede">Split Mix works as soon as it opens: a neural amp and a room are built in. The arrows step through the built-in sounds. A tap on the name opens a list, where you pick a built-in sound, your own plugin, or a file (an amp capture, or a room recording).</p>
+  <div class="units">
+    <div><div id="u1"></div><p><b>Built in.</b> The default. No other plugin is needed, and it adds no delay.</p></div>
+    <div><div id="u2"></div><p><b>Your plugin.</b> The top line shows the maker and any delay. Open shows the plugin's own window. Size is dim, because the plugin sets it.</p></div>
+    <div><div id="u3"></div><p><b>Off.</b> Tap the dot to turn a panel off. That layer goes silent.</p></div>
+    <div><div id="u4"></div><p><b>Missing.</b> A preset names a plugin this computer does not have. Tap the name to pick another.</p></div>
+  </div>
+
   <h2>DAW and MIDI control</h2>
   <ul>
-    <li>Every main control is a plugin parameter: the three levels, Mute and Solo for each layer, Input, Amp drive, Output, Level match, the amp and room on and off switches, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
+    <li>Every control is a plugin parameter: the three levels, Mute and Solo for each layer, Input, Output, Level match, the Amp panel (Drive, Tone, Cab), the Room panel (Size, Distance, Tone), the on and off dots, what the room hears, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
     <li>Split Mix also has its own MIDI learn. In Settings, tap a control, then move a knob on your controller.</li>
-    <li>A DAW cannot see inside a plugin you load in a slot. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin, and you link each knob to a control in that plugin.</li>
+    <li>A DAW cannot see inside a plugin you load in a panel. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin, and you link each knob to a control in that plugin.</li>
     <li>Timing: the clean sound waits so it lines up with the amp, and Split Mix tells the DAW its total delay. The built-in amp and room add no delay.</li>
   </ul>
 
@@ -54,13 +49,23 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
     <tr><td>Set a mix bar</td><td>Touch the bar at the height you want</td><td>Click the bar, scroll on it, or use the arrow keys</td></tr>
     <tr><td>Set all three</td><td>Slide one finger across the bars</td><td>Drag across the bars</td></tr>
     <tr><td>Mute or solo</td><td>Tap Mute or Solo under the bar</td><td>Click, or press M or S with the bar selected</td></tr>
-    <tr><td>Turn Input, Amp drive or Output</td><td>Drag the tile up or down</td><td>Drag, scroll, or use the arrow keys. Hold Shift for small steps.</td></tr>
-    <tr><td>Clear a clip light</td><td>Tap the light</td><td>Click the light</td></tr>
+    <tr><td>Turn a tile</td><td>Drag the tile up or down</td><td>Drag, scroll, or use the arrow keys. Hold Shift for small steps.</td></tr>
+    <tr><td>Step the Cab</td><td>Tap the Cab tile</td><td>Click the Cab tile</td></tr>
     <tr><td>Reset</td><td>Double tap a bar or a tile</td><td>Double click a bar or a tile</td></tr>
+    <tr><td>Clear a clip light</td><td>Tap the light</td><td>Click the light</td></tr>
+    <tr><td>Next built-in sound</td><td>Tap the arrows beside the name</td><td>Click the arrows beside the name</td></tr>
+    <tr><td>Choose a sound or a plugin</td><td>Tap the name</td><td>Click the name</td></tr>
+    <tr><td>What the room hears</td><td>Tap the chip between the panels</td><td>Click the chip between the panels</td></tr>
     <tr><td>Type a value</td><td class="dim">Long press, then type (planned)</td><td class="dim">Right click, then type (planned)</td></tr>
-    <tr><td>What the room hears</td><td>Tap the chip between the slots</td><td>Click the chip between the slots</td></tr>
-    <tr><td>Next built-in sound</td><td>Tap the arrows on a slot</td><td>Click the arrows on a slot</td></tr>
     <tr><td>Light or dark</td><td>Tap the Noise Meld logo</td><td>Click the Noise Meld logo</td></tr>
   </table>
-  <p class="lede" style="margin-top:10px">The window is 960 by 628 at 100%, and Settings scales it from 75% to 200%. Each mix bar is 104 points wide. Small buttons are 36 to 38 points tall at 100%, so pick a bigger window size on a touch screen.</p>
+  <p class="lede" style="margin-top:10px">The window is 960 by 628 at 100%, and Settings scales it from 75% to 200%. Each mix bar is 92 points wide and each tile is 72 to 76 points. Small buttons are 34 to 38 points tall at 100%, so pick a bigger window size on a touch screen.</p>
 </div>
+<script>
+(function(){
+  TM.unitDemo(document.getElementById('u1'),'amp',{});
+  TM.unitDemo(document.getElementById('u2'),'room',{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0});
+  TM.unitDemo(document.getElementById('u3'),'amp',{on:false});
+  TM.unitDemo(document.getElementById('u4'),'amp',{src:'plugin',name:'Guitar Rig 7',maker:'Native Instruments',state:'missing'});
+})();
+</script>
