@@ -341,11 +341,14 @@ void MixBars::step (int bar, float by)
 
 void MixBars::down (int finger, int bar, juce::Point<float> pos)
 {
-    auto* t = touchOf (finger);
+    // The same finger number again with no lift in between (JUCE gives the mouse and the first
+    // finger the same number): finish the old touch first, so its DAW gestures end.
+    if (touchOf (finger) != nullptr)
+        up (finger);
+
+    auto* t = touchOf (-1);   // a free slot
     if (t == nullptr)
-        t = touchOf (-1);   // a free slot
-    if (t == nullptr)
-        return;             // more fingers than slots: this one does nothing
+        return;               // more fingers than slots: this one does nothing
 
     *t = {};
     t->finger = finger;

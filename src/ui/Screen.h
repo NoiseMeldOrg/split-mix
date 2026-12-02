@@ -53,6 +53,7 @@ public:
     void tick();
 
     void paint (juce::Graphics&) override;
+    bool keyPressed (const juce::KeyPress&) override;
 
 private:
     class Bubble;

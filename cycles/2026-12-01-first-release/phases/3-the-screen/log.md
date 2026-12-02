@@ -1,6 +1,6 @@
 # Phase 3 log: The screen
 
-**Built:** 2026-12-02. Main commit `709f34f`. The fixes after the review are in the commit after it.
+**Built:** 2026-12-02. Main commit `709f34f`. The fixes after review round 1 are in `d1e74da`. The fixes after round 2 and the mouse tests are in the commit after that.
 
 ## What's new in the plugin
 
@@ -39,7 +39,7 @@
 | The window | `src/PluginEditor.*`: holds the screen, scales it, and is the screen's `Host` |
 | Meters | `src/engine/Engine.*`: `takePeaks`, four atomics written once per block |
 | Extra output switches | `src/PluginProcessor.*`: `isExtraOutputOn`, `setExtraOutputOn`, saved with the project |
-| Tests | `tests/UiTests.cpp`: 122 checks, run by `ctest`. Also saves pictures (`--shots`) and times the drawing (`--cost`) |
+| Tests | `tests/UiTests.cpp`: 124 checks, run by `ctest`. Also saves pictures (`--shots`) and times the drawing (`--cost`) |
 | Docs | `agent-os/product/tech-stack.md` (the Screen part is confirmed), `README.md`, `THIRD_PARTY.md` |
 | Mockup | `design/mockup/kit.js`: one sentence added to the extra outputs note. The pages were rebuilt. |
 
@@ -49,7 +49,7 @@ No DAW parameter was added or changed. `tests/*.golden.txt` are untouched.
 
 | Check | Result |
 |---|---|
-| `ctest --test-dir build` on the Mac | 3 of 3 passed: the parameter list, the engine, and the screen (122 of 122 checks). |
+| `ctest --test-dir build` on the Mac | 3 of 3 passed: the parameter list, the engine, and the screen (124 of 124 checks). |
 | Screen test: mix bars | Taps on the icon, the gaps and around the buttons leave the levels at 70, 60 and 35. A tap on a name opens its sheet and changes no level. Three drags down the Amp bar with 30, 34 and 38 points of sideways drift move only Amp. A finger that ends over the Room bar still moves only Amp. A sweep at half height sets all three to 50, and a sweep along the top sets all three to 99. A sweep that jumps over the middle bar still sets it. Two quick taps reset nothing. A long touch opens no sheet. |
 | Screen test: tiles | Drag, double tap, scroll, press and hold (550 ms), right click, Cab's steps (never the cab file), and a tile of a panel that is off. |
 | Screen test: every control | Both switches, both Flips, the arrows, both lists, Mono and Stereo, the button between the panels, Level match, Bypass, the logo, the meters' clip lights, every sheet's minus, plus and reset, and every setting. |
@@ -103,14 +103,36 @@ The 20 saved images of the main screen take 2 MB at 960 by 628, 8 MB at 1920 by 
 - **The mockup's second meter bar** is drawn a little lower than the first. In the plugin each bar shows its own channel.
 - **The mockup's window has rounded corners.** A plugin window is a rectangle.
 
+## Mouse tests in a real window
+
+Done on the Mac mini on 2026-12-02, after the review, with the mouse and the keyboard driven by the agent while Michael waited. The app was the final build of that moment. Pictures: `screenshots/real-window-*.png`.
+
+| Test, in the standalone app | Result |
+|---|---|
+| The window | It shows the whole screen, sharp, at 100% (`real-window-standalone-100.png`). |
+| A click on Mute, a drag on the Amp bar with sideways drift | Mute lit and Clean turned gray. Amp went to 79%, and Room stayed at 35%. |
+| One sweep across the three bars | Clean, Amp and Room all went to 50%. |
+| Settings, with real devices | Input 1, Outputs 1 and 2, "Microsoft Teams Audio, Mac mini Speakers", 48 kHz, 128 samples. The buffer was not 0 (`real-window-settings-devices.png`). |
+| The buffer list | It opens inside the window, with rows 44 points tall and a check mark on the current size. A pick of 256 samples showed "256 samples, 5.3 ms" (`real-window-device-list.png`). |
+| Window size | The screen offered 75%, 100% and 125% on the 1920 by 1080 display. 125% made the window 1200 by 785 and the text stayed sharp (`real-window-125.png`). 100% brought it back. |
+| The logo, and Help | A click on the logo switched to dark. With Help on, the pointer over Drive showed its text and an outline (`real-window-dark-help.png`). |
+| The Tab key | From the screen, Tab stepped to the logo button and showed its focus ring. Nine more Tabs reached the Input tile, and the up arrow moved Input to +2.0 dB (`real-window-keyboard-focus.png`). |
+| A sheet with the keyboard | Space on the gear opened Settings with focus on Done. Sixteen Tabs stayed inside the sheet and came round to Done again. Escape closed it. |
+| A screen reader's view | macOS reported the focused parts by name: "Switch between light and dark" (a button), "Input", "Settings", "Sound comes in from". |
+
+What the mouse tests found:
+
+- **macOS asked for the microphone three times** in one run of the app: at the start, and again each time the buffer size changed. Each time the app waited for the answer. This is a development build with no signing identity. Check it again in phase 6 with the signed app.
+- **At 125% the window grew off the right edge of the display,** because it keeps its top left corner. The size fits the display, but the window is not moved.
+- **Bitwig still showed the old window** (the plain phase 1 page) for a new Split Mix on a test track. Bitwig keeps a plugin's code in memory until its plugin host restarts, and the files on disk were replaced while it ran. Bitwig was not restarted, because Michael's project had unsaved changes. So the screen was not seen in Bitwig.
+
 ## Not checked by the builder
 
-- **The real window on a screen.** Michael was working on the Mac mini on 2026-12-02, so no mouse work was done: not in Bitwig, not in Reaper, not in the standalone app. pluginval opened and closed the window in its own tests, and the pictures come from the same drawing code.
+- **The screen in a DAW window.** Not in Bitwig (see above) and not in Reaper. It needs one restart of Bitwig. pluginval opened and closed the window in its own tests.
 - **The space bar in a DAW** after a click in the plugin window. The design keeps it for the DAW (see Keyboard focus), but nobody has pressed it yet.
-- **Tab into the controls** in a DAW and in the standalone app.
-- **The standalone app's device rows with real devices,** and the fix for the buffer of 0 samples. A new build makes macOS ask for the microphone again, and only Michael can answer that.
-- **Real touch.** Michael tests on the Lenovo with a touch monitor, with the Windows build from GitHub. The two touch fixes after the review were made from JUCE's code and from made-up touches. Nobody has put a finger on a screen yet.
-- **A screen reader.** Buttons have a name and a press action. Tiles, bars, meters and rows of choices have a name only.
+- **A change of window size in a DAW.** The DAW must resize its own window around the plugin. Seen only in the standalone app.
+- **Real touch.** Michael tests on the Lenovo with a touch monitor, with the Windows build from GitHub. The touch fixes after the review were made from JUCE's code and from made-up touches. Nobody has put a finger on a screen yet.
+- **The fix for a buffer of 0 samples.** The app started with 128 samples, so the fix had nothing to do.
 - **Sound by ear** through the new controls.
 
 ## What the next phase needs to know
@@ -140,6 +162,15 @@ The reviewer's first round found 2 must-fix faults and 11 nice-to-haves (`review
 | 11. The log was unfinished | This log: the checker results are from the final build, and the cost table says what draws. |
 | 12. Both arrow pairs counted the amp list | Each pair counts its own list. |
 
+After review round 2 (verdict: pass with nice-to-haves), two more small findings were fixed in the commit after `d1e74da`. The reviewer has not checked these two:
+
+| Finding | What changed |
+|---|---|
+| 5, again. The first fix did not keep Tab inside a sheet opened with the mouse | The sheet layer and the screen now catch the Tab key themselves and send focus to Done (`SheetLayer::keyPressed`, `Screen::keyPressed`). In the real window, Tab stayed inside the sheet when it was opened with the keyboard. The mouse case is covered by a test only. |
+| 14. A second touch-down for a finger that was already down left a DAW gesture open | `MixBars::down` finishes the old touch first. A new test checks it. |
+
+Finding 15 stays open: a tap that stops a list still gliding after a flick also sets off the control under the finger.
+
 Left open, for Michael at the gate:
 
 - **4. Keys in a DAW on the Mac.** In VST3 and CLAP the plugin never gets a key. The space bar is safe. Tab, the arrow keys, M and S do nothing there.
@@ -148,4 +179,4 @@ Left open, for Michael at the gate:
 ## GitHub Actions
 
 - Run 46902556344 (`709f34f`): **Mac, Windows and Linux all passed.** Each job built the plugin, ran the three tests and passed pluginval at strictness 5 on the VST3. The Mac job also passed `auval` and pluginval on the AU; the Linux job passed clap-validator. Time per job: Mac 5 min, Linux 13 min, Windows 51 min.
-- The run for the fixes after the review: (added when it finishes).
+- Run 46915209493 (`d1e74da`, the fixes after the review): **Mac, Windows and Linux all passed,** with the same steps. The run took 51 minutes in all, and the Windows job is the long one.

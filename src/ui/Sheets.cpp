@@ -705,10 +705,28 @@ void SheetLayer::close()
 
 bool SheetLayer::keyPressed (const juce::KeyPress& key)
 {
-    if (key != juce::KeyPress::escapeKey || ! isOpen())
+    if (! isOpen())
         return false;
-    close();
-    return true;
+
+    if (key == juce::KeyPress::escapeKey)
+    {
+        close();
+        return true;
+    }
+
+    // The layer itself holds the keyboard after a sheet was opened with the mouse. JUCE's own
+    // Tab step would leave the sheet from here, so step to the sheet's first control by hand.
+    if (key.isKeyCode (juce::KeyPress::tabKey) && hasKeyboardFocus (false))
+    {
+        focusFirstControl();
+        return true;
+    }
+    return false;
+}
+
+void SheetLayer::focusFirstControl()
+{
+    done.grabKeyboardFocus();
 }
 
 void SheetLayer::refresh()

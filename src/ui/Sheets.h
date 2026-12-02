@@ -27,6 +27,8 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
+    // Moves keyboard focus onto the open sheet's first control (Done).
+    void focusFirstControl();
 
     // Finds a button of the open sheet by its text. For the tests.
     Button* findButton (const juce::String& text) const;

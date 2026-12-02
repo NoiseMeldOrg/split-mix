@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 3 built, in review (2026-12-02).
-**Next step:** The reviewer writes `phases/3-the-screen/review.md`. Then Michael checks the screen and says go.
+**Status:** Phase 3 built and reviewed (pass with nice-to-haves, 2 rounds). Waiting for Michael's go (2026-12-02).
+**Next step:** Michael answers the gate questions under "Open questions" (themes, where the Filter goes in the plan, keys in a DAW) and says go, fix first, or stop. Do not start phase 4 before that.
 
 ## Goal
 
@@ -13,7 +13,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 
 1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
-3. [The screen](phases/3-the-screen/) - built, in review ([log](phases/3-the-screen/log.md), [pictures](phases/3-the-screen/screenshots/))
+3. [The screen](phases/3-the-screen/) - built and reviewed, waiting for go ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
@@ -80,6 +80,11 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## What went wrong
 
+- Phase 3 mouse tests: Bitwig showed the old Split Mix window after the files on disk were replaced. Bitwig keeps a plugin's code in memory until its plugin host restarts. Restart Bitwig (with Michael's yes, his project may have unsaved changes) before a test of a new build.
+- Phase 3 mouse tests: a click 22 points below the app's window landed in Chrome, and ten Tab keys went to Michael's web page. Work out the window's edges from its real position before a click, and check which app is in front before any key.
+- Phase 3 mouse tests: a very fast click (`cliclick c:`) does not choose a row in a JUCE menu, because the menu reads the mouse on a timer. Hold the button for a moment: `cliclick dd:x,y w:180 du:x,y`.
+- Phase 3 mouse tests: macOS asked for the microphone again each time the standalone app opened its sound device (three times in one run). The app is not signed yet.
+
 - Phase 3: `git add -A` swept five files of another session (`design/ideas/`) into the phase 3 commit. A second commit took them out of git again; the files stayed on disk. Add files by path in this repo, never with `-A`: Michael runs more than one session here.
 - Phase 3: JUCE 9 leaves touch off on Windows unless the plugin asks (`usesWindowsMultiTouch`). Windows then turns a long touch into a right click. The reviewer found it by reading JUCE's `BREAKING_CHANGES.md`. Read that file for anything that touches input.
 - Phase 3: on a touch screen a finger scrolls a list, and the list moves with the finger. A control that acts on every release then fires at the end of a scroll. The test rig sent only taps and drags, so it missed this. Test a scroll that starts on a control.
@@ -119,6 +124,9 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - Reaper may show many "MIDI CC" parameters on the VST3. JUCE adds them because Split Mix takes MIDI. Phase 5 decides whether MIDI learn needs them.
 
 - Level match after a Cab or Tone change on a pushed amp takes a few seconds to settle (up to −6 dB at first for Cab off at Drive +24). Fix later by measuring a curve per cabinet and counting the Tone filter. For phase 3 or 5; Michael may hear it first.
+- At the gate, phase 3: (1) Themes: A, one look in version 1 with themes later (the agent's pick), or B, themes in version 1. (2) Where the Filter knob and the new meters go in the plan. (3) Keys in a DAW on the Mac (below). (4) The Windows build time on GitHub (below).
+- The screen has not been seen in a DAW window. Restart Bitwig once, then open Split Mix: the window, the space bar after a click in it, and a change of window size in Settings. Reaper too.
+- The microphone question comes back each time the standalone app opens its sound device, in this unsigned build. Check that the signed app of phase 6 asks only once.
 - Real touch is untested: Michael tries the Windows build from GitHub on the Lenovo with a touch monitor (hold a finger still on a bar for two seconds; scroll Settings with a finger that starts on the Window size row; two fingers on two bars).
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.
 - Built-in rooms and cabinets: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.

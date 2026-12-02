@@ -618,6 +618,19 @@ void Screen::paint (juce::Graphics& g)
     }
 }
 
+// The screen uses no key of its own, so the space bar and the rest go on to the DAW.
+// One exception: while a sheet is open, the Tab key must not walk through the controls
+// under the dark veil. It goes to the sheet.
+bool Screen::keyPressed (const juce::KeyPress& key)
+{
+    if (sheets.isOpen() && key.isKeyCode (juce::KeyPress::tabKey))
+    {
+        sheets.focusFirstControl();
+        return true;
+    }
+    return false;
+}
+
 //==============================================================================
 juce::String Screen::stateSignature() const
 {

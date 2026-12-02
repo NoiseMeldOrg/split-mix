@@ -323,6 +323,13 @@ void testBars()
                "two fingers: after the first lifts, the second still moves Room to 60: " + r.levelsText());
         bars.up (1);
         check (r.gestures.balanced(), "two fingers: the DAW saw each bar's gesture begin once and end once (" + r.gestures.text() + ")");
+
+        // The mouse and the first finger share a number. A second touch-down with no lift in
+        // between must still end the first touch's gesture.
+        bars.down (0, 0, { barX[0], trackY (0.3f) });
+        bars.down (0, 2, { barX[2], trackY (0.7f) });
+        bars.up (0);
+        check (r.gestures.balanced(), "a second touch-down for the same finger leaves no gesture open (" + r.gestures.text() + ")");
     }
     {
         // What the DAW is told during a sweep and a drag.
@@ -719,8 +726,14 @@ void testRules()
 
     // The screen takes the keyboard when the window gets it, and uses no key, so every key goes on to the DAW.
     check (r.screen.getWantsKeyboardFocus() && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey))
-               && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)),
+               && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::returnKey))
+               && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::tabKey)),
            "the screen itself uses no key: the space bar goes on to the DAW");
+    // While a sheet is open, the screen takes the Tab key and sends it into the sheet.
+    r.tap ({ 862.0f, 34.0f });
+    check (r.screen.keyPressed (juce::KeyPress (juce::KeyPress::tabKey)) && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)),
+           "with a sheet open, the Tab key goes to the sheet, not to the controls under it");
+    r.tapButton ("Done");
 
     // The words on the screen.
     check (decibelText (0.0f) == "0.0 dB" && decibelText (3.3f) == "+3.3 dB" && decibelText (-6.0f) == juce::String::fromUTF8 ("\xe2\x88\x92") + "6.0 dB" && decibelText (-90.0f) == "Silent",
