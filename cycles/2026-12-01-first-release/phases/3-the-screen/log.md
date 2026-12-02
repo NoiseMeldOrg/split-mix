@@ -180,3 +180,4 @@ Left open, for Michael at the gate:
 
 - Run 46902556344 (`709f34f`): **Mac, Windows and Linux all passed.** Each job built the plugin, ran the three tests and passed pluginval at strictness 5 on the VST3. The Mac job also passed `auval` and pluginval on the AU; the Linux job passed clap-validator. Time per job: Mac 5 min, Linux 13 min, Windows 51 min.
 - Run 46915209493 (`d1e74da`, the fixes after the review): **Mac, Windows and Linux all passed,** with the same steps. The run took 51 minutes in all, and the Windows job is the long one.
+- Run 46935110269 (`4bcd99e`, the fixes after round 2): started at 12:56 on 2026-12-02. Its result was not known when this log was written. Check it with `gh run list --limit 1`.
