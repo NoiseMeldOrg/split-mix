@@ -51,6 +51,15 @@ public:
 
     float getLevelMatchDb() const noexcept { return engine.getLevelMatchDb(); }
 
+    // For the meters on the screen: the loudest sample of each channel since the last call.
+    std::array<float, 2> takePeaks (bool output) noexcept { return engine.takePeaks (output); }
+
+    // The extra outputs: one switch per layer, in the settings sheet. Off by default, and
+    // saved with the project. A switch that is on sends its layer to its own output, when the
+    // DAW shows that output. These are not DAW parameters.
+    bool isExtraOutputOn (int layer) const noexcept { return extraOutputOn[(size_t) layer].load (std::memory_order_relaxed); }
+    void setExtraOutputOn (int layer, bool shouldBeOn);
+
 private:
     static BusesProperties makeBuses();
 
@@ -83,6 +92,8 @@ private:
         std::atomic<float>* roomModel = nullptr;
         std::atomic<float>* roomHears = nullptr;
     } raws;
+
+    std::array<std::atomic<bool>, splitmix::numLayers> extraOutputOn { false, false, false };
 
     splitmix::Engine engine;
 

@@ -2,24 +2,48 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "ui/LocalSettings.h"
+#include "ui/Screen.h"
+
 class SplitMixProcessor;
 
-// The plain phase 1 window: the logos, the name and the version.
-// The real screen from `design/mockup/` comes in phase 3.
-class SplitMixEditor final : public juce::AudioProcessorEditor
+// The plugin's window. It holds the screen (src/ui/Screen.h), which is laid out once on a
+// 960 by 628 grid, and scales it from 75% to 200%. The size is a setting on this computer.
+class SplitMixEditor final : public juce::AudioProcessorEditor,
+                             private splitmix::ui::Host,
+                             private juce::ChangeListener
 {
 public:
     explicit SplitMixEditor (SplitMixProcessor&);
-    ~SplitMixEditor() override = default;
+    ~SplitMixEditor() override;
 
-    void paint (juce::Graphics&) override;
+    void parentHierarchyChanged() override;
 
-    // Draws the Split Mix horn (the `IC.logo` drawing in `design/mockup/kit.js`) into a square.
-    static void drawHorn (juce::Graphics&, juce::Rectangle<float> square);
+    // The window sizes on offer. Only the ones that fit on the screen are shown.
+    static constexpr float windowScales[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
 
 private:
-    juce::Image noiseMeldLogo;
-    juce::Typeface::Ptr unboundedLight, outfitRegular;
+    // What the screen needs from the plugin and from this computer.
+    std::array<float, 2> takePeaks (bool output) override;
+    int numChannels (bool output) const override;
+    float levelMatchDb() const override;
+    double latencyMs() const override;
+    bool extraOutputOn (int layer) const override;
+    void setExtraOutputOn (int layer, bool) override;
+    splitmix::ui::LocalSettings& localSettings() override { return *settings; }
+    std::vector<float> windowScalesThatFit() const override;
+    float windowScale() const override { return scale; }
+    void setWindowScale (float) override;
+    juce::AudioDeviceManager* audioDevices() override;
+
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { applyScale(); }
+    void applyScale();
+
+    SplitMixProcessor& splitMix;
+    // One settings file for every Split Mix window in this program.
+    juce::SharedResourcePointer<splitmix::ui::LocalSettings> settings;
+    float scale = 1.0f;
+    splitmix::ui::Screen screen;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SplitMixEditor)
 };

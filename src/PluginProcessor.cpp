@@ -11,6 +11,9 @@ const juce::Identifier pluginVersionKey { "pluginVersion" };
 
 namespace id = splitmix::params::id;
 
+// The extra output switches, as properties of the saved state.
+const juce::Identifier extraOutputKeys[] { "extraOutClean", "extraOutAmp", "extraOutRoom" };
+
 } // namespace
 
 // The main mix, plus one extra stereo output per layer, off until the user turns it on.
@@ -168,7 +171,8 @@ void SplitMixProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     for (int k = 0; k < splitmix::numLayers; ++k)
     {
         extraBuffers[(size_t) k] = getBusBuffer (buffer, false, k + 1);
-        if (extraBuffers[(size_t) k].getNumChannels() == 2)
+        // An extra output plays when the DAW shows it and its switch in the settings is on.
+        if (extraBuffers[(size_t) k].getNumChannels() == 2 && extraOutputOn[(size_t) k].load (std::memory_order_relaxed))
             extra[(size_t) k] = extraBuffers[(size_t) k].getArrayOfWritePointers();
         else
             extraBuffers[(size_t) k].clear();
@@ -188,6 +192,8 @@ void SplitMixProcessor::getStateInformation (juce::MemoryBlock& destData)
     auto tree = state.copyState();
     tree.setProperty (stateVersionKey, stateVersion, nullptr);
     tree.setProperty (pluginVersionKey, SPLIT_MIX_VERSION_STRING, nullptr);
+    for (int k = 0; k < splitmix::numLayers; ++k)
+        tree.setProperty (extraOutputKeys[k], isExtraOutputOn (k), nullptr);
 
     if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
@@ -205,8 +211,23 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
     splitmix::cleanStateNumbers (tree);
 
     // A newer Split Mix may have saved this. Its known parameters still load; the rest is ignored.
+    for (int k = 0; k < splitmix::numLayers; ++k)
+        extraOutputOn[(size_t) k].store ((bool) tree.getProperty (extraOutputKeys[k], false), std::memory_order_relaxed);
+
     state.replaceState (tree);
 }
+
+void SplitMixProcessor::setExtraOutputOn (int layer, bool shouldBeOn)
+{
+    if (! juce::isPositiveAndBelow (layer, splitmix::numLayers) || isExtraOutputOn (layer) == shouldBeOn)
+        return;
+
+    // The switches live in these atomics only. getStateInformation writes them into the saved copy.
+    extraOutputOn[(size_t) layer].store (shouldBeOn, std::memory_order_relaxed);
+    // Tell the DAW that the project has changed, so it offers to save.
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {

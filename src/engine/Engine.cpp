@@ -176,6 +176,19 @@ void Engine::process (const float* const* in, float* const* out,
         processChunk (in, out, extra, offset, juce::jmin (maxChunk, numSamples - offset), params);
 }
 
+// Keeps the loudest value until the screen takes it. No lock: compare and swap.
+void Engine::notePeak (std::atomic<float>& slot, float value) noexcept
+{
+    auto old = slot.load (std::memory_order_relaxed);
+    while (value > old && ! slot.compare_exchange_weak (old, value, std::memory_order_relaxed)) {}
+}
+
+std::array<float, 2> Engine::takePeaks (bool output) noexcept
+{
+    auto& slots = output ? outputPeak : inputPeak;
+    return { slots[0].exchange (0.0f, std::memory_order_relaxed), slots[1].exchange (0.0f, std::memory_order_relaxed) };
+}
+
 std::array<float, numLayers> Engine::barTargets (const EngineParams& p) noexcept
 {
     // The bar, times the panel's switch. Level match counts these; Mute and Solo are separate.
@@ -253,6 +266,10 @@ void Engine::processChunk (const float* const* in, float* const* out,
 
     inputGain.setTargetValue (dsp::dbToGain (params.inputDb));
     inputGain.applyGain (input, n);
+
+    // The In meter shows the level after the Input trim.
+    notePeak (inputPeak[0], input.getMagnitude (0, 0, n));
+    notePeak (inputPeak[1], input.getMagnitude (1, 0, n));
 
     // 2. Clean: waits as long as the amp takes.
     for (int ch = 0; ch < 2; ++ch)
@@ -386,6 +403,7 @@ void Engine::processChunk (const float* const* in, float* const* out,
     bypassMix.setTargetValue (params.bypass ? 1.0f : 0.0f);
     const auto* dryL = dry.getReadPointer (0);
     const auto* dryR = dry.getReadPointer (1);
+    float peakL = 0.0f, peakR = 0.0f;
     for (int i = 0; i < n; ++i)
     {
         const auto m = bypassMix.getNextValue();
@@ -394,12 +412,16 @@ void Engine::processChunk (const float* const* in, float* const* out,
 
         if (numOut == 1)
         {
-            out[0][offset + i] = 0.5f * (l + r);
+            const auto mono = 0.5f * (l + r);
+            out[0][offset + i] = mono;
+            peakL = juce::jmax (peakL, std::abs (mono));
         }
         else
         {
             out[0][offset + i] = l;
             out[1][offset + i] = r;
+            peakL = juce::jmax (peakL, std::abs (l));
+            peakR = juce::jmax (peakR, std::abs (r));
         }
 
         for (int k = 0; k < numLayers; ++k)
@@ -410,5 +432,9 @@ void Engine::processChunk (const float* const* in, float* const* out,
             extra[(size_t) k][1][offset + i] = (1.0f - m) * layers[(size_t) k]->getSample (1, i);
         }
     }
+
+    // The Out meter shows what leaves the plugin.
+    notePeak (outputPeak[0], peakL);
+    notePeak (outputPeak[1], numOut == 1 ? peakL : peakR);
 }
 } // namespace splitmix

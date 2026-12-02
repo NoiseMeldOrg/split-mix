@@ -106,8 +106,15 @@ jobs:
       - name: Build
         run: cmake --build ${{ env.BUILD_DIR }} --config Release --parallel 4
 
-      - name: Check the parameter list and the sound engine
-        run: ctest --test-dir ${{ env.BUILD_DIR }} -C Release --output-on-failure
+      # The screen test builds the screen with no window. On Linux it still needs a display to start.
+      - name: Check the parameter list, the sound engine and the screen
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            xvfb-run -a ctest --test-dir "$BUILD_DIR" -C Release --output-on-failure
+          else
+            ctest --test-dir "$BUILD_DIR" -C Release --output-on-failure
+          fi
 
       - name: Get pluginval
         shell: bash

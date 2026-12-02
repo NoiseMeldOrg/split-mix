@@ -1,0 +1,76 @@
+/* Split Mix look ideas, 2026-12-02. These rules sit on top of the locked kit.css.
+   Nothing here changes the locked mockup. */
+
+/* The page text. The chat app gives the colors; a browser gets the fallbacks. */
+.wrap{ font-family:var(--font-sans, system-ui, -apple-system, 'Segoe UI', sans-serif); color:var(--foreground, #1b1c20); }
+.wrap h2{ font-size:15px; font-weight:600; margin:26px 2px 4px; line-height:1.3; }
+.wrap h2:first-child{ margin-top:4px; }
+.wrap p{ font-size:13px; line-height:1.5; margin:0 2px 12px; color:var(--muted-foreground, #666a76); }
+.wrap p b{ color:var(--foreground, #1b1c20); font-weight:600; }
+.wrap .modes{ display:flex; gap:8px; margin:0 2px 12px; flex-wrap:wrap; }
+.wrap .modes button{ font:inherit; font-size:13px; height:36px; padding:0 16px; border-radius:18px; cursor:pointer;
+  background:transparent; color:var(--muted-foreground, #666a76); border:1px solid var(--border, #d6d8de); }
+.wrap .modes button.on{ color:var(--foreground, #1b1c20); border-color:var(--foreground, #1b1c20); font-weight:600; }
+
+/* ---------- Every copy: green for the input and the clean layer ---------- */
+.ideas .pl.th-light{ --clean:#0E9470; --clean-a:#63C6AA; --clean-b:#0E9470; --clean-m:#A9D9CB; --clean-top:#FFFFFF; }
+.ideas .pl.th-dark{  --clean:#2CCB98; --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF; }
+
+/* ---------- Every copy: meters with three zones and a peak line ---------- */
+/* The scale is the kit's: -60 dB at the bottom, +6 dB at the top. Yellow starts at -12 dB, red at -3 dB. */
+.ideas .vm .fill{ transition:none; }
+.ideas .in .vm .fill{  background:linear-gradient(to top, var(--clean) 0, var(--clean) 71%, var(--solo) 74%, var(--solo) 85%, var(--lamp) 88%); }
+.ideas .out .vm .fill{ background:linear-gradient(to top, var(--ink) 0, var(--ink) 71%, var(--solo) 74%, var(--solo) 85%, var(--lamp) 88%); }
+.ideas .vm .groove .pk{ position:absolute; left:0; right:0; height:2px; border-radius:1px; background:var(--ink); z-index:2; display:none; }
+.ideas .vm .groove .pk[data-z="r"]{ background:var(--lamp); }
+
+/* ---------- Idea 2, from Schwabe: a dark screen, value pills, bars that move ---------- */
+.i-screen .pl .mix{
+  --bg:#15161A; --tile:#202127; --ink:#E7E8ED; --muted:#8A8D98; --dimc:#4B4D56;
+  --hi:rgba(255,255,255,.05); --lo:rgba(0,0,0,.62); --ihi:rgba(255,255,255,.045); --ilo:rgba(0,0,0,.62);
+  --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.34); --offline:rgba(255,255,255,.36);
+  --clean:#2CCB98; --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
+  --amp-a:#A14B29; --amp-b:#DF5F2F; --amp-m:#6B3824; --amp-top:#FFFFFF;
+  --room-line:#5C83F2; --room-a:#4161BE; --room-b:#5C83F2; --room-m:#33457D; --room-top:#FFFFFF;
+  background:var(--bg); color:var(--ink);
+  box-shadow:inset 3px 3px 10px rgba(0,0,0,.6), inset -2px -2px 6px rgba(255,255,255,.07);
+}
+/* Value pills: a small dark window with the number in the layer's color */
+.i-screen .unit{ --pill:var(--amp); }
+.i-screen .unit.room{ --pill:#5C83F2; }
+.i-screen .unit.quiet{ --pill:#4B4D56; }
+.i-screen .ctl .lab small, .i-screen .barc .lab small, .i-screen .io .read{
+  display:block; width:fit-content; margin:4px auto 0; padding:2px 9px; border-radius:10px;
+  background:#15161A; color:#E7E8ED; font-weight:600; box-shadow:inset 1px 1px 3px rgba(0,0,0,.7); }
+.i-screen .io .read{ margin-top:8px; }
+.i-screen .unit .ctl .lab small{ color:var(--pill); }
+.i-screen .ctl.dis .lab small{ color:#4B4D56; }
+.i-screen .in .ctl .lab small, .i-screen .in .read, .i-screen .barc[data-k="clean"] .lab small{ color:#2CCB98; }
+.i-screen .barc[data-k="amp"] .lab small{ color:#DF5F2F; }
+.i-screen .barc[data-k="room"] .lab small{ color:#5C83F2; }
+.i-screen .barc.muted .lab small, .i-screen .barc.poff .lab small{ color:#8A8D98; }
+.i-screen .io.clipd .read{ color:#FF7A7F; }
+.i-screen .barc .lab{ height:44px; }
+/* Bars that move: the level you set is the quiet color. The sound lights it up from the bottom. */
+.i-screen .barc[data-k="clean"] .fill{ background:var(--clean-m); }
+.i-screen .barc[data-k="amp"] .fill{ background:var(--amp-m); }
+.i-screen .barc[data-k="room"] .fill{ background:var(--room-m); }
+.i-screen .bt .fill{ overflow:hidden; }
+.i-screen .bt .fill .live{ position:absolute; left:0; right:0; bottom:0; height:0; display:block; }
+.i-screen .barc[data-k="clean"] .live{ background:linear-gradient(to top, var(--clean-b), var(--clean-a)); }
+.i-screen .barc[data-k="amp"] .live{ background:linear-gradient(to top, var(--amp-b), var(--amp-a)); }
+.i-screen .barc[data-k="room"] .live{ background:linear-gradient(to top, var(--room-b), var(--room-a)); }
+.i-screen .bt .fill .seg{ position:absolute; inset:0; display:block;
+  background:repeating-linear-gradient(to top, transparent 0, transparent 6px, var(--bg) 6px, var(--bg) 8px); }
+.i-screen .bt .fill::after{ z-index:2; }
+.i-screen .barc.poff .live, .i-screen .barc.poff .seg{ display:none; }
+/* The In and Out meters in pieces, like a row of small lamps */
+.i-screen .vm .groove{ width:12px; }
+.i-screen .vm .groove::after{ content:''; position:absolute; inset:0; pointer-events:none;
+  background:repeating-linear-gradient(to top, transparent 0, transparent 5px, var(--bg) 5px, var(--bg) 7px); }
+
+/* ---------- Idea 3, from Lunacy and iZotope: a display across the top ---------- */
+.i-band .pl{ height:736px; }
+.i-band .band{ margin:0 24px 12px; height:96px; border-radius:18px; background:#101114; position:relative; overflow:hidden; cursor:pointer;
+  box-shadow:inset 3px 3px 10px rgba(0,0,0,.7), inset -2px -2px 6px rgba(255,255,255,.07); }
+.i-band .band canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }

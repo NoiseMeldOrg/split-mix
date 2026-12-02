@@ -1,0 +1,752 @@
+#include "Sheets.h"
+
+#include "Devices.h"
+#include "LocalSettings.h"
+#include "../Parameters.h"
+
+namespace splitmix::ui
+{
+namespace id = splitmix::params::id;
+
+namespace
+{
+const char* const layerNames[] { "Clean", "Amp", "Room" };
+const char* const levelIds[] { id::cleanLevel, id::ampLevel, id::roomLevel };
+const char* const panIds[]   { id::cleanPan,   id::ampPan,   id::roomPan };
+const char* const widthIds[] { id::cleanWidth, id::ampWidth, id::roomWidth };
+
+struct Sound { const char* name; const char* note; };
+
+// Working names, as in the mockup. The final sounds come later.
+const Sound ampSounds[] {
+    { "Tweed combo", "Warm, breaks up early" }, { "Black panel clean", "Bright, with lots of headroom" },
+    { "British crunch", "Mid-heavy rock crunch" }, { "Chime top boost", "Jangly, with a sharp edge" },
+    { "High gain stack", "Thick and heavy" }, { "Bass tube head", "Round low end for bass synths" } };
+const Sound roomSounds[] {
+    { "Small studio", "Tight and close" }, { "Wood room", "Warm, medium size" }, { "Tiled room", "Bright and hard" },
+    { "Garage", "Boxy and raw" }, { "Large hall", "Long and wide" }, { "Stairwell", "Tall, ringing echo" } };
+const char* const cabNotes[] {
+    "No cabinet. For an amp sound that already has one.", "One speaker. Tight and focused.",
+    "Two speakers. Balanced.", "Four speakers. Big and deep." };
+
+const juce::String minusSign = juce::String::fromUTF8 ("\xe2\x88\x92");
+
+// The mockup's places are measured on the whole screen. A page starts at the sheet's corner,
+// and a body at its own corner.
+juce::Rectangle<float> inPage (float x, float y, float w, float h) { return { x - 180.0f, y - 62.0f, w, h }; }
+juce::Rectangle<float> inBody (float x, float y, float w, float h) { return { x - 198.0f, y - 130.0f, w, h }; }
+
+void drawCheck (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour c)
+{
+    juce::Path p;
+    p.startNewSubPath (area.getCentreX() - 6.0f, area.getCentreY() + 0.5f);
+    p.lineTo (area.getCentreX() - 2.0f, area.getCentreY() + 4.5f);
+    p.lineTo (area.getCentreX() + 6.0f, area.getCentreY() - 4.5f);
+    g.setColour (c);
+    g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+// A row's text: a name, and a small gray line under it. The row is at least 46 tall and the
+// text sits in its middle. Returns the row's height.
+float drawRowText (juce::Graphics* g, Ui& ui, float x, float y, const juce::String& name, const juce::String& sub,
+                   float subWidth, juce::Colour subColour, int subWeight = 400)
+{
+    const auto subFont = ui.fonts().text (12.0f, subWeight);
+    const auto subHeight = sub.isEmpty() ? 0.0f : drawParagraph (nullptr, subFont, subColour, sub, { 0.0f, 0.0f, subWidth, 100.0f }, 15.0f);
+    const auto content = 17.5f + subHeight;
+    const auto row = juce::jmax (46.0f, content);
+    if (g != nullptr)
+    {
+        const auto top = y + (row - content) * 0.5f;
+        drawText (*g, ui.fonts().text (14.0f, 500), ui.pal().ink, name, { x, top, subWidth, 17.5f }, juce::Justification::centredLeft, true);
+        if (sub.isNotEmpty())
+            drawParagraph (g, subFont, subColour, sub, { x, top + 17.5f, subWidth, subHeight }, 15.0f);
+    }
+    return row;
+}
+} // namespace
+
+//==============================================================================
+// The part of a sheet that scrolls when its content is taller than the sheet.
+class Body final : public juce::Component
+{
+public:
+    explicit Body (Ui& u) : ui (u), inner (*this), view (*this)
+    {
+        view.setViewedComponent (&inner, false);
+        view.setScrollBarsShown (true, false);
+        view.setScrollBarThickness (8);
+        addAndMakeVisible (view);
+    }
+
+    juce::Component& content() noexcept { return inner; }
+    std::function<void (juce::Graphics&)> onPaint;
+
+    void setContentHeight (float h)
+    {
+        contentHeight = h;
+        resized();
+    }
+
+    int getScrollY() const { return view.getViewPositionY(); }
+    void setScrollY (int y) { view.setViewPosition (0, y); }
+
+    void resized() override
+    {
+        view.setBounds (getLocalBounds());
+        inner.setSize (getWidth(), juce::jmax (getHeight(), juce::roundToInt (std::ceil (contentHeight))));
+    }
+
+    void refresh()
+    {
+        const auto thumb = ui.pal().muted.withAlpha (0.45f);
+        auto& bar = view.getVerticalScrollBar();
+        if (bar.findColour (juce::ScrollBar::thumbColourId) != thumb)
+            bar.setColour (juce::ScrollBar::thumbColourId, thumb);
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        // When more is below, the bottom edge fades out.
+        if (view.getViewPositionY() + view.getHeight() < inner.getHeight() - 2)
+        {
+            const auto b = getLocalBounds().toFloat();
+            const auto sheet = ui.pal().sheet;
+            g.setGradientFill ({ sheet.withAlpha (0.0f), 0.0f, b.getBottom() - 34.0f, sheet, 0.0f, b.getBottom(), false });
+            g.fillRect (b.withTop (b.getBottom() - 34.0f).withTrimmedRight (10.0f));
+        }
+    }
+
+private:
+    struct Inner final : juce::Component
+    {
+        explicit Inner (Body& o) : owner (o) {}
+        void paint (juce::Graphics& g) override { if (owner.onPaint) owner.onPaint (g); }
+        Body& owner;
+    };
+
+    struct View final : juce::Viewport
+    {
+        explicit View (Body& o) : owner (o) {}
+        void visibleAreaChanged (const juce::Rectangle<int>&) override { owner.repaint(); }
+        Body& owner;
+    };
+
+    Ui& ui;
+    Inner inner;
+    View view;
+    float contentHeight = 0.0f;
+};
+
+//==============================================================================
+// One sheet's content. Each kind of sheet is built by a function below.
+class SheetPage final : public juce::Component,
+                        private juce::ChangeListener
+{
+public:
+    SheetPage (Ui& u, juce::String t) : title (std::move (t)), ui (u) {}
+
+    ~SheetPage() override
+    {
+        if (watched != nullptr)
+            watched->removeChangeListener (this);
+    }
+
+    Button& button (juce::Component& parent, const juce::String& name, juce::Rectangle<float> shape, float radius)
+    {
+        auto* b = buttons.add (new Button (ui));
+        b->setName (name);
+        b->setTitle (name);
+        b->radius = radius;
+        parent.addAndMakeVisible (b);
+        b->place (shape);
+        return *b;
+    }
+
+    Segmented& segmented (juce::Component& parent, juce::Rectangle<float> shape, juce::StringArray items)
+    {
+        auto* s = segments.add (new Segmented (ui, std::move (items)));
+        parent.addAndMakeVisible (s);
+        s->place (shape);
+        return *s;
+    }
+
+    Body& makeBody (juce::Rectangle<float> shape)
+    {
+        body = std::make_unique<Body> (ui);
+        addAndMakeVisible (*body);
+        body->setBounds (shape.getSmallestIntegerContainer());
+        return *body;
+    }
+
+    // Rebuilds the page when a broadcaster (the sound devices) says that something changed.
+    void watch (juce::ChangeBroadcaster& b)
+    {
+        watched = &b;
+        b.addChangeListener (this);
+    }
+
+    void refresh()
+    {
+        if (onSync)
+            onSync();
+        if (body != nullptr)
+            body->refresh();
+
+        auto now = signature ? signature() : juce::String();
+        now << (ui.pal().dark ? "d" : "l");
+        if (now != shown)
+        {
+            shown = now;
+            repaint();
+        }
+    }
+
+    void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); }
+
+    juce::String title;
+    std::function<void (juce::Graphics&)> onPaint;
+    std::function<juce::String()> signature;   // everything the page shows; a change redraws it
+    std::function<void()> onSync;              // puts the parameters' values into the page's controls
+    bool wantsRebuild = false;
+
+    juce::OwnedArray<Button> buttons;
+    juce::OwnedArray<Segmented> segments;
+    std::unique_ptr<Body> body;
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { wantsRebuild = true; }
+
+    Ui& ui;
+    juce::String shown;
+    juce::ChangeBroadcaster* watched = nullptr;
+};
+
+namespace
+{
+// The minus and plus buttons of a row, and its MIDI Learn link. MIDI learn comes later,
+// so the link is drawn dim and does nothing yet.
+void addSteps (SheetPage& page, juce::Component& parent, Ui& ui, const juce::String& paramId, float y)
+{
+    for (const int direction : { -1, 1 })
+    {
+        const juce::String sign (direction < 0 ? minusSign : juce::String ("+"));
+        auto& b = page.button (parent, juce::String (direction < 0 ? "A little less: " : "A little more: ") + control (paramId).longLabel,
+                               { direction < 0 ? 375.6f : 435.6f, y, 52.0f, 44.0f }, 22.0f);
+        b.onPaint = [&ui, sign] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, sign, ui.fonts().text (20.0f), ui.pal().ink); };
+        b.onClick = [&ui, paramId, direction]
+        {
+            Param p (ui.state(), paramId);
+            nudge (p, control (paramId), direction);
+        };
+    }
+
+    auto& learn = page.button (parent, "Learn", { 495.6f, y, 56.4f, 44.0f }, 12.0f);
+    learn.inert = true;
+    learn.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, "Learn", ui.pal().dim); };
+}
+
+juce::String valueOf (Ui& ui, const juce::String& paramId)
+{
+    return valueText (control (paramId), Param (ui.state(), paramId).real());
+}
+
+//==============================================================================
+// One layer: exact steps for its level, its pan and its width, and a reset.
+std::unique_ptr<SheetPage> layerPage (Ui& ui, int layer)
+{
+    auto page = std::make_unique<SheetPage> (ui, juce::String (layerNames[layer]) + " layer");
+    auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 384.0f));
+    auto& inner = body.content();
+
+    const juce::StringArray ids { levelIds[layer], panIds[layer], widthIds[layer] };
+    const auto monoAmp = [&ui, layer] { return layer == ampLayer && ! ui.params().ampStereo.on(); };
+    const auto subOf = [monoAmp] (int row)
+    {
+        return row == 2 && monoAmp() ? juce::String ("The amp runs in mono, so Width does nothing. Choose Stereo in the amp list.")
+                                     : juce::String ("Not linked to MIDI");
+    };
+
+    float y = 2.0f;
+    for (int row = 0; row < 3; ++row)
+    {
+        const auto h = drawRowText (nullptr, ui, 14.0f, y, {}, subOf (row), 349.6f, ui.pal().muted);
+        addSteps (*page, inner, ui, ids[row], y + (h - 44.0f) * 0.5f);
+        y += h;
+    }
+
+    body.onPaint = [&ui, ids, subOf] (juce::Graphics& g)
+    {
+        const char* const names[] { "Level", "Pan", "Width" };
+        float top = 2.0f;
+        for (int row = 0; row < 3; ++row)
+            top += drawRowText (&g, ui, 14.0f, top, juce::String (names[row]) + ": " + valueOf (ui, ids[row]), subOf (row), 349.6f, ui.pal().muted);
+
+        drawParagraph (&g, ui.fonts().text (12.0f), ui.pal().muted,
+                       "Pan moves the layer left or right. Width makes it narrower or wider. On a mono track, Pan and Width do nothing.",
+                       { 8.0f, top + 16.0f, 546.0f, 40.0f }, 17.4f);
+    };
+
+    const juce::String resetText ("Reset this layer");
+    auto& reset = page->button (*page, resetText, { 18.0f, 460.0f, textWidth (ui.fonts().text (14.0f), resetText) + 20.0f, 44.0f }, 12.0f);
+    reset.onPaint = [&ui, resetText] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, resetText, ui.pal().muted); };
+    reset.onClick = [&ui, ids]
+    {
+        for (const auto& pid : ids)
+        {
+            Param p (ui.state(), pid);
+            p.set (p.defaultNorm());
+        }
+    };
+
+    page->signature = [&ui, ids, monoAmp]
+    {
+        juce::String s;
+        for (const auto& pid : ids)
+            s << valueOf (ui, pid) << "|";
+        return s << (int) monoAmp();
+    };
+    return page;
+}
+
+//==============================================================================
+// One tile: its value in big figures, exact minus and plus steps, and a reset.
+std::unique_ptr<SheetPage> tilePage (Ui& ui, const juce::String& paramId)
+{
+    const auto& info = control (paramId);
+    auto page = std::make_unique<SheetPage> (ui, info.longLabel);
+    auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 436.0f));
+    auto& inner = body.content();
+
+    for (const int direction : { -1, 1 })
+    {
+        const juce::String sign (direction < 0 ? minusSign : juce::String ("+"));
+        auto& b = page->button (inner, direction < 0 ? "A little less" : "A little more", inBody (direction < 0 ? 388.0f : 486.0f, 202.0f, 84.0f, 60.0f), 22.0f);
+        b.onPaint = [&ui, sign] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, sign, ui.fonts().text (26.0f), ui.pal().ink); };
+        b.onClick = [&ui, paramId, direction]
+        {
+            Param p (ui.state(), paramId);
+            nudge (p, control (paramId), direction);
+        };
+    }
+
+    const auto resetText = [&ui, paramId]
+    {
+        const Param p (ui.state(), paramId);
+        return "Reset to " + valueText (control (paramId), p.toReal (p.defaultNorm()));
+    };
+    const auto resetWidth = textWidth (ui.fonts().text (14.0f), resetText()) + 20.0f;
+    auto& reset = page->button (inner, "Reset", { 281.0f - resetWidth * 0.5f, 146.0f, resetWidth, 44.0f }, 12.0f);
+    reset.onPaint = [&ui, resetText] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, resetText(), ui.pal().muted); };
+    reset.onClick = [&ui, paramId]
+    {
+        Param p (ui.state(), paramId);
+        p.set (p.defaultNorm());
+    };
+
+    // MIDI learn comes later. The button is drawn dim and does nothing yet.
+    auto& learn = page->button (inner, "Learn", inBody (654.0f, 356.0f, 96.0f, 44.0f), 22.0f);
+    learn.inert = true;
+    learn.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "Learn", ui.fonts().text (14.0f), ui.pal().dim); };
+
+    body.onPaint = [&ui, paramId] (juce::Graphics& g)
+    {
+        const auto& p = ui.pal();
+        drawText (g, ui.fonts().text (38.0f, 300), p.ink, valueOf (ui, paramId), { 2.0f, 16.0f, 558.0f, 46.0f });
+        drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 6.0f, 204.0f, 200.0f, 15.0f }, juce::Justification::centredLeft);
+        drawRowText (&g, ui, 14.0f, 225.0f, "Not linked", "Link this control to a knob on your controller.", 380.0f, p.muted);
+    };
+
+    page->signature = [&ui, paramId] { return valueOf (ui, paramId); };
+    return page;
+}
+
+//==============================================================================
+// A row of a list: a name, a small note, and a check mark when it is the one in use.
+Button& listRow (SheetPage& page, juce::Component& parent, Ui& ui, juce::Rectangle<float> shape, const juce::String& name,
+                 const juce::String& note, std::function<bool()> isChosen, std::function<juce::Colour()> checkColour)
+{
+    auto& b = page.button (parent, name, shape, 16.0f);
+    b.onPaint = [&ui, name, note, isChosen, checkColour] (juce::Graphics& g, const Button& self)
+    {
+        const auto& p = ui.pal();
+        const auto r = self.box();
+        const bool chosen = isChosen();
+        if (chosen || self.isDown())
+            box::raised (g, ui.shadows(), p, r, self.radius, self.isDown());
+        drawText (g, ui.fonts().text (14.0f, 500), p.ink, name, { r.getX() + 14.0f, r.getY() + 6.5f, r.getWidth() - 70.0f, 17.5f }, juce::Justification::centredLeft, true);
+        drawText (g, ui.fonts().text (12.0f), p.muted, note, { r.getX() + 14.0f, r.getY() + 26.0f, r.getWidth() - 70.0f, 15.0f }, juce::Justification::centredLeft, true);
+        if (chosen)
+            drawCheck (g, { r.getRight() - 36.0f, r.getY(), 22.0f, r.getHeight() }, checkColour());
+    };
+    return b;
+}
+
+// The cabinet: the built-in ones. The user's own cab file comes with the user's own plugins.
+std::unique_ptr<SheetPage> cabinetPage (Ui& ui)
+{
+    auto page = std::make_unique<SheetPage> (ui, "Choose the cabinet");
+    auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 436.0f));
+    auto& inner = body.content();
+
+    for (int n = 0; n < 4; ++n)
+    {
+        auto& row = listRow (*page, inner, ui, { 2.0f, 6.0f + 52.0f * (float) n, 558.0f, 48.0f }, cabName (n), cabNotes[n],
+                             [&ui, n] { return ui.params().cab.index() == n; }, [&ui] { return ui.pal().amp; });
+        row.onClick = [&ui, n] { ui.params().cab.setReal ((float) n); };
+    }
+
+    addSteps (*page, inner, ui, id::ampCab, 244.0f);
+
+    body.onPaint = [&ui] (juce::Graphics& g)
+    {
+        const auto& p = ui.pal();
+        drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 6.0f, 222.0f, 200.0f, 15.0f }, juce::Justification::centredLeft);
+        drawRowText (&g, ui, 14.0f, 243.0f, "Cabinet: " + cabName (ui.params().cab.index()), "Steps through the built-in cabinets", 349.6f, p.muted);
+    };
+
+    page->signature = [&ui] { return juce::String (ui.params().cab.index()); };
+    return page;
+}
+
+//==============================================================================
+// Choose the amp or the room. The built-in sounds only: the user's own plugins and files
+// come later, so those two tabs are drawn dim.
+std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer)
+{
+    const bool amp = layer == ampLayer;
+    const juce::String what (amp ? "amp" : "room");
+    auto page = std::make_unique<SheetPage> (ui, "Choose the " + what);
+
+    auto& tabs = page->segmented (*page, inPage (198.0f, 130.0f, 564.0f, 48.0f), { "Built in", "Your plugins", "From a file" });
+    tabs.setItemEnabled (1, false);
+    tabs.setItemEnabled (2, false);
+
+    auto& body = page->makeBody (inPage (198.0f, 178.0f, 564.0f, amp ? 280.0f : 336.0f));
+    auto& inner = body.content();
+    const auto* sounds = amp ? ampSounds : roomSounds;
+    const auto model = [&ui, amp] () -> Param& { return amp ? ui.params().ampModel : ui.params().roomModel; };
+
+    for (int n = 0; n < 6; ++n)
+    {
+        auto& row = listRow (*page, inner, ui, { 2.0f, 12.0f + 52.0f * (float) n, 543.0f, 48.0f }, sounds[n].name, sounds[n].note,
+                             [model, n] { return model().index() == n; }, [&ui, layer] { return ui.pal().layer (layer); });
+        row.onClick = [&ui, model, amp, n]
+        {
+            model().setReal ((float) n);
+            (amp ? ui.params().ampOn : ui.params().roomOn).setOn (true);   // a chosen sound plays
+        };
+    }
+    body.setContentHeight (12.0f + 6.0f * 52.0f - 4.0f + 8.0f);
+
+    if (amp)
+    {
+        auto& runs = page->segmented (*page, inPage (542.0f, 466.0f, 218.0f, 48.0f), { "Mono", "Stereo" });
+        runs.onChange = [&ui] (int i) { ui.params().ampStereo.setOn (i == 1); };
+        page->onSync = [&ui, &runs] { runs.setSelected (ui.params().ampStereo.on() ? 1 : 0); };
+        page->onPaint = [&ui] (juce::Graphics& g)
+        {
+            const auto at = inPage (206.0f, 466.3f, 324.0f, 17.5f);
+            drawText (g, ui.fonts().text (14.0f, 500), ui.pal().ink, "The amp runs in", at, juce::Justification::centredLeft);
+            drawParagraph (&g, ui.fonts().text (12.0f), ui.pal().muted,
+                           "Stereo keeps a stereo synth wide. It uses two amps, so twice the computer power.",
+                           at.translated (0.0f, 17.5f).withHeight (32.0f), 15.0f);
+        };
+    }
+
+    const juce::String removeText ("Remove the " + what);
+    auto& remove = page->button (*page, removeText, { 18.0f, 460.0f, textWidth (ui.fonts().text (14.0f), removeText) + 20.0f, 44.0f }, 12.0f);
+    remove.inert = true;
+    remove.onPaint = [&ui, removeText] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, removeText, ui.pal().dim); };
+
+    page->signature = [model] { return juce::String (model().index()); };
+    return page;
+}
+
+//==============================================================================
+// The settings that already work: window size, theme, what the room hears and the extra
+// outputs. In the standalone app, the sound and MIDI devices come first.
+std::unique_ptr<SheetPage> settingsPage (Ui& ui)
+{
+    auto page = std::make_unique<SheetPage> (ui, "Settings");
+    auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 436.0f));
+    auto& inner = body.content();
+    auto& host = ui.host();
+    auto* raw = page.get();
+
+    struct Line { float y; juce::String text; bool isLabel; };
+    struct RowLabel { float y; juce::String text; };
+    auto lines = std::make_shared<std::vector<Line>>();
+    auto rowLabels = std::make_shared<std::vector<RowLabel>>();
+
+    const auto noteFont = ui.fonts().text (12.0f);
+    float y = 2.0f;
+    const auto label = [&] (const juce::String& text)
+    {
+        lines->push_back ({ y, text, true });
+        y += 21.0f;
+    };
+    const auto note = [&] (const juce::String& text, float gapAbove)
+    {
+        y += gapAbove;
+        lines->push_back ({ y, text, false });
+        y += drawParagraph (nullptr, noteFont, ui.pal().muted, text, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f);
+    };
+    const auto endGroup = [&] { y += 16.0f; };
+
+    // The standalone app only: where the sound comes from and goes to.
+    if (auto* devices = host.audioDevices())
+    {
+        label ("Sound and MIDI devices");
+        for (auto& row : deviceRows (*devices))
+        {
+            rowLabels->push_back ({ y, row.label });
+            const auto font = ui.fonts().text (14.0f);
+            const auto w = juce::jlimit (96.0f, 300.0f, textWidth (font, row.value) + 34.0f);
+            auto& b = page->button (inner, row.label, { 537.0f - w, y + 1.0f, w, 44.0f }, 22.0f);
+            b.onPaint = [&ui, value = row.value, font] (juce::Graphics& g, const Button& self)
+            {
+                box::raised (g, ui.shadows(), ui.pal(), self.box(), self.radius, self.isDown());
+                drawText (g, font, ui.pal().ink, value, self.box().reduced (14.0f, 0.0f), juce::Justification::centred, true);
+            };
+            b.onClick = [raw, &b, choices = row.choices]
+            {
+                juce::PopupMenu menu;
+                choices (menu);
+                auto* screen = raw->findParentComponentOfClass<SheetLayer>();
+                menu.showMenuAsync (juce::PopupMenu::Options()
+                                        .withParentComponent (screen != nullptr ? screen->getParentComponent() : nullptr)
+                                        .withTargetScreenArea (b.localAreaToGlobal (b.box().getSmallestIntegerContainer())));
+            };
+            y += 46.0f;
+        }
+        note ("These show only in the standalone app. In a DAW, the DAW sets them.", 0.0f);
+        endGroup();
+        page->watch (*devices);
+    }
+
+    label ("Window size");
+    {
+        const auto scales = host.windowScalesThatFit();
+        juce::StringArray names;
+        for (const auto s : scales)
+            names.add (juce::String (juce::roundToInt (s * 100.0f)) + "%");
+        auto& seg = page->segmented (inner, { 2.0f, y, 543.0f, 48.0f }, names);
+        const auto indexOf = [scales] (float s)
+        {
+            for (size_t i = 0; i < scales.size(); ++i)
+                if (std::abs (scales[i] - s) < 0.01f)
+                    return (int) i;
+            return -1;
+        };
+        seg.setSelected (indexOf (host.windowScale()));
+        seg.onChange = [&host, scales] (int i) { host.setWindowScale (scales[(size_t) i]); };
+        y += 48.0f;
+        note ("Only the sizes that fit on your screen are offered. On a touch screen, 125% or more is easier to hit.", 6.0f);
+    }
+    endGroup();
+
+    label ("Theme");
+    auto& theme = page->segmented (inner, { 2.0f, y, 543.0f, 48.0f }, { "Light", "Dark", "Follow the computer" });
+    theme.onChange = [&host] (int i)
+    {
+        host.localSettings().setTheme (i == 0 ? LocalSettings::Theme::light : i == 1 ? LocalSettings::Theme::dark : LocalSettings::Theme::system);
+    };
+    y += 48.0f;
+    note ("A tap on the Noise Meld logo also switches light and dark.", 6.0f);
+    endGroup();
+
+    label ("The room hears");
+    auto& hears = page->segmented (inner, { 2.0f, y, 543.0f, 48.0f }, { "The amp", "The amp and the clean sound" });
+    hears.onChange = [&ui] (int i) { ui.params().roomHears.setReal ((float) i); };
+    y += 48.0f;
+    note ("The room is fed before the Amp bar (pre-fader), so the Amp bar and Amp Mute do not change it.", 6.0f);
+    endGroup();
+
+    label ("Extra outputs");
+    {
+        const char* const texts[] { "Clean on outputs 3 and 4", "Amp on outputs 5 and 6", "Room on outputs 7 and 8" };
+        for (int k = 0; k < 3; ++k)
+        {
+            rowLabels->push_back ({ y, texts[k] });
+            auto& sw = page->button (inner, texts[k], { 483.0f, y + 8.0f, 54.0f, 30.0f }, 15.0f);
+            sw.setSlop (6.0f, 7.0f);
+            sw.onPaint = [&ui, &host, k] (juce::Graphics& g, const Button& self)
+            {
+                box::toggle (g, ui.shadows(), ui.pal(), self.box(), host.extraOutputOn (k), ui.pal().ink);
+            };
+            sw.onClick = [&host, k] { host.setExtraOutputOn (k, ! host.extraOutputOn (k)); };
+            y += 46.0f;
+        }
+        note ("The main mix is always on outputs 1 and 2. Your DAW must show the extra outputs too. "
+              "Some DAWs, such as Logic and Live, only show the main mix.", 0.0f);
+    }
+    endGroup();
+
+    const auto delay = host.latencyMs();
+    note (delay > 0.005 ? "The clean sound waits " + juce::String (delay, 1) + " ms so it lines up with the amp. The DAW is told about the delay."
+                        : juce::String ("The amp adds no delay, so the clean sound plays as is."), 0.0f);
+
+    body.setContentHeight (y + 10.0f);
+
+    body.onPaint = [&ui, lines, rowLabels, noteFont] (juce::Graphics& g)
+    {
+        const auto& p = ui.pal();
+        for (const auto& line : *lines)
+        {
+            if (line.isLabel)
+                drawText (g, ui.fonts().text (12.0f, 500), p.muted, line.text, { 6.0f, line.y, 500.0f, 15.0f }, juce::Justification::centredLeft);
+            else
+                drawParagraph (&g, noteFont, p.muted, line.text, { 8.0f, line.y, 531.0f, 60.0f }, 17.4f);
+        }
+        for (const auto& row : *rowLabels)
+            drawText (g, ui.fonts().text (14.0f), p.ink, row.text, { 14.0f, row.y, 300.0f, 46.0f }, juce::Justification::centredLeft, true);
+    };
+
+    page->onSync = [&ui, &host, &theme, &hears]
+    {
+        const auto t = host.localSettings().getTheme();
+        theme.setSelected (t == LocalSettings::Theme::light ? 0 : t == LocalSettings::Theme::dark ? 1 : 2);
+        hears.setSelected (ui.params().roomHears.index());
+    };
+
+    page->signature = [&host]
+    {
+        juce::String s;
+        for (int k = 0; k < 3; ++k)
+            s << (int) host.extraOutputOn (k);
+        return s;
+    };
+    return page;
+}
+} // namespace
+
+//==============================================================================
+SheetLayer::SheetLayer (Ui& u) : ui (u), done (u)
+{
+    // While a sheet is open, the Tab key stays inside it.
+    setFocusContainerType (FocusContainerType::keyboardFocusContainer);
+
+    done.radius = 22.0f;
+    done.setName ("Done");
+    done.setTitle ("Done");
+    done.onPaint = [this] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "Done", ui.fonts().text (14.0f, 500), ui.pal().ink); };
+    done.onClick = [this] { close(); };
+    addAndMakeVisible (done);
+    done.place ({ 684.6f, 76.0f, 77.4f, 44.0f });
+}
+
+SheetLayer::~SheetLayer() = default;
+
+void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
+{
+    page.reset();
+    kind = newKind;
+    what = newWhat;
+
+    switch (kind)
+    {
+        case Sheet::layer:      page = layerPage (ui, juce::jlimit (0, 2, what.getIntValue())); break;
+        case Sheet::tile:       page = tilePage (ui, what); break;
+        case Sheet::cabinet:    page = cabinetPage (ui); break;
+        case Sheet::chooseAmp:  page = choosePage (ui, ampLayer); break;
+        case Sheet::chooseRoom: page = choosePage (ui, roomLayer); break;
+        case Sheet::settings:   page = settingsPage (ui); break;
+        case Sheet::none:       break;
+    }
+
+    if (page == nullptr)
+    {
+        close();
+        return;
+    }
+
+    // If the user works with the keyboard (a control has focus), focus moves into the sheet.
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    const bool keyboardInUse = dynamic_cast<Widget*> (focused) != nullptr;
+
+    addAndMakeVisible (*page);
+    page->setBounds (sheetBox().getSmallestIntegerContainer());
+    done.toFront (false);
+    page->refresh();
+    setVisible (true);
+    repaint();
+
+    if (keyboardInUse)
+        done.grabKeyboardFocus();
+}
+
+void SheetLayer::close()
+{
+    // Focus that was inside the sheet goes back to the screen, not to a control.
+    const bool hadFocus = hasKeyboardFocus (true);
+    page.reset();
+    kind = Sheet::none;
+    setVisible (false);
+    if (hadFocus)
+        if (auto* screen = getParentComponent())
+            screen->grabKeyboardFocus();
+}
+
+bool SheetLayer::keyPressed (const juce::KeyPress& key)
+{
+    if (key != juce::KeyPress::escapeKey || ! isOpen())
+        return false;
+    close();
+    return true;
+}
+
+void SheetLayer::refresh()
+{
+    if (page == nullptr)
+        return;
+
+    if (page->wantsRebuild)
+    {
+        // The sound devices changed: build the page again, at the same scroll place.
+        const auto scroll = page->body != nullptr ? page->body->getScrollY() : 0;
+        open (kind, what);
+        if (page != nullptr && page->body != nullptr)
+            page->body->setScrollY (scroll);
+        return;
+    }
+    page->refresh();
+}
+
+void SheetLayer::paint (juce::Graphics& g)
+{
+    const auto& p = ui.pal();
+    g.fillAll (p.veil);
+
+    const auto b = sheetBox();
+    ui.shadows().drawOuter (g, b, 24.0f, { { 0.0f, 18.0f, 44.0f, juce::Colours::black.withAlpha (0.34f) } });
+    g.setColour (p.sheet);
+    g.fillRoundedRectangle (b, 24.0f);
+
+    if (page != nullptr)
+        drawText (g, ui.fonts().text (17.0f, 500), p.ink, page->title, { 198.0f, 76.0f, 470.0f, 44.0f }, juce::Justification::centredLeft, true);
+}
+
+void SheetLayer::mouseDown (const juce::MouseEvent& e)
+{
+    // A touch on the dark veil around the sheet closes it.
+    if (! sheetBox().contains (e.position))
+        close();
+}
+
+Button* SheetLayer::findButton (const juce::String& text) const
+{
+    if (text == "Done")
+        return const_cast<Button*> (&done);
+    if (page != nullptr)
+        for (auto* b : page->buttons)
+            if (b->getName() == text)
+                return b;
+    return nullptr;
+}
+
+Segmented* SheetLayer::findSegmented (int index) const
+{
+    return page != nullptr && juce::isPositiveAndBelow (index, page->segments.size()) ? page->segments[index] : nullptr;
+}
+} // namespace splitmix::ui

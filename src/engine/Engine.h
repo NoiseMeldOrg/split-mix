@@ -44,6 +44,11 @@ public:
     int getLatencySamples() const noexcept { return amp.getLatencySamples(); }
     float getLevelMatchDb() const noexcept { return levelMatch.getLastGainDb(); }
 
+    // For the meters: the loudest sample of each channel since the last call, as plain gain.
+    // The input is measured after the Input trim, the output after everything.
+    // Called from the screen's timer. The audio thread only writes four atomics per block.
+    std::array<float, 2> takePeaks (bool output) noexcept;
+
 private:
     class IrWorker;
 
@@ -53,6 +58,7 @@ private:
     void shapeLayer (juce::AudioBuffer<float>& buf, int layer, int n, const EngineParams& params) noexcept;
     static std::array<float, numLayers> barTargets (const EngineParams&) noexcept;
     static std::array<float, numLayers> heardTargets (const EngineParams&) noexcept;
+    static void notePeak (std::atomic<float>& slot, float value) noexcept;
 
     double rate = 48000.0;
     int numIn = 2, numOut = 2;
@@ -73,5 +79,7 @@ private:
     // clean sound and its inverse. Level match uses them so Drive is matched at once.
     std::vector<float> ampGain, ampUnscale, ampCorrelation, crossUnscale, roomGain, roomUnscale;
     float roomPower = -1.0f, roomEase = 0.0f;
+
+    std::array<std::atomic<float>, 2> inputPeak { 0.0f, 0.0f }, outputPeak { 0.0f, 0.0f };
 };
 } // namespace splitmix

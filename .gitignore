@@ -50,6 +50,7 @@ desktop.ini
 
 # Scratch
 *.tmp
+.playwright-mcp/
 
 # Python
 __pycache__/

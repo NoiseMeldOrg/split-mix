@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 2 done (pass with nice-to-haves, 2 rounds). Michael said go on 2026-12-02. Phase 3 is next.
-**Next step:** In a fresh session in this repo, say "review the newest cycle and start phase 3".
+**Status:** Phase 3 built, in review (2026-12-02).
+**Next step:** The reviewer writes `phases/3-the-screen/review.md`. Then Michael checks the screen and says go.
 
 ## Goal
 
@@ -13,7 +13,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 
 1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
-3. [The screen](phases/3-the-screen/) - not started
+3. [The screen](phases/3-the-screen/) - built, in review ([log](phases/3-the-screen/log.md), [pictures](phases/3-the-screen/screenshots/))
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started

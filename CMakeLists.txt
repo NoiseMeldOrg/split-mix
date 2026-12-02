@@ -70,6 +70,7 @@ juce_add_binary_data(SplitMixAssets
     NAMESPACE SplitMixAssets
     SOURCES
         resources/images/noise-meld-logo.png
+        resources/fonts/Outfit-Light.ttf
         resources/fonts/Outfit-Regular.ttf
         resources/fonts/Outfit-Medium.ttf
         resources/fonts/Outfit-SemiBold.ttf
@@ -117,12 +118,25 @@ function(split_mix_add_engine target)
     target_link_libraries(${target} PRIVATE SplitMixSounds juce::juce_dsp juce::juce_audio_formats)
 endfunction()
 
-target_sources(SplitMix
-    PRIVATE
-        src/Parameters.cpp
-        src/PluginProcessor.cpp
-        src/PluginEditor.cpp
-        src/StateReader.cpp)
+# The plugin's own code: the parameters, the processor and the screen (src/ui).
+set(SPLIT_MIX_PLUGIN_SOURCES
+    src/Parameters.cpp
+    src/PluginProcessor.cpp
+    src/PluginEditor.cpp
+    src/StateReader.cpp
+    src/ui/Devices.cpp
+    src/ui/Help.cpp
+    src/ui/Icons.cpp
+    src/ui/LocalSettings.cpp
+    src/ui/MixBars.cpp
+    src/ui/Screen.cpp
+    src/ui/Shadows.cpp
+    src/ui/Sheets.cpp
+    src/ui/Theme.cpp
+    src/ui/Ui.cpp
+    src/ui/Widgets.cpp)
+
+target_sources(SplitMix PRIVATE ${SPLIT_MIX_PLUGIN_SOURCES})
 split_mix_add_engine(SplitMix)
 
 target_compile_definitions(SplitMix
@@ -177,6 +191,25 @@ if(SPLIT_MIX_TESTS)
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
     add_test(NAME engine COMMAND SplitMixEngineTests)
+
+    # The screen: touches on the bars and tiles, every control, Help mode, the sheets.
+    # With "--shots <folder>" it also saves pictures of the screen; with "--cost" it times the drawing.
+    juce_add_console_app(SplitMixUiTests PRODUCT_NAME "SplitMixUiTests")
+    target_sources(SplitMixUiTests PRIVATE tests/UiTests.cpp ${SPLIT_MIX_PLUGIN_SOURCES})
+    split_mix_add_engine(SplitMixUiTests)
+    target_compile_definitions(SplitMixUiTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0 JUCE_USE_OPUS=0 JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_WINDOWS_MEDIA_FORMAT=0
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JucePlugin_Name="Split Mix"
+        SPLIT_MIX_VERSION_STRING="${SPLIT_MIX_VERSION}")
+    target_link_libraries(SplitMixUiTests
+        PRIVATE
+            SplitMixAssets
+            juce::juce_audio_utils
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+    add_test(NAME ui COMMAND SplitMixUiTests)
 
     # Renders a WAV file through the engine. Used for the aliasing measurement.
     juce_add_console_app(SplitMixRender PRODUCT_NAME "SplitMixRender")

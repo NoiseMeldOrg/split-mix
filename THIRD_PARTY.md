@@ -24,7 +24,7 @@ Every part of Split Mix made by someone else, with its license. The About box an
 | AudioDSPTools | commit `0827c6c`, with NAM Core | The amp's rate conversion (ResamplingContainer, LanczosResampler) | MIT, Steven Atkinson; the resampler files are from iPlug2 and Cockos WDL under the zlib license | `libs/NeuralAmpModelerCore/Dependencies/AudioDSPTools/LICENSE` and the notices at the top of `dsp/ResamplingContainer/*.h` |
 | clap-juce-extensions | commit `3837f4a6ed` (2026-11-17) | The CLAP format | MIT, Paul Walker | `libs/clap-juce-extensions/LICENSE.md` |
 | CLAP and clap-helpers | 1.2.10, with clap-juce-extensions | The CLAP format | MIT, Alexandre Bique | `libs/clap-juce-extensions/clap-libs/*/LICENSE` |
-| Outfit (font) | Google Fonts, cut to Latin, weights 400, 500 and 600 | Text on the screen | SIL Open Font License 1.1 | `resources/fonts/OFL-Outfit.txt` |
+| Outfit (font) | Google Fonts, cut to Latin, weights 300, 400, 500 and 600 | Text on the screen | SIL Open Font License 1.1 | `resources/fonts/OFL-Outfit.txt` |
 | Unbounded (font) | Google Fonts, cut to Latin, weight 300 | The Split Mix name | SIL Open Font License 1.1 | `resources/fonts/OFL-Unbounded.txt` |
 
 JUCE's audio file formats are limited to WAV and AIFF, which are JUCE's own code. FLAC, Ogg Vorbis, Opus, MP3 and Windows Media are turned off in `CMakeLists.txt`. Turning one on later needs its line here first.

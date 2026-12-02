@@ -1,0 +1,333 @@
+#include "Icons.h"
+
+#include <cmath>
+
+namespace splitmix::ui::icons
+{
+namespace
+{
+constexpr float pi = juce::MathConstants<float>::pi;
+
+float clamp01 (float v) { return juce::jlimit (0.0f, 1.0f, v); }
+
+// Draws on the mockup's 100 by 100 grid, scaled into a box.
+struct Pen
+{
+    Pen (juce::Graphics& gr, Box b, juce::Colour c, float grid = 100.0f)
+        : g (gr), colour (c), scale (b.getWidth() / grid),
+          t (juce::AffineTransform::scale (scale).translated (b.getX(), b.getY())) {}
+
+    void stroke (const juce::Path& p, float width, float opacity = 1.0f) const
+    {
+        g.setColour (colour.withMultipliedAlpha (opacity));
+        g.strokePath (p, juce::PathStrokeType (width * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), t);
+    }
+
+    void dashed (const juce::Path& p, float width, float dash, float gap, float opacity) const
+    {
+        juce::Path out;
+        const float lengths[] { dash, gap };
+        juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createDashedStroke (out, p, lengths, 2);
+        g.setColour (colour.withMultipliedAlpha (opacity));
+        g.fillPath (out, t);
+    }
+
+    void fill (const juce::Path& p, float opacity = 1.0f) const
+    {
+        g.setColour (colour.withMultipliedAlpha (opacity));
+        g.fillPath (p, t);
+    }
+
+    juce::Graphics& g;
+    juce::Colour colour;
+    float scale;
+    juce::AffineTransform t;
+};
+
+juce::Path lineBetween (float x1, float y1, float x2, float y2)
+{
+    juce::Path p;
+    p.startNewSubPath (x1, y1);
+    p.lineTo (x2, y2);
+    return p;
+}
+
+// An arc around a centre that opens to the right, from -halfAngle to +halfAngle.
+juce::Path rightArc (float cx, float cy, float r, float halfAngle)
+{
+    juce::Path p;
+    p.addCentredArc (cx, cy, r, r, 0.0f, pi * 0.5f - halfAngle, pi * 0.5f + halfAngle, true);   // JUCE angles start at 12 o'clock
+    return p;
+}
+
+juce::Path roundedSquare (float x, float y, float size, float r)
+{
+    juce::Path p;
+    p.addRoundedRectangle (x, y, size, size, r);
+    return p;
+}
+} // namespace
+
+void clean (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    const auto amount = 3.0f + 31.0f * v;
+    juce::Path p;
+    for (int i = 0; i <= 60; ++i)
+    {
+        const auto x = 12.0f + 76.0f * (float) i / 60.0f;
+        const auto y = 50.0f - amount * std::sin ((float) i / 60.0f * pi * 3.0f);
+        i == 0 ? p.startNewSubPath (x, y) : p.lineTo (x, y);
+    }
+    Pen (g, b, c).stroke (p, 4.5f);
+}
+
+void amp (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // A loudspeaker horn. Its sound waves grow and spread as the value rises.
+    const Pen pen (g, b, c);
+    juce::Path body;
+    body.addRoundedRectangle (10.0f, 41.0f, 12.0f, 18.0f, 3.0f);
+    body.startNewSubPath (22.0f, 44.0f);
+    body.lineTo (50.0f, 28.0f);
+    body.lineTo (50.0f, 72.0f);
+    body.lineTo (22.0f, 56.0f);
+    body.closeSubPath();
+    body.addEllipse (45.0f, 28.0f, 10.0f, 44.0f);
+    body.startNewSubPath (30.0f, 60.0f);
+    body.lineTo (27.0f, 74.0f);
+    pen.stroke (body, 4.5f);
+
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto t = clamp01 (v * 3.0f - (float) i);
+        if (t <= 0.0f)
+            continue;
+        const auto r = 16.0f + (float) i * 11.0f;
+        pen.stroke (rightArc (52.0f, 50.0f, r, pi / 5.0f * (0.6f + 0.4f * t)), 4.5f, 0.25f + 0.75f * t);
+    }
+}
+
+void room (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // The outer wall is always there. Echo lines fill it in as the level rises.
+    const Pen pen (g, b, c);
+    pen.stroke (roundedSquare (14.0f, 14.0f, 72.0f, 14.0f), 4.5f);
+    for (int k = 0; k < 3; ++k)
+    {
+        const auto t = clamp01 (v * 3.0f - (float) k);
+        if (t <= 0.0f)
+            continue;
+        const auto size = 54.0f - (float) k * 16.0f;
+        pen.stroke (roundedSquare (50.0f - size * 0.5f, 50.0f - size * 0.5f, size, 10.0f - (float) k * 2.5f), 4.0f, 0.25f + 0.75f * t);
+    }
+    juce::Path dot;
+    dot.addEllipse (46.0f, 46.0f, 8.0f, 8.0f);
+    pen.fill (dot);
+}
+
+void input (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // Arrows going into a line. Each arrow grows with the value.
+    const Pen pen (g, b, c);
+    pen.stroke (lineBetween (82.0f, 22.0f, 82.0f, 78.0f), 5.0f);
+    const float q[] { clamp01 ((v - 0.4f) / 0.6f), clamp01 (v / 0.6f), 1.0f };
+    const float h[] { 6.0f + 13.0f * q[0], 6.0f + 13.0f * q[1], 12.0f + 7.0f * v };
+    const float xs[] { 18.0f, 38.0f, 58.0f };
+    for (int i = 0; i < 3; ++i)
+    {
+        if (q[i] <= 0.02f)
+            continue;
+        juce::Path p;
+        p.startNewSubPath (xs[i], 50.0f - h[i]);
+        p.lineTo (xs[i] + 13.0f, 50.0f);
+        p.lineTo (xs[i], 50.0f + h[i]);
+        pen.stroke (p, 5.0f, 0.3f + 0.7f * q[i]);
+    }
+}
+
+void drive (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // A wave that is round at low drive, a little flattened at 0 dB, and square at the top.
+    const auto gain = 0.35f + 9.0f * v * v * v;
+    const auto norm = std::tanh (gain);
+    juce::Path p;
+    for (int i = 0; i <= 80; ++i)
+    {
+        const auto x = 12.0f + 76.0f * (float) i / 80.0f;
+        const auto y = 50.0f - 30.0f * std::tanh (gain * std::sin ((float) i / 80.0f * pi * 4.0f)) / norm;
+        i == 0 ? p.startNewSubPath (x, y) : p.lineTo (x, y);
+    }
+    Pen (g, b, c).stroke (p, 4.5f);
+}
+
+void output (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    const Pen pen (g, b, c);
+    const float parts[] { 0.45f, 0.72f, 1.0f, 0.72f, 0.45f };
+    for (int i = 0; i < 5; ++i)
+    {
+        const auto h = 6.0f + 58.0f * v * parts[i];
+        const auto x = 26.0f + (float) i * 12.0f;
+        pen.stroke (lineBetween (x, 50.0f + h * 0.5f, x, 50.0f - h * 0.5f), 6.0f);
+    }
+}
+
+void tilt (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // A shelf that tips around a pivot. Right side up is brighter. Level means flat.
+    const Pen pen (g, b, c);
+    const auto t = (v - 0.5f) * 2.0f;
+    const auto y1 = 50.0f + t * 20.0f, y2 = 50.0f - t * 20.0f;
+    pen.dashed (lineBetween (14.0f, 50.0f, 86.0f, 50.0f), 2.0f, 3.0f, 6.0f, 0.3f);
+    juce::Path p;
+    p.startNewSubPath (14.0f, y1);
+    p.cubicTo (42.0f, y1, 58.0f, y2, 86.0f, y2);
+    pen.stroke (p, 4.5f);
+    juce::Path dot;
+    dot.addEllipse (45.0f, 45.0f, 10.0f, 10.0f);
+    pen.fill (dot);
+}
+
+void cab (juce::Graphics& g, Box b, int choice, juce::Colour c)
+{
+    // A speaker cabinet. 0 is off, then one, two or four speakers. 4 is the user's own file.
+    const Pen pen (g, b, c);
+    const auto frame = roundedSquare (14.0f, 14.0f, 72.0f, 13.0f);
+    if (choice == 0)
+        pen.dashed (frame, 4.5f, 6.0f, 7.0f, 1.0f);
+    else
+        pen.stroke (frame, 4.5f);
+
+    const auto speaker = [&] (float cx, float cy, float r)
+    {
+        juce::Path ring, dot;
+        ring.addEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f);
+        pen.stroke (ring, 4.0f);
+        const auto d = r * 0.28f;
+        dot.addEllipse (cx - d, cy - d, d * 2.0f, d * 2.0f);
+        pen.fill (dot);
+    };
+
+    if (choice == 1) speaker (50.0f, 50.0f, 21.0f);
+    if (choice == 2) { speaker (33.0f, 50.0f, 13.0f); speaker (67.0f, 50.0f, 13.0f); }
+    if (choice == 3) { speaker (34.0f, 34.0f, 11.5f); speaker (66.0f, 34.0f, 11.5f); speaker (34.0f, 66.0f, 11.5f); speaker (66.0f, 66.0f, 11.5f); }
+    if (choice == 4)
+    {
+        juce::Path wave;
+        wave.startNewSubPath (30.0f, 50.0f);
+        wave.lineTo (38.0f, 36.0f); wave.lineTo (46.0f, 62.0f); wave.lineTo (54.0f, 40.0f); wave.lineTo (62.0f, 58.0f); wave.lineTo (70.0f, 50.0f);
+        pen.stroke (wave, 4.0f);
+    }
+}
+
+void lowCut (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // What is left of the sound from low notes (left) to high notes (right). The cut moves right as the value rises.
+    const Pen pen (g, b, c);
+    if (v <= 0.001f)
+    {
+        pen.stroke (lineBetween (12.0f, 40.0f, 88.0f, 40.0f), 4.5f);
+        return;
+    }
+    const auto x = 24.0f + 44.0f * v;
+    pen.dashed (lineBetween (12.0f, 40.0f, x, 40.0f), 2.0f, 3.0f, 6.0f, 0.3f);
+    juce::Path p;
+    p.startNewSubPath (x - 14.0f, 80.0f);
+    p.cubicTo (x - 4.0f, 80.0f, x - 6.0f, 40.0f, x + 10.0f, 40.0f);
+    p.lineTo (88.0f, 40.0f);
+    pen.stroke (p, 4.5f);
+}
+
+void decay (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // The room's tail. It takes longer to fall as the value rises.
+    const Pen pen (g, b, c);
+    const auto tau = 6.0f + 48.0f * v;
+    juce::Path p;
+    for (int i = 0; i <= 40; ++i)
+    {
+        const auto x = 16.0f + 70.0f * (float) i / 40.0f;
+        const auto y = 80.0f - 58.0f * std::exp (-(x - 16.0f) / tau);
+        i == 0 ? p.startNewSubPath (x, y) : p.lineTo (x, y);
+    }
+    pen.stroke (lineBetween (16.0f, 80.0f, 86.0f, 80.0f), 2.0f, 0.3f);
+    pen.stroke (lineBetween (16.0f, 22.0f, 16.0f, 80.0f), 4.5f);
+    pen.stroke (p, 4.5f);
+}
+
+void distance (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // A sound source and a microphone. The microphone moves away as the value rises.
+    const Pen pen (g, b, c);
+    const auto x = 46.0f + 34.0f * v;
+    juce::Path source;
+    source.startNewSubPath (12.0f, 43.0f);
+    source.lineTo (25.0f, 35.0f);
+    source.lineTo (25.0f, 65.0f);
+    source.lineTo (12.0f, 57.0f);
+    source.closeSubPath();
+    pen.fill (source);
+    pen.dashed (lineBetween (31.0f, 50.0f, x - 12.0f, 50.0f), 3.0f, 2.0f, 6.0f, 0.6f);
+    juce::Path mic;
+    mic.addEllipse (x - 8.5f, 37.5f, 17.0f, 17.0f);
+    pen.stroke (mic, 4.5f);
+    pen.stroke (lineBetween (x, 55.0f, x, 72.0f), 4.0f);
+}
+
+void logo (juce::Graphics& g, Box b, const Palette& pal)
+{
+    const Pen horn (g, b, pal.amp);
+    juce::Path body;
+    body.addRoundedRectangle (6.0f, 40.0f, 12.0f, 20.0f, 3.0f);
+    body.startNewSubPath (18.0f, 43.0f);
+    body.lineTo (46.0f, 26.0f);
+    body.lineTo (46.0f, 74.0f);
+    body.lineTo (18.0f, 57.0f);
+    body.closeSubPath();
+    body.addEllipse (41.0f, 26.0f, 10.0f, 48.0f);
+    horn.fill (body);
+    horn.stroke (lineBetween (27.0f, 60.0f, 23.0f, 76.0f), 5.0f);
+
+    const auto half = pi / 4.2f;
+    Pen (g, b, pal.clean).stroke (rightArc (50.0f, 50.0f, 16.0f, half), 5.5f);
+    Pen (g, b, pal.amp).stroke (rightArc (50.0f, 50.0f, 27.0f, half), 5.5f);
+    Pen (g, b, pal.roomLine).stroke (rightArc (50.0f, 50.0f, 38.0f, half), 5.5f);
+}
+
+void line (juce::Graphics& g, Box b, Line which, juce::Colour c)
+{
+    const Pen pen (g, b, c, 24.0f);
+
+    if (which == Line::gear)
+    {
+        // A gear with eight teeth, so it cannot be read as a sun.
+        const int n = 8;
+        const float outer = 10.0f, inner = 7.4f, w = pi / (float) n;
+        juce::Path p;
+        for (int i = 0; i < n; ++i)
+        {
+            const auto a = (float) i / (float) n * 2.0f * pi;
+            const float pts[4][2] { { inner, a - w * 0.52f }, { outer, a - w * 0.3f }, { outer, a + w * 0.3f }, { inner, a + w * 0.52f } };
+            for (int j = 0; j < 4; ++j)
+            {
+                const auto x = 12.0f + pts[j][0] * std::cos (pts[j][1]);
+                const auto y = 12.0f + pts[j][0] * std::sin (pts[j][1]);
+                (i == 0 && j == 0) ? p.startNewSubPath (x, y) : p.lineTo (x, y);
+            }
+        }
+        p.closeSubPath();
+        p.addEllipse (9.0f, 9.0f, 6.0f, 6.0f);
+        pen.stroke (p, 1.8f);
+        return;
+    }
+
+    const char* d = which == Line::left  ? "M15 5l-7 7 7 7"
+                  : which == Line::right ? "M9 5l7 7-7 7"
+                  : which == Line::down  ? "M6 9l6 6 6-6"
+                  : which == Line::into  ? "M12 4v15M6 13l6 6 6-6"
+                  : which == Line::undo  ? "M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"
+                  : which == Line::redo  ? "M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"
+                                         : "M12 3v8M6.6 6.6a7.6 7.6 0 1 0 10.8 0";
+    pen.stroke (juce::Drawable::parseSVGPath (d), 2.2f);
+}
+} // namespace splitmix::ui::icons

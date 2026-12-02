@@ -1,0 +1,150 @@
+#pragma once
+
+#include "Shadows.h"
+#include "Theme.h"
+
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+// What every part of the screen can ask the screen for, and the small helpers they share.
+
+namespace splitmix::ui
+{
+//==============================================================================
+// One DAW parameter, as the screen uses it. Every change goes through the DAW,
+// so the DAW can record it as automation.
+class Param
+{
+public:
+    Param (juce::AudioProcessorValueTreeState&, const juce::String& paramId);
+    ~Param() { end(); }
+
+    float norm() const { return p->getValue(); }                      // 0 to 1
+    float real() const { return p->convertFrom0to1 (p->getValue()); } // plain units
+    bool on() const { return p->getValue() >= 0.5f; }
+    int index() const { return juce::roundToInt (real()); }
+    float defaultNorm() const { return p->getDefaultValue(); }
+    float toNorm (float realValue) const { return p->convertTo0to1 (realValue); }
+    float toReal (float normValue) const { return p->convertFrom0to1 (normValue); }
+
+    // One gesture, such as a drag: begin, any number of drags, end.
+    // begin() is called by the first drag(), so a plain tap tells the DAW nothing.
+    void drag (float normValue);
+    void end();
+
+    // A change in one step, such as a tap or one turn of the scroll wheel.
+    void set (float normValue);
+    void setReal (float realValue) { set (toNorm (realValue)); }
+    void setOn (bool shouldBeOn) { set (shouldBeOn ? 1.0f : 0.0f); }
+    void toggle() { setOn (! on()); }
+
+private:
+    juce::RangedAudioParameter* p = nullptr;
+    bool inGesture = false;
+};
+
+//==============================================================================
+// A control with a value: its name, its small step and how its value reads on the screen.
+// The texts follow `design/mockup/kit.js`.
+struct Control
+{
+    enum class Kind { percent, decibels, tone, distance, lowCut, pan, width, cab };
+
+    const char* paramId;
+    const char* label;      // on the screen, under a tile: "Tone"
+    const char* longLabel;  // in a sheet's title: "Amp tone"
+    const char* help;       // the key of its help text
+    Kind kind;
+    float fine;             // one small step: plain units, or 0 to 1 for lowCut
+};
+
+const Control& control (const juce::String& paramId);
+juce::String valueText (const Control&, float realValue);
+// One small step up (+1) or down (-1), as the minus and plus buttons of a sheet make.
+void nudge (Param&, const Control&, int direction);
+
+juce::String percentText (float zeroToOne);
+juce::String decibelText (float db);
+juce::String cabName (int choice);       // "Off", "1×12", ...
+
+//==============================================================================
+// Every parameter the screen reads or sets with a tap. (A control tile and a mix bar keep
+// their own Param for drags, so each drag is its own gesture.)
+struct Params
+{
+    explicit Params (juce::AudioProcessorValueTreeState&);
+
+    std::array<Param, 3> level, mute, solo, pan, width;
+    Param input, output, levelMatch, bypass, ampOn, roomOn;
+    Param lowCut, drive, ampTone, cab, ampFlip, ampStereo, ampModel;
+    Param roomSize, roomDistance, roomTone, roomFlip, roomModel, roomHears;
+
+    bool anySolo() const { return solo[0].on() || solo[1].on() || solo[2].on(); }
+    // Mute wins over Solo. With any Solo on, only soloed layers are heard.
+    bool audible (int layer) const { return ! mute[(size_t) layer].on() && (! anySolo() || solo[(size_t) layer].on()); }
+    // The Amp panel and the Room panel can be switched off. Clean is always on.
+    bool panelOn (int layer) const { return layer == ampLayer ? ampOn.on() : layer == roomLayer ? roomOn.on() : true; }
+};
+
+//==============================================================================
+enum class Sheet { none, layer, tile, cabinet, chooseAmp, chooseRoom, settings };
+
+class LocalSettings;
+
+// What the screen needs from outside: the sound's meters, this computer's settings,
+// and (in the standalone app only) the sound devices. The plugin window gives it.
+class Host
+{
+public:
+    virtual ~Host() = default;
+
+    // The loudest sample of each channel since the last call, as plain gain.
+    virtual std::array<float, 2> takePeaks (bool output) = 0;
+    virtual int numChannels (bool output) const = 0;
+    virtual float levelMatchDb() const = 0;
+    virtual double latencyMs() const = 0;
+
+    virtual bool extraOutputOn (int layer) const = 0;
+    virtual void setExtraOutputOn (int layer, bool) = 0;
+
+    virtual LocalSettings& localSettings() = 0;
+    virtual std::vector<float> windowScalesThatFit() const = 0;
+    virtual float windowScale() const = 0;
+    virtual void setWindowScale (float) = 0;
+
+    // The standalone app's sound and MIDI devices. Null in a DAW.
+    virtual juce::AudioDeviceManager* audioDevices() = 0;
+};
+
+class Ui
+{
+public:
+    virtual ~Ui() = default;
+
+    virtual const Palette& pal() const = 0;
+    virtual const Fonts& fonts() const = 0;
+    virtual ShadowCache& shadows() = 0;
+    virtual juce::AudioProcessorValueTreeState& state() = 0;
+    virtual Params& params() = 0;
+    virtual Host& host() = 0;
+
+    // A message at the top of the window, for 5 seconds.
+    virtual void toast (const juce::String& message) = 0;
+    // The small value bubble above a control. `topCentre` is in the owner's own coordinates.
+    virtual void bubble (juce::Component& owner, juce::Point<float> topCentre, const juce::String& text) = 0;
+    // Opens a sheet. `what` is a layer number for Sheet::layer and a parameter id for Sheet::tile.
+    virtual void openSheet (Sheet, const juce::String& what = {}) = 0;
+    // In Help mode a key press on a part shows its help text, and changes nothing.
+    // Returns true when Help took the key.
+    virtual bool keyGoesToHelp (juce::Component& part, const juce::KeyPress&) = 0;
+};
+
+//==============================================================================
+// Text helpers.
+float textWidth (const juce::Font&, const juce::String&);
+void drawText (juce::Graphics&, const juce::Font&, juce::Colour, const juce::String&, juce::Rectangle<float>,
+               juce::Justification = juce::Justification::centred, bool ellipsis = false);
+// Text on several lines, wrapped at the area's width. Returns the height it took.
+float drawParagraph (juce::Graphics*, const juce::Font&, juce::Colour, const juce::String&, juce::Rectangle<float>,
+                     float lineHeight, juce::Justification = juce::Justification::topLeft);
+} // namespace splitmix::ui

@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Split Mix: the mockup and the plugin, side by side</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; background: #f3f3f5; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  p { margin: 0 0 12px; max-width: 70ch; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: #555; margin-bottom: 4px; }
+  img { width: 100%; height: auto; display: block; border-radius: 6px; }
+</style>
+<h1>The mockup and the plugin, side by side</h1>
+<p>Left: <code>design/mockup/built/1-plugin.html</code> in a browser. Right: the plugin's screen, drawn by <code>SplitMixUiTests --shots</code>. Both are 960 by 628 at 100%.</p>
+<p>What differs on purpose: the preset bar shows "Default", because presets come in phase 5. Undo and Redo are dim. The second meter bar in the mockup is drawn a little lower; in the plugin each bar shows its own channel.</p>
+
+<h2>Light</h2>
+<div class="pair">
+  <figure><figcaption>Mockup</figcaption><img src="mockup-light-100.png" alt="The mockup, light theme"></figure>
+  <figure><figcaption>Plugin</figcaption><img src="main-light-100.png" alt="The plugin, light theme"></figure>
+</div>
+
+<h2>Dark</h2>
+<div class="pair">
+  <figure><figcaption>Mockup</figcaption><img src="mockup-dark-100.png" alt="The mockup, dark theme"></figure>
+  <figure><figcaption>Plugin</figcaption><img src="main-dark-100.png" alt="The plugin, dark theme"></figure>
+</div>
+
+<h2>The plugin at 75% and 200%</h2>
+<div class="pair">
+  <figure><figcaption>75% (720 by 471)</figcaption><img src="main-light-075.png" alt="The plugin at 75%" style="width:37.5%"></figure>
+  <figure><figcaption>200% (1920 by 1256), shown small. Open the file to see it at full size.</figcaption><img src="main-dark-200.png" alt="The plugin at 200%"></figure>
+</div>

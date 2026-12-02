@@ -70,13 +70,20 @@ These never change. Saved projects in every DAW find Split Mix by them.
 
 ## Screen
 
+Confirmed in phase 3 (2026-12-02). The code is in `src/ui/`.
+
 | Piece | Choice | Why |
 |---|---|---|
-| Drawing | JUCE components with vector drawing (candidate) | The mockup's icons are simple paths that redraw from a value. The same math moves to C++. |
-| Soft shadows | Drawn once into images for each theme and window size, then reused (candidate) | Blurred shadows are slow when drawn on every frame, and JUCE has no inner shadow of its own. Meters, fills and icons are drawn on top as plain shapes. Phase 3 measures the cost. |
-| Fonts | Outfit and Unbounded, bundled | Both have the SIL Open Font License. |
-| Scaling | One layout at 960 by 628, scaled from 75% to 200%. Only the sizes that fit on the screen are offered. | Matches the mockup, and gives big targets on a touch screen. |
-| Keyboard focus | Taken only when the user tabs in | A plugin that takes focus on a click can swallow the DAW's space bar. |
+| Drawing | JUCE components with vector drawing. `Screen` lays every part out once on the mockup's 960 by 628 grid, with places measured in the mockup. | The mockup's icons are simple paths that redraw from a value. `Icons.cpp` holds the same math in C++. |
+| Soft shadows | Each shadow is blurred once into an image, for its size, its colors and the screen's pixel scale, and reused (`Shadows.cpp`). Fills, icons and text are drawn on top as plain shapes. | Blurred shadows are slow, and JUCE has no inner shadow of its own. Measured in phase 3: a full redraw of 1920 by 1256 pixels takes 9 ms with the saved images and 82 ms without them. |
+| Shadow room | A part's bounds are bigger than the shape the user sees, and every part is a direct child of `Screen`. | A raised tile's shadow falls up to 30 points outside the tile. A parent would cut it off. |
+| Fonts | Outfit (300, 400, 500, 600) and Unbounded Light, bundled as TTF | Both have the SIL Open Font License. |
+| Scaling | One layout at 960 by 628. The window applies one scale transform, from 75% to 200%. Only the sizes that fit on the screen are offered. | Matches the mockup, and gives big targets on a touch screen. Text and icons stay sharp at every size, because they are drawn as shapes. |
+| Values | The screen polls the parameters 30 times a second (`Screen::tick`) and redraws what changed. A drag sets its parameter through the DAW, as one gesture. | It follows automation, a loaded project and the DAW's own panel with no listener on the audio thread. |
+| Keyboard focus | A click never gives a control the keyboard. When the window gets the keyboard, the screen itself takes it and uses no key, so the space bar goes on to the DAW. The Tab key then steps into the controls. | A plugin that takes focus on a click can swallow the DAW's space bar. `EDITOR_WANTS_KEYBOARD_FOCUS` stays `FALSE`, so in VST3 and AU the DAW keeps every key anyway. |
+| Settings on this computer | Theme and window size, in `Noise Meld/Split Mix.settings` in the user's settings folder (`LocalSettings`) | They are the same in every project, so they are not saved with the DAW project. |
+| Extra output switches | Three on and off values saved with the project, not DAW parameters. An output plays when the DAW shows it and its switch is on. | Michael's choice, 2026-12-02. In AU and CLAP the outputs are always there, so the switch is the only way to turn one off. |
+| Meters | The engine keeps the loudest sample of each channel in four atomics. The screen takes them 30 times a second. | Nothing on the audio thread waits. |
 
 ## Building and checking
 
@@ -85,6 +92,7 @@ These never change. Saved projects in every DAW find Split Mix by them.
 | Automatic builds | GitHub Actions, on Mac, Windows and Linux | Every change is built on all three. |
 | Plugin check | pluginval 1.0.4 at strictness 5 on every build (VST3, and the AU on the Mac), `auval` for the AU, clap-validator 0.4.1 for the CLAP on Linux | Free tools that load a plugin the way a strict DAW does. Locally, the phase 1 build also passed pluginval at strictness 10. |
 | Parameter guard | `tests/ParameterListTest.cpp`, run by `ctest` on every build | It compares the parameter list, and the order Logic sees for the AU, with `tests/*.golden.txt`. Saved automation depends on both. |
+| Screen test | `tests/UiTests.cpp`, run by `ctest` on every build | It builds the screen with no window and sends it touches: the mix bar rules, every control, the sheets and Help mode. With `--shots <folder>` it saves pictures of the screen, and with `--cost` it times the drawing. |
 | Test machines | Mac mini M2 Pro (Bitwig, Reaper), Lenovo (Windows), Dell (Debian) | Michael's own machines. |
 
 ## Installers

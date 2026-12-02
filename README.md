@@ -6,16 +6,19 @@ It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's 
 
 ## Status
 
-Phase 1 of 6 is built: an empty Split Mix that loads in a DAW and passes the sound through unchanged. See `cycles/2026-12-01-first-release/summary.md` for where things stand.
+Phases 1 to 3 of 6 are built: Split Mix makes its sound, and it has its screen. The user's own plugins, presets, MIDI learn and installers come next. See `cycles/2026-12-01-first-release/summary.md` for where things stand.
 
 ## Where things are
 
 | Place | What is in it |
 |---|---|
-| `src/` | The plugin's code. |
-| `tests/` | The test that guards the DAW parameter list. |
-| `resources/` | The fonts and the logo built into the plugin. |
-| `libs/` | JUCE and the CLAP add-on, as git submodules. |
+| `src/` | The plugin's code: the parameters and the processor. |
+| `src/engine/` | The sound: the three layers, the amp, the room and Level match. |
+| `src/ui/` | The screen: the mix bars, the tiles, the sheets and Help. |
+| `tests/` | The tests: the DAW parameter list, the sound engine and the screen. |
+| `tools/` | The renderer and the scripts that make the test sounds. |
+| `resources/` | The fonts, the logo and the test sounds built into the plugin. |
+| `libs/` | JUCE, the CLAP add-on and the amp engine, as git submodules. |
 | `design/mockup/built/` | The design as web pages you can open and use. Start with `1-plugin.html`. |
 | `design/` | The mockup's source, the logo file and the record of sounds we may ship. |
 | `cycles/` | One dated folder per job, with the plan, the phase briefs, the logs and the reviews. |
@@ -33,6 +36,12 @@ cd split-mix
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build
+```
+
+To save pictures of the screen, in both themes and with every sheet open:
+
+```
+build/SplitMixUiTests_artefacts/Release/SplitMixUiTests --shots pictures
 ```
 
 On a Mac, `scripts/install-local.sh` copies the plugins into `~/Library/Audio/Plug-Ins` and the app into `~/Applications`. On Linux, the libraries JUCE needs are listed in `libs/JUCE/docs/Linux Dependencies.md`.
