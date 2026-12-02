@@ -15,6 +15,7 @@ Version 1.0 is free and open source. It runs as VST3, AU and CLAP, and as a stan
 
 ## Later, in no fixed order
 
+- A Quality setting (oversampling), if the phase 2 measurement shows that the built-in amp needs it.
 - Typing exact values into a control.
 - An iPad and iPhone app. Apple does not let a plugin load other plugins there, so this is its own app. The standalone app in version 1 is the first step.
 - A Pro Tools (AAX) version. It needs Avid's kit and paid signing, and its license does not fit open source as it stands.

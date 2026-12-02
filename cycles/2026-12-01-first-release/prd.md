@@ -59,6 +59,7 @@ No plugin code exists yet. The repo holds the design and the product notes.
 - **Typing a value with the keyboard:** a press and hold opens a sheet with exact minus and plus steps. Typing a number comes later.
 - **A price, license keys or a store:** version 1 is free. A button in the About box takes gifts.
 - **A post-fader choice for the room:** the room always hears the amp before the Amp bar.
+- **An oversampling or Quality setting:** phase 2 measures the false tones (aliasing) of the built-in amp first. A setting is added only if they are a problem.
 - **Surround sound:** version 1 is mono and stereo.
 - **Update checks, accounts and usage tracking:** the plugin never goes online.
 - **A web page for the plugin:** that is a job for the Noise Meld website repo.
@@ -253,10 +254,12 @@ Split Mix makes its sound. Everything is driven from the DAW's own parameter pan
 - The room hears the amp before the Amp bar, with the choice to add the clean sound.
 - Extra outputs for each layer.
 - The session saves and comes back with the DAW project.
+- A measurement of the false tones (aliasing) that the built-in amp adds at high Drive, written in `log.md` with pictures, so Michael can decide on a Quality setting.
 
 ### What phase 2 does NOT include
 
 - The real screen. Controls are turned from the DAW's parameter panel.
+- An oversampling or Quality setting. This phase only measures.
 - The user's own plugins and files.
 - The final built-in sounds. Test sounds made in house stand in until permissions are settled.
 
