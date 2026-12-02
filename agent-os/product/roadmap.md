@@ -12,7 +12,7 @@ The cycle `cycles/2026-12-01-first-release/` builds it in six phases, plus phase
 5. **Presets, MIDI and settings.** Presets as files, undo and redo, A and B, MIDI learn, the About box and the final built-in sounds.
 6. **Installers and release.** One installer per system, and the code made public.
 
-Version 1.0 is free and open source. It runs as VST3, AU and CLAP, as LV2 on Linux, and as a standalone app. It has a support link, not a price. The Mac and Windows installers are signed.
+Version 1.0 is free and open source. It runs as VST3, AU and CLAP, as LV2 on Linux, and as a standalone app. It has no price: it is on Gumroad as pay what you want, from $0 (Michael, 2026-12-02), and on the GitHub releases page. The Mac and Windows installers are signed.
 
 ## Later, in no fixed order
 
@@ -21,7 +21,7 @@ Version 1.0 is free and open source. It runs as VST3, AU and CLAP, as LV2 on Lin
 - Loading CLAP and LV2 plugins in the slots.
 - More built-in amps and rooms.
 - A paid version. The open source license allows a price. A closed version, with code that is not public, needs a JUCE license first.
-- A page for Split Mix on noisemeld.com.
+- A plugins page on noisemeld.com, with Split Mix on it (Michael, 2026-12-02). A job for the website repo. Michael's model is Riverflux Audio: a page per plugin whose Download button goes to a free Gumroad listing.
 - A third look: Screen with a light Mix panel, so in the light theme only the display stays dark (Michael's idea, 2026-12-02). The picture is `cycles/2026-12-01-first-release/phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`. Since phase 3b a look is a palette in `src/ui/Theme.cpp` plus a few branches in the `box::` functions, so this is a small job. The mockup comes first.
 
 ## Possibly later

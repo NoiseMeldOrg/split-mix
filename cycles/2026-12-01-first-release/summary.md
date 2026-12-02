@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 3b built and reviewed (pass with nice-to-haves, 2 rounds), waiting for Michael's go (2026-12-02). Code `d601405`. Log: [phases/3b-filter-meters-look/log.md](phases/3b-filter-meters-look/log.md). Review: [phases/3b-filter-meters-look/review.md](phases/3b-filter-meters-look/review.md).
-**Next step:** Michael says go, fix first, or stop. Before go he can hear the Filter in Bitwig: restart Bitwig (the new build is installed in `~/Library/Audio/Plug-Ins`). Check GitHub run 46967554579 (started by hand on the warm Windows cache) for the Windows build time, the last open "Done when" item; write its time in the log. On go: "review the newest cycle and start phase 4".
+**Status:** Phase 4 building (2026-12-02). Michael said go on the plan. The plan is [phases/4-your-own-plugins/plan.md](phases/4-your-own-plugins/plan.md).
+**Next step:** Build phase 4 in the plan's order (mockup, scanner, engine, plugin side, screen, tests), write `log.md`, then the review.
 
 ## Goal
 
@@ -14,8 +14,8 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
 3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
-   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - built, reviewed, waiting for go ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
-4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
+   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - done, go given 2026-12-02 ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
+4. [Your own plugins and files](phases/4-your-own-plugins/) - building ([plan](phases/4-your-own-plugins/plan.md))
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
 
@@ -91,6 +91,12 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-02 (phase 3b mockup): In the Screen look's light theme, the Mix panel and the display are charcoal (`#2B2E36`, gray edges), not near-black (Michael found the black too much; he chose this over a light Mix panel). The dark theme keeps its near-black screens. The value windows in the light theme are charcoal too (`#2B2E36`; `#20232A` on the Mix screen), for the same reason (Michael, later the same day).
 - 2026-12-02 (phase 3b review): With Level match on, the level stays matched when the Filter moves, as for Tone, Cab and the room controls (Michael: "if I was mixing, I would want the level matched always"). It catches up over about 3 seconds; a faster catch-up for all of those can come later.
 - 2026-12-02 (phase 3b review): A tap on the Level match switch hands its gain over: switched off, Output takes over the gain Level match was adding; switched on, Output gives it back. So the level does not jump. Always, with no setting (Michael's choice). Only a tap on the screen does this; a DAW automating the switch stays a plain switch. Output's range (−24 to +12 dB) can leave a small jump. This changes "Level match never changes Output" for that one moment.
+- 2026-12-02 (phase 3b gate): Michael said go on phase 3b. The Windows build time from run 46967554579 was not written in the log before go.
+- 2026-12-02 (phase 4 plan): A loaded file (amp capture, room recording, cab file) is copied inside the DAW project, so the project works after the file moves and on another computer (Michael's choice, against keeping only the path).
+- 2026-12-02 (phase 4 plan): The plugin list's search box takes keys while the user types, also in VST3 and CLAP on the Mac. Closing the list or a tap elsewhere gives the keys back to the DAW. This is the one exception to "in VST3 and CLAP the plugin takes no key" (Michael's choice).
+- 2026-12-02 (phase 4 plan): Drive compensation for the user's own amp plugin: Level match measures the plugin's level curve with a short-lived second copy in the background, and again after the plugin's own controls stop moving, so Drive is matched at once. A plugin that cannot be measured falls back to the slow 3 s catch-up (Michael first chose to measure, then said "do what is best for the mixer").
+- 2026-12-02: Split Mix goes on a Gumroad page, free, pay what you want ($0 minimum). The About box's Support button and the README link there; the installers stay on the GitHub releases page too. This answers "which service takes the gifts" and replaces "no pay box" (Michael's choice). His model is Riverflux Audio (`riverfluxaudio.com/relic`): a page on its own site whose Download button goes to a free Gumroad listing, with a side panel for version, price, formats and systems. For phases 5 and 6.
+- 2026-12-02: A plugins page on the Noise Meld website, some day (Michael). It is a job for the website repo, on the roadmap's "Later" list.
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
@@ -147,7 +153,8 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - Built-in rooms and cabinets: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
 - Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.
 - Mac signing: which Apple Developer team signs the installer? Needed by phase 6. Waiting on Michael.
-- Which service takes the gifts for the support link (for example GitHub Sponsors, Ko-fi or Patreon)? Needed by phase 5. Waiting on Michael.
+- The Gumroad page: Michael makes it (account, listing, price "$0+"). Phase 5 needs its link for the About box and the README.
+- **For phase 6 (Mac signing):** the plugin scanner helper must be signed with the entitlement `com.apple.security.cs.disable-library-validation`. Without it, a notarized helper can load no one else's plugins, and every plugin would be skipped.
 - The repo is private until phase 6, and a private repo has limited build time on GitHub. Only code changes start a build; since phase 3 a full run costs about 5 Mac, 51 Windows and 13 Linux minutes. Watch the minutes. The Windows job keeps no compiled files between runs; fixing that would save most of it.
 
 - MIDI into an effect plugin does not work the same in every DAW. Check what Bitwig, Reaper and Logic need. For the agent in phase 5.

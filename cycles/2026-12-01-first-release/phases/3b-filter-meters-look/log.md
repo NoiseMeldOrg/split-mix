@@ -117,4 +117,5 @@ After these: `ctest` 3 of 3, the screen 199 of 199 checks, no warnings.
 ## GitHub Actions
 
 - Run 46952284350 (`ec44a31`): **Mac, Windows and Linux all passed** their tests and pluginval (the reviewer checked it). Windows took 34.5 minutes, but its cache never ran (fixed above).
-- The run after the review fixes fills the Windows cache. The one after that shows the usual Windows time.
+- The run after the review fixes filled the Windows cache (run 46961199808, 32.5 minutes).
+- Run 46967554579, started by hand on the warm cache: **Windows took 22 minutes** (20:49 to 21:11 UTC), Mac 4 and Linux 10.5. The goal was 25 minutes or less. Written after Michael's go, at the start of phase 4.
