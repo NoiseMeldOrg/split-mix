@@ -130,6 +130,7 @@ const B={
 };
 const PLUG=[['Crystalline','Baby Audio',0],['Decimort 2','D16 Group',0],['Dirt','Baby Audio',0],['Guitar Rig 7','Native Instruments',2.9],['Obliterate','Newfangled Audio',0],['Raum','Native Instruments',0],['Saturate','Newfangled Audio',1.5],['SpaceBlender','Soundtoys',0],['Spectre','Wavesfactory',0],['SSL Native FlexVerb','Solid State Logic',0],['UADx Pure Plate Reverb','Universal Audio',0.6],['UADx Showtime 64 Tube Amp','Universal Audio',0.7]].map(p=>({name:p[0],maker:p[1],lat:p[2]}));
 const RECENT={amp:['UADx Showtime 64 Tube Amp','Guitar Rig 7'],room:['Crystalline','SpaceBlender']};
+const SKIPPED=['Old Fuzz','Broken Verb'];
 const FACTORY=[['Warm tweed, small room',false],['Clean with a little air',false],['Big amp, big hall',false],['Dry amp only',true],['Synth through a combo',true]];
 const LICENSES=[['JUCE 9','The plugin framework','AGPLv3'],['Neural Amp Modeler Core','The built-in amp engine','MIT'],['Eigen','Math for the amp engine','MPL 2.0'],['VST3 SDK','The VST3 format','MIT'],['CLAP','The CLAP format','MIT'],['Outfit and Unbounded','The fonts','SIL Open Font License']];
 const KNOBNAMES=['Gain','Bass','Middle','Treble','Presence','Master','Bright','Mic distance'];
@@ -545,7 +546,9 @@ function plugin(el,opt={}){
       const row=p=>rowp(p.name,p.maker,p.lat?'adds '+p.lat+' ms':'',is('plugin',p.name),`data-p="${p.name}"`);
       const rec=PLUG.filter(p=>RECENT[k].includes(p.name)&&hit(p)), all=PLUG.filter(hit);
       if(!all.length) return `<p class="note" style="padding:16px 14px">No plugin has that name.</p>`;
-      return (rec.length&&!q?`<div class="grp-t">Used lately</div><div class="list">${rec.map(row).join('')}</div>`:'')+`<div class="grp-t">All plugins</div><div class="list">${all.map(row).join('')}</div>`;};
+      /* A plugin that crashed while it was checked is skipped and remembered. Look for plugins again tries it once more. */
+      const skip=SKIPPED.length&&!q?`<p class="note skipped">${SKIPPED.length===1?'1 plugin was':SKIPPED.length+' plugins were'} skipped, because ${SKIPPED.length===1?'it':'they'} crashed while ${SKIPPED.length===1?'it was':'they were'} checked: ${SKIPPED.join(', ')}. Look for plugins again tries ${SKIPPED.length===1?'it':'them'} once more.</p>`:'';
+      return (rec.length&&!q?`<div class="grp-t">Used lately</div><div class="list">${rec.map(row).join('')}</div>`:'')+`<div class="grp-t">All plugins</div><div class="list">${all.map(row).join('')}</div>`+skip;};
     let body='';
     if(tab===0) body=`<div class="list" style="margin-top:10px">${B[k].map((p,i)=>rowp(p.name,p.note,'',is('builtin',p.name),`data-i="${i}"`)).join('')}</div>`;
     else if(tab===1) body=S.scan?`<div class="scan">Looking for the plugins on this computer. 124 of 310 checked.<div class="pb inset"><i></i></div><p class="note" style="padding:12px 0 0">A plugin that crashes while it is checked is skipped, and your DAW stays up.</p></div>`
