@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 2 built and reviewed (pass with nice-to-haves, 2 rounds). Waiting for Michael's go and his answer on a Quality setting.
-**Next step:** Michael says go, fix first, or stop, and answers the Quality question (see phase 2's `log.md`, "Aliasing"). On go, in a fresh session in this repo, say "review the newest cycle and start phase 3".
+**Status:** Phase 2 done (pass with nice-to-haves, 2 rounds). Michael said go on 2026-12-02. Phase 3 is next.
+**Next step:** In a fresh session in this repo, say "review the newest cycle and start phase 3".
 
 ## Goal
 
@@ -12,7 +12,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 ## Phases
 
 1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
-2. [Sound engine](phases/2-sound-engine/) - built, reviewed, waiting for go ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
+2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
 3. [The screen](phases/3-the-screen/) - not started
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
@@ -70,6 +70,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: Michael said go on phase 1, with its open "Done when" checks (CLAP in Bitwig, Reaper, a mono track, his synth by ear) still his to do.
 - 2026-12-01: Michael also likes the look of two plugins: SAWW by Syndicate Audio (with deadmau5) and Generate by Newfangled Audio. Both are installed on the Mac mini. Later the same night he added a third for theming: Tim Exile's Finalist 2. They are inspiration for phase 3, not a change to the locked mockup: show Michael anything worth borrowing as a mockup change first. Do not copy any one's look.
 - 2026-12-01 (phase 2): The built-in amp converts the sample rate when the DAW is not at 48 kHz: no delay at 48 kHz, 27 samples at 44.1 kHz, reported to the DAW, with the clean sound waiting (Michael's choice). This changes the locked detail "the built-in amp adds no delay" to "at 48 kHz".
+- 2026-12-02 (phase 2 gate): No Quality setting in version 1 (Michael's choice). Phase 5 measures the false tones (aliasing) again with the final amp captures. Normal synth notes are 50 dB or more down; very high, bright notes at full Drive are −16 to −30 dB.
 - 2026-12-01 (phase 2): Each extra output carries exactly what its layer adds to the main mix, after its bar, Pan, Width, Mute, Solo, Level match and Output (Michael's choice).
 - 2026-12-02 (phase 2): Level match measures slowly (3 s) and predicts the mix sample by sample from the bars and from each amp voice's measured level curve, so bar and Drive moves are matched at once and it never pumps. The method is in `agent-os/product/tech-stack.md`.
 - 2026-12-02 (phase 2): Test sounds are made in house by `tools/test-sounds/` (a test amp written in code, captured with the NAM trainer; rooms and cabinets made by code). Listed in `design/content-permissions.md`.
@@ -103,7 +104,6 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - The Linux build runs on Ubuntu 24.04, so its files may not load on an older Linux such as the Dell's Debian. Build in an `ubuntu:22.04` container. For the agent in phase 6.
 - Reaper may show many "MIDI CC" parameters on the VST3. JUCE adds them because Split Mix takes MIDI. Phase 5 decides whether MIDI learn needs them.
 
-- Quality setting: the phase 2 measurement is in its `log.md` ("Aliasing"). False tones are 50 dB or more down for normal synth notes, and −16 to −30 dB for very high, bright notes at full Drive. The builder recommends no setting in version 1 and a new measurement with the final captures in phase 5. Waiting on Michael.
 - Level match after a Cab or Tone change on a pushed amp takes a few seconds to settle (up to −6 dB at first for Cab off at Drive +24). Fix later by measuring a curve per cabinet and counting the Tone filter. For phase 3 or 5; Michael may hear it first.
 - Phase 3 needs In and Out meters with clip lights; the engine has no meters yet (see the phase 2 log).
 - Real touch, the cost of the shadows in JUCE, sharp text at 75% and keyboard focus in a DAW are untested. For the agent in phase 3.
