@@ -18,11 +18,11 @@ Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3
 
 - **Three layers from one sound.** The sound splits into Clean, Amp and Room. There is one amp. The room hears the amp before the Amp bar (pre-fader), and a chip on the screen says so.
 - **Mix bars.** One tall bar per layer, from 0 to 100%. Touch a bar to set it, or slide one finger across all three.
-- **Mute and Solo.** Each layer has a Mute and a Solo button under its bar, to check one layer fast.
+- **Mute and Solo.** Each layer has a Mute and a Solo button under its bar. They change only the mix: a muted layer keeps running, so the room still hears a muted amp.
 - **Level match.** On by default. The output is as loud as the input, however the bars, the Drive and the Tone controls move. A switch turns it off.
 - **Input and Output.** Input trims the level of the whole plugin, before the split. Output sets the final level. The In and Out meters each have a clip light.
 - **Built-in amp and room.** A neural amp and a room are built in, with about six voices each. No other plugin is needed, and they add no delay.
-- **Controls for the amp and the room.** The Amp panel has Drive, Tone and Cab. The Room panel has Size, Distance and Tone. They shape the built-in sounds, and most of them work with the user's own plugins too.
+- **Controls for the amp and the room.** The Amp panel has Drive, Tone and Cab. The Room panel has Size, Distance and Tone. They shape the built-in sounds, and most of them work with the user's own plugins too. Each panel has a switch that turns it off.
 - **Your own plugins and files.** Either slot can hold the user's own plugin, an amp capture file or a room recording. Open shows the plugin's own window.
 - **Stays in time.** The clean sound waits so it lines up with the amp. Split Mix tells the DAW its total delay.
 - **DAW and MIDI control.** Every main control is a plugin parameter. MIDI learn is built in. Eight link knobs per loaded plugin let the DAW reach inside it.
@@ -182,7 +182,8 @@ Related to: Slot.
 - Each layer keeps its own level. With Level match on, the output is as loud as the input after the Input trim, however the bars, the Drive and the Tone controls move.
 - The room hears the amp before the Amp bar (pre-fader). The Amp bar and Amp Mute do not change the room. A chip between the two panels says what the room hears, and a tap on it adds the clean sound.
 - The In and Out meters each have a clip light. It turns red when the level is too hot and stays red until it is tapped.
-- Mute wins over Solo. When any layer is soloed, only soloed layers play.
+- Mute and Solo change only the mix. A muted layer keeps running. More than one layer can be soloed, and then only the soloed layers play. Mute wins over Solo.
+- The Amp panel and the Room panel each have an on and off switch. Off stops that processor, and its mix bar dims and says Off. With the Amp off, the room hears the clean sound, so Split Mix also works as clean plus room.
 - The parameters a DAW sees: three levels, three mutes, three solos, Input, Output, Level match, Amp drive, Amp tone, Cab, Room size, Room distance, Room tone, Amp on, Room on, what the room hears, built-in amp choice, built-in room choice, Amp knobs 1 to 8 and Room knobs 1 to 8.
 - Each of the two panels is in one of these states: built in, your plugin, from a file, off, empty or missing.
 - Working names for the built-in amps: Tweed combo, Black panel clean, British crunch, Chime top boost, High gain stack, Bass tube head. For the rooms: Small studio, Wood room, Tiled room, Garage, Large hall, Stairwell. The cabinets are 1x12, 2x12 and 4x12.
@@ -234,6 +235,7 @@ Split Mix makes its sound. Everything is driven from the DAW's own parameter pan
 - The built-in neural amp, with at least two test voices.
 - The built-in room, with at least two test rooms.
 - Level, Mute and Solo for each layer.
+- On and off for the amp and for the room. With the amp off, the room hears the clean sound.
 - Input, Output and Level match.
 - The amp controls: Drive, Tone and Cab, with at least two test cabinets.
 - The room controls: Size, Distance and Tone.
@@ -266,7 +268,7 @@ The plugin gets its face: the design in `design/mockup/`, working, in light and 
 - Input and Output tiles, with meters and clip lights.
 - The chip between the two panels that says what the room hears.
 - Icons that redraw as values change, and a value bubble while a control moves.
-- The Amp panel and the Room panel: the name of the sound with arrows to step through the built-in ones, a list to choose from, an on and off dot, and three control tiles each.
+- The Amp panel and the Room panel: the name of the sound with arrows to step through the built-in ones, a list to choose from, an on and off switch, and three control tiles each.
 - Light and dark themes. Tapping the Noise Meld logo switches them.
 - A window that scales from 75% to 200% and remembers its size.
 - A settings sheet with what already works: extra outputs, what the room hears, window size and theme.

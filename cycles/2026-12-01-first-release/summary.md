@@ -48,6 +48,8 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: The room's feed is pre-fader: the room hears the amp before the Amp bar. A chip between the two slots says so, and a tap on it adds the clean sound (Michael asked for this to be clear on the screen).
 - 2026-12-01: The amp and the room each get a panel with three controls. Amp: Drive, Tone and Cab. Room: Size, Distance and Tone. Drive moved out of the In column (Michael expected controls for the amp sim, the cab and the reverb, and Drive belongs with the amp).
 - 2026-12-01: Cab is a speaker cabinet stage after the amp, so the built-in amp voices are captures of the amp alone. Loading the user's own amp plugin turns Cab off (most amp plugins have their own cabinet).
+- 2026-12-01: Mute and Solo change only the mix, and stay under each bar. The Amp and Room panels each get a real on and off switch in place of the small dot. Off stops that processor, and its bar says Off. With the Amp off, the room hears the clean sound (Michael asked how these should work. Mix buttons and processor switches do different jobs, so they look different).
+- 2026-12-01: The third layer keeps the name Room, not Space (it is the engineer's word for a room microphone, and it fits the story: clean, amp, room).
 - 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
 
 ## What went wrong

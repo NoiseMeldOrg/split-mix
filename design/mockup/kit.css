@@ -117,6 +117,11 @@
 .unit.off .pw i{ background:var(--muted)!important; box-shadow:none!important; }
 .unit.empty .uname{ color:var(--muted)!important; font-weight:400!important; }
 .unit.missing .uname{ color:#E5484D!important; }
+/* The on and off switch of a panel, in the panel's color */
+.unit .pwr{ flex:none; width:42px; height:24px; border-radius:12px; }
+.unit .pwr i{ width:18px; height:18px; border-radius:9px; top:3px; left:3px; }
+.unit .pwr.on i{ left:21px; background:var(--amp); }
+.unit.room .pwr.on i{ background:var(--room-line); }
 /* The chip between the panels says what the room hears, and that the feed is pre-fader */
 .feed{ display:flex; align-items:center; justify-content:space-between; gap:6px; height:26px; padding:0 5px 0 10px!important; border-radius:13px;
   font-size:11.5px!important; box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
@@ -132,7 +137,7 @@
 .match{ display:flex; align-items:center; gap:9px; font-size:13px!important; font-weight:500!important; height:30px; }
 .sw{ width:46px; height:26px; border-radius:13px; position:relative; display:block; box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
 .sw i{ position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:10px; background:var(--tile); box-shadow:2px 2px 5px var(--lo); transition:left .15s, background-color .15s; }
-.sw.on i{ left:23px; background:var(--amp); }
+.sw.on i{ left:23px; background:var(--ink); }
 .bars{ flex:1; min-height:0; display:flex; justify-content:space-around; align-items:stretch; padding:6px 2px 0; touch-action:none; cursor:ns-resize; }
 .barc{ display:flex; flex-direction:column; align-items:center; gap:8px; width:98px; }
 .bt{ flex:1; width:92px; border-radius:24px; position:relative; }
@@ -152,6 +157,9 @@
 .barc .lab{ font-size:14px; font-weight:500; text-align:center; }
 .barc.muted .fill{ filter:grayscale(1); opacity:.3; }
 .barc.muted .ic{ opacity:.28; }
+/* The amp or the room is switched off */
+.barc.poff .fill{ filter:grayscale(1); opacity:.16; }
+.barc.poff .ic{ opacity:.2; }
 
 /* Sheets */
 .sheet-wrap{ position:absolute; inset:0; background:rgba(10,11,14,.28); display:none; place-items:center; z-index:10; }

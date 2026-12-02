@@ -18,6 +18,7 @@ Open the pages in a web browser. They work with a mouse and with touch.
 - **Layout:** In, then the Amp panel above the Room panel, then Mix, then Out. Left to right, in the order the sound travels. 960 by 628 at 100%, scaling from 75% to 200%.
 - **Mix:** three tall bars, Clean, Amp and Room. Touch sets a bar. A sweep across sets all three. Mute and Solo sit under each bar.
 - **Gain:** Input trims the whole plugin before the split. Drive, in the Amp panel, pushes only the amp. Output is last. The In and Out meters each have a clip light.
+- **Mute, Solo and the switches:** Mute and Solo change only the mix. Each of the two panels has an on and off switch that stops its processor. With the Amp off, the room hears the clean sound.
 - **Amp panel:** Drive, Tone and Cab. Cab is off, 1x12, 2x12 or 4x12, and turns off when the user loads their own amp plugin.
 - **Room panel:** Size, Distance and Tone. Size is dim when the user loads their own reverb plugin.
 - **Room feed:** the room hears the amp before the Amp bar (pre-fader). A chip between the two panels says so, and a tap on it adds the clean sound.

@@ -141,12 +141,13 @@ function paintCtl(c,S){const k=c.dataset.k, v=S[k], t=T[k].text(v);
 
 /* One panel for the amp and one for the room: what is loaded, and three controls. */
 const unitTpl=(k,live)=>`<section class="panel unit ${k}" data-s="${k}">
-  <div class="ph"><h3><i class="dot"></i>${UNIT[k].title}</h3><span class="meta"></span><button class="pw" aria-label="Turn the ${k} on or off"><i></i></button></div>
+  <div class="ph"><h3><i class="dot"></i>${UNIT[k].title}</h3><span class="meta"></span><button class="sw pwr" role="switch" aria-label="Turn the ${k} on or off"><i></i></button></div>
   <div class="sel"><div class="bar"><button class="chev" data-a="prev" aria-label="Previous built-in ${k}">${UI.left}</button><button class="uname" data-a="chg" aria-label="Choose the ${k}"></button><button class="chev" data-a="next" aria-label="Next built-in ${k}">${UI.right}</button></div><button class="pill open" data-a="open">Open</button></div>
   <div class="row3">${UNIT[k].tiles.map(t=>ctlTpl(t,live)).join('')}</div>
 </section>`;
 function paintUnit(u,S){const k=u.dataset.s, s=S.slots[k];
   u.classList.toggle('off',!s.on); u.classList.toggle('empty',s.state==='empty'); u.classList.toggle('missing',s.state==='missing');
+  const pw=u.querySelector('.pwr'); pw.classList.toggle('on',s.on&&s.state==='loaded'); pw.setAttribute('aria-checked',s.on&&s.state==='loaded');
   u.querySelector('.uname').textContent=s.state==='empty'?UNIT[k].none:s.name;
   u.querySelector('.meta').textContent=s.state==='empty'?'Tap the name to load one':s.state==='missing'?'Not installed. Tap the name.':!s.on?'Off':
     s.src==='builtin'?'Built in':s.src==='file'?'From a file':(s.maker+(s.lat?`, ${s.lat} ms`:''));
@@ -209,17 +210,18 @@ function plugin(el,opt={}){
     $$('.io .ctl').forEach(c=>paintCtl(c,S));
     $$('.unit').forEach(u=>paintUnit(u,S));
     $$('.barc').forEach(c=>{const k=c.dataset.k, v=S.lv[k];
-      c.classList.toggle('muted',!audible(k));
+      const off=k!=='clean'&&!slotOn(k);
+      c.classList.toggle('muted',!audible(k)); c.classList.toggle('poff',off);
       c.querySelector('.fill').style.height=(v*100)+'%';
       c.querySelector('.ic').innerHTML=IC[k](v);
-      c.querySelector('small').textContent=fmtPct(v);
+      c.querySelector('small').textContent=off?'Off':fmtPct(v);
       c.querySelector('.bt').setAttribute('aria-valuetext',fmtPct(v));
       c.querySelector('.m').classList.toggle('on',S.mute[k]); c.querySelector('.m').setAttribute('aria-pressed',S.mute[k]);
       c.querySelector('.s').classList.toggle('on',S.solo[k]); c.querySelector('.s').setAttribute('aria-pressed',S.solo[k]);
     });
     $('.match .sw').classList.toggle('on',S.match); $('.match').setAttribute('aria-checked',S.match);
     meter('.in',-18+inDb(S.input)); meter('.out',outDb());
-    $('.feed .ft').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg>`+(S.feed?'Room hears the amp and the clean sound':'Room hears the amp');
+    $('.feed .ft').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg>`+(!slotOn('amp')?'Room hears the clean sound':S.feed?'Room hears the amp and the clean sound':'Room hears the amp');
     $('.pname').textContent=PRESETS[S.preset];
   }
 
@@ -344,7 +346,7 @@ function plugin(el,opt={}){
   });
 
   ['in','out'].forEach(k=>{$('.'+k+' .clip').onclick=()=>{S.clip[k]=false; paint();};});
-  $('.feed').onclick=()=>{S.feed=S.feed?0:1; paint(); toast(S.feed?'The room now hears the amp and the clean sound':'The room now hears the amp only');};
+  $('.feed').onclick=()=>{ if(!slotOn('amp')){toast('The amp is off, so the room hears the clean sound'); return;} S.feed=S.feed?0:1; paint(); toast(S.feed?'The room now hears the amp and the clean sound':'The room now hears the amp only');};
   $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; paint();};
   $('.match').onclick=()=>{S.match=!S.match; paint(); toast(S.match?'Level match on: the mix stays at the same loudness':'Level match off: higher bars make a louder mix');};
   $('.prev').onclick=()=>{S.preset=(S.preset+PRESETS.length-1)%PRESETS.length; paint();};
@@ -355,7 +357,8 @@ function plugin(el,opt={}){
   wrap.addEventListener('pointerdown',e=>{if(e.target===wrap) close();});
   $$('.unit').forEach(u=>{const k=u.dataset.s;
     u.addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; const s=S.slots[k];
-      if(b.classList.contains('pw')){s.on=!s.on; paint(); toast((k==='amp'?'Amp':'Room')+(s.on?' on':' off, so that layer is silent')); return;}
+      if(b.classList.contains('pwr')){ if(s.state!=='loaded'){picker(k); return;} s.on=!s.on; paint();
+        toast(k==='amp'?(s.on?'Amp on':'Amp off. The room now hears the clean sound.'):(s.on?'Room on':'Room off, so that layer is silent')); return;}
       const a=b.dataset.a;
       if(a==='chg') picker(k);
       else if(a==='open') toast('Opens the '+s.name+' window');
