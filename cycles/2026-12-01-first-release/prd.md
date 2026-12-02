@@ -213,7 +213,7 @@ Related to: Slot.
 - Presets: a dot marks a preset with unsaved changes. The changes are kept when the user steps to another preset and back. Save on a built-in preset makes a copy.
 - Defaults: no MIDI link exists until the user makes one, and the extra outputs are off.
 - Theme: light, dark or follow the computer. A tap on the Noise Meld logo switches between light and dark.
-- Style: a theme is a set of colors plus a surface style. Flat is the default (Michael's pick, 2026-12-02): flat surfaces, thin edges, strong type, a colored line on top of each panel. Soft, the raised look of phase 3, is the second choice in Settings. The layout and the icons never change.
+- Style: a theme is a set of colors plus a surface style. Screen is the default (Michael's pick, 2026-12-02): a darker body with hard edges, keys on a lip, and the Mix panel and the display as dark screens where the layers glow. Soft, the raised look of phase 3, is the second choice in Settings. The layout and the icons never change.
 - Window size: 75% to 200%, and only the sizes that fit on the screen are offered.
 - The plugin takes keyboard focus only when the user tabs into it, so it never swallows the DAW's space bar.
 - Mute and Solo change only the mix. A muted layer keeps running. More than one layer can be soloed, and then only the soloed layers play. Mute wins over Solo.
@@ -335,12 +335,12 @@ A tap on a bar's name, number or icon changes nothing, and a finger that drifts 
 
 Added by Michael on 2026-12-02, at the phase 3 gate. Split Mix gets a Filter knob for the amp and for the room, meters that read like meters, and a look of its own.
 
-This phase changed these locked details. Michael picked the Flat look on 2026-12-02, and the locked details above are rewritten to match:
+This phase changed these locked details. Michael picked the Screen look on 2026-12-02, and the locked details above are rewritten to match:
 
 - The Amp panel has Filter, Drive, Tone and Cab. Filter takes the place of Low cut.
 - The Room panel has Filter, Size, Distance and Tone.
 - The parameters a DAW sees: "Amp low cut" becomes "Amp filter", and "Room filter" is new.
-- The style. It was soft raised tiles, in the spirit of Baby Audio's Crystalline, and Michael does not want Split Mix to look like those plugins. Flat is the new default; Soft stays as a choice.
+- The style. It was soft raised tiles, in the spirit of Baby Audio's Crystalline, and Michael does not want Split Mix to look like those plugins. Screen is the new default; Soft stays as a choice.
 - The colors of the meters, and of Input and Clean (green, Michael's choice on 2026-12-02).
 - The window: 960 by 736 at 100%, with the display across the top (Michael's choice on 2026-12-02).
 

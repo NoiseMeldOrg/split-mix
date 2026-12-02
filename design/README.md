@@ -1,6 +1,6 @@
 # Design
 
-The look and the behavior of Split Mix, locked on 2026-12-01. Phase 3b changed it on 2026-12-02: the Filter, green, the meters, the live bars, the display across the top, and the Flat style. Build the plugin to match these pages.
+The look and the behavior of Split Mix, locked on 2026-12-01. Phase 3b changed it on 2026-12-02: the Filter, green, the meters, the live bars, the In and Out faders, the display across the top, and the Screen style. Build the plugin to match these pages.
 
 An independent reviewer checked the mockup on the same day. The review and what was done about it are in `reviews/`.
 
@@ -15,7 +15,7 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 | `mockup/built/3-controls-and-slots.html` | Every control at low, middle and high, the states of a mix bar, and the rules behind the controls. |
 | `mockup/built/4-daw-midi-gestures.html` | The seven states of the Amp and Room panels, what the DAW can control, MIDI learn, the standalone app, and every touch and mouse action. |
 | `mockup/built/5-screens-and-flows.html` | Help mode, bypass and a mono track on the main screen. Then the other screens: one layer, one tile, the cabinet, choosing a sound or a plugin, the knobs for the DAW, presets, the settings, About and the licenses. |
-| `mockup/built/6-styles.html` | The two styles side by side, light and dark: Flat, the default, and Soft. A made-up sound moves the meters, the bars, the logo and the display. |
+| `mockup/built/6-styles.html` | The two styles side by side, light and dark: Screen, the default, and Soft. A made-up sound moves the meters, the bars, the logo and the display. |
 
 ## What is locked
 
@@ -24,7 +24,7 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 - **Header:** in one row: the Noise Meld logo, the Split Mix horn and name (a tap opens About), the preset bar, Undo and Redo, A and B, Help, Settings and Bypass. Save is in the preset list.
 - **Mix:** three tall bars, Clean, Amp and Room. Mute and Solo sit under each bar, as two round buttons named M and S, 4 points apart. The Clean icon is a flat line at 0%.
 - **Gain:** Input trims the whole plugin before the split. Drive, in the Amp panel, pushes only the amp. Output is last.
-- **In and Out:** each is a slim fader, 44 wide, beside its meter. The fader shows the gain as a pale fill with a line on top and a mark at 0 dB; its icon sits at its top. Under it, the name ("Input" or "Output") with the gain, and under that the meter's held peak ("Peak −8.0 dB"). The meters each have a clip light.
+- **In and Out:** each is a slim fader, 44 wide, beside its meter. The fader shows the gain as a pale fill with a line on top and a mark at 0 dB; its icon sits at its top. Under it, the name ("Input" or "Output") with the gain, and under that the meter's held peak. The meters each have a clip light.
 - **Level match:** it makes up for the bars, Drive, Tone, Cab and the room controls, so the mix is as loud as the input after the Input trim. It never changes Input or Output. With both at 0 dB, the plugin is as loud as when it is bypassed. It holds still for Mute and Solo, so a soloed layer is heard at its real level in the mix.
 - **Mute, Solo and the switches:** Mute and Solo change only the mix. Each of the two panels has an on and off switch that stops its processor. With the Amp off, the room hears the clean sound.
 - **Amp panel:** Filter, Drive, Tone and Cab, in the order of the sound. Cab is off, 1x12, 2x12, 4x12 or the user's own cab file. Loading the user's own amp plugin turns Cab off. Going back to a built-in amp brings Cab back to what it was.
@@ -38,7 +38,7 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 - **Room feed:** the room hears the amp before the Amp bar (pre-fader). The button between the two panels says so, and a tap on it adds the clean sound.
 - **Logos:** the Split Mix logo is a loudspeaker horn with three sound waves, one per layer. A tap on the Noise Meld logo switches between light and dark.
 - **Icons:** each control's icon redraws over the whole range of its value. The drawing code is `IC` in `mockup/kit.js`.
-- **Style:** a theme is a set of colors (light or dark) plus a surface style. The layout and the icons never change. **Flat** is the default (Michael's pick, 2026-12-02): flat surfaces, 1 point edges, strong type, panel names in small capitals, and a 3 point line in the panel's color on top of each panel (In green, Amp orange, Room blue, Mix and Out the text color). Flat has no blurred shadow. **Soft**, the raised look of phase 3, stays as the second choice in Settings.
+- **Style:** a theme is a set of colors (light or dark) plus a surface style. The layout and the icons never change. **Screen** is the default (Michael's pick, 2026-12-02): a darker body with hard 1 point edges and a 1 point light line along the top of each panel and key; keys sit on a 2 point lip and sink onto it when pressed. Panel names are in Unbounded, 12 points, in capitals. The Mix panel and the display are dark screens in both themes, where the three layers glow in their colors. Values sit in small dark windows, in their layer's color. The bars and the meters are in segments, like rows of lamps. **Soft**, the raised look of phase 3, stays as the second choice in Settings.
 - **Meters:** green, then yellow from −12 dB, then red from −3 dB, on a scale of −60 to +6 dB. In and Out both. A line holds the loudest moment for 1.4 seconds, then falls 30 dB a second, and the number under the meter is that held peak. The line turns red in the red zone.
 - **Mix bars:** the pale part is the level you set. The bright part is that layer's sound right now, as a share of the level. With no sound the bar is pale. Muted, silenced by Solo, or bypassed: gray at the same height, with no bright part.
 - **Display:** a band 96 points tall across the top, under the header. Scope shows the wave of each layer as it is heard in the mix, in its color, and the sound going out in the text color. Blend shows the last 8 seconds of the output, split into the three layers, with the clip level as a red dashed line. A tap switches, and its name shows at the top left.
@@ -77,26 +77,42 @@ The colors every style shares:
 
 The surfaces of each style:
 
-| What | Flat light | Flat dark | Soft light | Soft dark |
+| What | Screen light | Screen dark | Soft light | Soft dark |
 |---|---|---|---|---|
-| Background | `#E6E8EC` | `#121316` | `#E3E5EA` | `#1B1C20` |
-| Panel | `#F4F5F7` | `#1A1B1F` | the background, pressed in | the background, pressed in |
-| Tile and button | `#FFFFFF` | `#24262C` | `#ECEEF2` | `#25262C` |
-| Pressed, groove, switch track | `#E1E3E8` | `#0E0F12` | pressed in | pressed in |
-| Edge (1 point) | `#D0D3DA` | `#2E3038` | none | none |
-| Sheet | `#F4F5F7` | `#1A1B1F` | `#E9EBEF` | `#25262C` |
+| Background | `#CDD0D6` | `#0E0F12` | `#E3E5EA` | `#1B1C20` |
+| Panel | `#DCDEE3` | `#17181C` | the background, pressed in | the background, pressed in |
+| Key (tile and button) | `#EEF0F3` | `#2A2C33` | `#ECEEF2` | `#25262C` |
+| Groove, switch track, meter | `#C2C5CC` | `#0A0B0D` | pressed in | pressed in |
+| Edge (1 point) | `#A3A7B1` | `#050607` | none | none |
+| Light line on top (1 point) | `#F7F8FA` | `#2B2D34` | none | none |
+| Lip under a key (2 points) | `#9599A4` | `#050607` | none | none |
+| Sheet | `#E4E6EA` | `#1D1E23` | `#E9EBEF` | `#25262C` |
+
+The dark screens of the Screen style, the same in both themes:
+
+| What | Color |
+|---|---|
+| The Mix panel's screen, and the display's | `#0A0B0E`, with a 2 point black line along the top inside and a 1 point black edge |
+| A bar's key, its track | `#131418`, `#050608` |
+| Keys on the screen (M, S, the switch) | `#1C1D22` |
+| Text on the screen | `#E7E8ED`, small text `#8A8D98` |
+| The layers on the screen | as in the dark theme: Clean `#2CCB98`, Amp `#DF5F2F`, Room `#5C83F2` |
+| A muted bar on the screen | `#2B2D33` |
+| Segments: a bar's, a meter's | 6 lit and 2 dark (`#050608`); 5 lit and 2 dark (the groove's color) |
+| Glow | the bright part of a bar, 14 points in its color; a lit switch knob, 8 points; a clip light, 9 points |
+| Value windows | `#0A0B0E`, with the value in `#EF7A4C` (Amp), `#6F92F5` (Room), `#2CCB98` (Input, Clean) or `#E7E8ED`; `#4B4D56` when dim |
 
 The display across the top:
 
-| What | Flat light | Flat dark | Soft, both themes |
-|---|---|---|---|
-| Background | `#FFFFFF` | `#0E0F12` | `#101114` |
-| Grid lines | `#ECEEF1` | `#1C1D22` | white at 5.5% |
-| Clean, Amp, Room | `#0E9470`, `#DF5F2F`, `#2F5FDF` | `#2CCB98`, `#DF5F2F`, `#5C83F2` | `#2CCB98`, `#DF5F2F`, `#5C83F2`, with a glow |
-| The sound going out | `#2A2C34` | `#E7E8ED` | `#E7E8ED` |
-| Its name | `#5F636F` | `#8A8D98` | `#8A8D98` |
+| What | Screen, both themes | Soft, both themes |
+|---|---|---|
+| Background | `#0A0B0E` | `#101114`, pressed in |
+| Grid lines | `#16171C` | white at 5.5% |
+| Clean, Amp, Room | `#2CCB98`, `#DF5F2F`, `#5C83F2`, with a glow | the same |
+| The sound going out | `#E7E8ED` | `#E7E8ED` |
+| Its name | `#8A8D98` | `#8A8D98` |
 
-A mix bar. The bright part runs from its bottom color to its top color (one plain color, the bottom one, in Flat). The pale part is the level you set. The line marks the top of the level:
+A mix bar. The bright part runs from its bottom color to its top color. The pale part is the level you set. The line marks the top of the level. (In the Screen style the Mix panel is a dark screen, so its bars always use the dark colors, with a white line.)
 
 | Bar | Light: bright, top and bottom | Light: pale | Light: line | Dark: bright, top and bottom | Dark: pale | Dark: line |
 |---|---|---|---|---|---|---|
@@ -109,7 +125,7 @@ A mix bar. The bright part runs from its bottom color to its top color (one plai
 
 ## Notes for the build
 
-- Flat has no blurred shadow, so every surface is a plain fill and a 1 point edge.
+- Screen has only a few blurs: the glow of a bar's bright part, a lit switch knob and a clip light. Every surface is a plain fill with 1 point lines.
 - In Soft, the soft shadows are the costly part. Draw each tile, groove and panel once into an image for each theme and window size, and reuse it. Draw the meters, the fills and the icons on top as plain shapes.
 - The meters, the bright part of the bars, the logo's waves and the display move about 30 times a second while sound plays. Redraw only their own areas.
 - Offer only the window sizes that fit on the screen.
@@ -120,7 +136,7 @@ A mix bar. The bright part runs from its bottom color to its top color (one plai
 
 | File | What it is |
 |---|---|
-| `mockup/kit.css` | Sizes, colors and shadows for both themes, and the Flat style on top of the soft one. |
+| `mockup/kit.css` | Sizes, colors and shadows for both themes, and the Screen style on top of the soft one. |
 | `mockup/kit.js` | The mockup's parts: the icons, the plugin, the sheets, the settings, and the made-up sound that moves the meters and the display. |
 | `mockup/*.body.html` | The content of each page. |
 | `mockup/build.py` | Puts the files above into the pages in `mockup/built/`. |

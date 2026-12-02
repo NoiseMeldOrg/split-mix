@@ -217,6 +217,7 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .barc[data-k="amp"] .fill{ background:var(--amp-m); }     .barc[data-k="amp"] .fill::after{ background:var(--amp-top); }
 .barc[data-k="room"] .fill{ background:var(--room-m); }   .barc[data-k="room"] .fill::after{ background:var(--room-top); }
 .bt .fill .live{ position:absolute; left:0; right:0; bottom:0; height:0; display:block; }
+.bt .fill .seg{ display:none; }
 .barc[data-k="clean"] .live{ background:linear-gradient(to top, var(--clean-b), var(--clean-a)); }
 .barc[data-k="amp"] .live{ background:linear-gradient(to top, var(--amp-b), var(--amp-a)); }
 .barc[data-k="room"] .live{ background:linear-gradient(to top, var(--room-b), var(--room-a)); }
@@ -233,7 +234,7 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .barc.muted .bt .ic{ --clean:var(--clean-m); --amp:var(--amp-m); --room-line:var(--room-m); }
 /* The amp or the room is switched off: no fill, only a dashed outline at the level. */
 .barc.poff .fill{ background:none!important; border:2px dashed var(--offline); }
-.barc.poff .fill::after, .barc.poff .fill .live{ display:none; }
+.barc.poff .fill::after, .barc.poff .fill .live, .barc.poff .fill .seg{ display:none; }
 .barc.poff .bt .ic{ --amp:var(--dimc); --room-line:var(--dimc); }
 .barc.poff .lab small{ color:var(--ink); font-weight:600; }
 /* M and S sit close together under their bar, so a pair reads as one, apart from the next bar's pair. */
@@ -305,42 +306,68 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 /* ---------- The surface styles ----------
    A theme is a set of colors (light or dark) plus a surface style. The layout and the icons never change.
    The rules above this point are the soft style of phase 3 (.st-soft), the second choice in Settings.
-   Flat (.st-flat) is the default, picked by Michael on 2026-12-02: flat surfaces, thin edges, strong type,
-   and a colored line on top of each panel. It has no blurred shadow at all. */
-.st-flat.th-light{ --bg:#E6E8EC; --tile:#FFFFFF; --panel:#F4F5F7; --well:#E1E3E8; --edge:#D0D3DA; --sheet:#F4F5F7;
-  --scr-bg:#FFFFFF; --scr-grid:#ECEEF1; --scr-clean:#0E9470; --scr-amp:#DF5F2F; --scr-room:#2F5FDF; --scr-out:#2A2C34; --scr-label:#5F636F; --scr-glow:0; }
-.st-flat.th-dark{ --bg:#121316; --tile:#24262C; --panel:#1A1B1F; --well:#0E0F12; --edge:#2E3038; --sheet:#1A1B1F;
-  --scr-bg:#0E0F12; --scr-grid:#1C1D22; --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2; --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:0; }
-.st-flat .raised, .st-flat .tile, .st-flat .rowp.sel, .st-flat .seg button.on, .st-flat .ab button.on{ background:var(--tile)!important; box-shadow:inset 0 0 0 1px var(--edge); }
-.st-flat .raised:active, .st-flat .tile.press{ background:var(--well)!important; box-shadow:inset 0 0 0 1px var(--edge); }
-.st-flat .inset, .st-flat .vm .groove, .st-flat .bt .track, .st-flat .ft .track, .st-flat .sw, .st-flat .clip{ background:var(--well); box-shadow:inset 0 0 0 1px var(--edge); }
-.st-flat .clipd .clip{ background:var(--lamp); box-shadow:none; }
-.st-flat .panel{ background:var(--panel); border-color:transparent; border-radius:16px; box-shadow:inset 0 0 0 1px var(--edge); }
-.st-flat .panel.in{ box-shadow:inset 0 3px 0 var(--clean), inset 0 0 0 1px var(--edge); }
-.st-flat .unit.amp{ box-shadow:inset 0 3px 0 var(--amp), inset 0 0 0 1px var(--edge); }
-.st-flat .unit.room{ box-shadow:inset 0 3px 0 var(--room-line), inset 0 0 0 1px var(--edge); }
-.st-flat .unit.quiet{ box-shadow:inset 0 3px 0 var(--dimc), inset 0 0 0 1px var(--edge); }
-.st-flat .panel.mix, .st-flat .panel.out{ box-shadow:inset 0 3px 0 var(--ink), inset 0 0 0 1px var(--edge); }
-.st-flat .panel h3{ font-size:12px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:var(--ink); }
-.st-flat .unit h3 .dot{ display:none; }
-.st-flat .ctl .lab, .st-flat .barc .lab, .st-flat .iolab{ font-weight:600!important; }
-.st-flat .ctl .lab small, .st-flat .barc .lab small, .st-flat .iolab small{ font-weight:500; color:var(--ink); }
-.st-flat .ctl.dis .lab small{ color:var(--dimc); }
-.st-flat .unit .ctl .tile{ border-radius:12px; }
-.st-flat .ctl .tile{ border-radius:14px; }
-.st-flat .bt{ border-radius:16px; }
-.st-flat .bt .track{ border-radius:10px; }
-.st-flat .ft{ border-radius:12px; }
-.st-flat .ft .track{ border-radius:7px; }
-.st-flat .ft .fill{ border-radius:5px; }
-.st-flat .bt .fill{ border-radius:8px; }
-.st-flat .barc[data-k="clean"] .live{ background:var(--clean-b); }
-.st-flat .barc[data-k="amp"] .live{ background:var(--amp-b); }
-.st-flat .barc[data-k="room"] .live{ background:var(--room-b); }
-.st-flat .sw i{ box-shadow:inset 0 0 0 1px var(--edge); }
-.st-flat .sw.on i{ box-shadow:none; }
-.st-flat .band{ border-radius:16px; box-shadow:inset 0 0 0 1px var(--edge); }
-.st-flat .sheet{ box-shadow:0 0 0 1px var(--edge), 0 18px 44px rgba(0,0,0,.24); }
+   Screen (.st-screen) is the default. */
+/* ---------- Screen: the default style ----------
+   Picked by Michael on 2026-12-02. A darker body with hard edges, and keys that sit on a lip. The Mix panel
+   and the display are dark screens in both themes, where the three layers glow in their colors.
+   Values sit in small dark windows. */
+.st-screen{ --scr-bg:#0A0B0E; --scr-grid:#16171C; --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2; --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:1; }
+.st-screen.th-light{ --bg:#CDD0D6; --tile:#EEF0F3; --panel:#DCDEE3; --well:#C2C5CC; --edge:#A3A7B1; --edge-hi:#F7F8FA; --lip:#9599A4; --sheet:#E4E6EA; }
+.st-screen.th-dark{ --bg:#0E0F12; --tile:#2A2C33; --panel:#17181C; --well:#0A0B0D; --edge:#050607; --edge-hi:#2B2D34; --lip:#050607; --sheet:#1D1E23; }
+.st-screen .raised, .st-screen .tile, .st-screen .rowp.sel, .st-screen .seg button.on, .st-screen .ab button.on{
+  background:var(--tile)!important; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge), 0 2px 0 var(--lip); }
+.st-screen .raised:active, .st-screen .ctl .tile.press{ box-shadow:inset 0 0 0 1px var(--edge); transform:translateY(2px); }
+.st-screen .inset, .st-screen .vm .groove, .st-screen .ft .track, .st-screen .sw, .st-screen .clip{ background:var(--well); box-shadow:inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge); }
+.st-screen .clipd .clip{ background:var(--lamp); box-shadow:0 0 9px var(--lamp); }
+.st-screen .panel{ background:var(--panel); border-color:transparent; border-radius:18px; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
+.st-screen .panel h3{ font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:400; font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink); }
+.st-screen .sw i{ box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
+.st-screen .sw.on i{ box-shadow:0 0 8px var(--amp); }
+.st-screen .unit.room .pwr.on i{ box-shadow:0 0 8px var(--room-line); }
+/* The Mix panel is a dark screen, in both themes */
+.st-screen .mix{ --bg:#0A0B0E; --tile:#1C1D22; --well:#050608; --edge:#000000; --edge-hi:#26282E; --lip:#000000;
+  --ink:#E7E8ED; --muted:#8A8D98; --dimc:#4B4D56; --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.3); --offline:rgba(255,255,255,.36);
+  --clean:#2CCB98; --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
+  --amp-a:#A14B29; --amp-b:#DF5F2F; --amp-m:#6B3824; --amp-top:#FFFFFF;
+  --room-line:#5C83F2; --room-a:#4161BE; --room-b:#5C83F2; --room-m:#33457D; --room-top:#FFFFFF; --mute-fill:#2B2D33;
+  background:var(--bg); color:var(--ink); }
+.st-screen.th-light .mix{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #F7F8FA; }
+.st-screen.th-dark .mix{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #2B2D34; }
+.st-screen .bt{ background:#131418!important; box-shadow:inset 0 0 0 1px #000; }
+.st-screen .bt .track{ background:#050608; box-shadow:inset 0 0 0 1px #000; }
+.st-screen .barc[data-k="clean"] .live{ box-shadow:0 0 14px var(--clean-b); }
+.st-screen .barc[data-k="amp"] .live{ box-shadow:0 0 14px var(--amp-b); }
+.st-screen .barc[data-k="room"] .live{ box-shadow:0 0 14px var(--room-b); }
+.st-screen .bt .fill .seg{ display:block; position:absolute; inset:0; z-index:2;
+  background:repeating-linear-gradient(to top, transparent 0, transparent 6px, #050608 6px, #050608 8px); }
+/* The In and Out meters in pieces, like a row of small lamps */
+.st-screen .vm .groove{ width:12px; }
+.st-screen .vm .groove::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
+  background:repeating-linear-gradient(to top, transparent 0, transparent 5px, var(--well) 5px, var(--well) 7px); }
+/* Values in small dark windows, in the layer's color */
+.st-screen .ctl .lab small, .st-screen .barc .lab small, .st-screen .iolab small, .st-screen .io .read{
+  display:block; width:fit-content; margin:4px auto 0; padding:2px 9px; border-radius:10px;
+  background:#0A0B0E; color:#E7E8ED; font-weight:600; box-shadow:inset 0 1px 0 #000; }
+.st-screen .unit.amp .ctl .lab small{ color:#EF7A4C; }
+.st-screen .unit.room .ctl .lab small{ color:#6F92F5; }
+.st-screen .in .iolab small, .st-screen .in .read, .st-screen .barc[data-k="clean"] .lab small{ color:#2CCB98; }
+.st-screen .barc[data-k="amp"] .lab small{ color:#EF7A4C; }
+.st-screen .barc[data-k="room"] .lab small{ color:#6F92F5; }
+.st-screen .ctl.dis .lab small, .st-screen .unit.quiet .ctl .lab small{ color:#4B4D56; }
+.st-screen .barc.muted .lab small, .st-screen .barc.poff .lab small{ color:#8A8D98; }
+.st-screen .io.clipd .read{ color:#FF7A7F; }
+.st-screen .barc .lab, .st-screen .iolab{ height:44px; }
+.st-screen .iolab{ margin-top:6px; }
+.st-screen .io .read{ margin-top:6px; white-space:nowrap; }
+.st-screen .ft{ border-radius:14px; }
+.st-screen .ft .track{ border-radius:8px; }
+.st-screen .ft .fill{ border-radius:6px; }
+.st-screen .fad[data-k="input"] .fill{ background:var(--clean-m); }
+.st-screen .fad[data-k="input"] .fill::after{ background:var(--clean); box-shadow:0 0 8px var(--clean); }
+.st-screen .band{ border-radius:18px; }
+.st-screen.th-light .band{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #F7F8FA; }
+.st-screen.th-dark .band{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #2B2D34; }
+.st-screen .sheet{ box-shadow:inset 0 1px 0 var(--edge-hi), 0 0 0 1px var(--edge), 0 18px 44px rgba(0,0,0,.4); }
 
 /* A crop of one sheet, or one panel alone, for the design pages */
 .pl.demo{ width:auto; height:auto; border-radius:18px; padding:12px; }
@@ -581,7 +608,7 @@ function initState(){
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',chIn:2,chOut:2,
     slots:{amp:builtin('amp',0),room:builtin('room',0)},ampStereo:false,cabFile:null,cabFromFile:false,cabKeep:null,
     presets:FACTORY.map(p=>({name:p[0],own:p[1]})),preset:0,dirty:{},
-    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'flat',view:'scope',
+    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'screen',view:'scope',
     midi:{},learn:null,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
     scan:false,q:''};
   Object.keys(T).forEach(k=>S[k]=T[k].def);
@@ -715,7 +742,7 @@ function showSound(root,S,snd){
       line.style.bottom=`calc(${ph.toFixed(1)}% - 1px)`; line.dataset.z=pk>-3?'r':pk>-12?'y':'g';
       if(pk>top) top=pk; });
     if(top>0) S.clip[key]=true; box.classList.toggle('clipd',!!S.clip[key]);
-    const r=box.querySelector('.read'), txt='Peak '+fmtDb(Math.round(top*2)/2); if(r.textContent!==txt) r.textContent=txt; });
+    const r=box.querySelector('.read'), txt=fmtDb(Math.round(top*2)/2); if(r.textContent!==txt) r.textContent=txt; });
   root.querySelectorAll('.barc').forEach(b=>{ b.querySelector('.live').style.height=(st.live[b.dataset.k]*100).toFixed(1)+'%'; });
   /* The logo's three waves pulse with the three layers. */
   [...root.querySelectorAll('.wm svg path')].filter(p=>p.getAttribute('stroke')).forEach((p,i)=>{
@@ -750,7 +777,7 @@ function plugin(el,opt={}){
   /* Input and Output: a slim fader beside the meter. The name under it opens its sheet. */
   const fader=k=>`<div class="fad" data-k="${k}"><div class="tile ft" data-help="${k}"><div class="ic"></div><div class="track"><div class="fill"></div><i class="zero"></i></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].label}"></div></div></div>`;
   const ioLab=k=>`<button class="lab iolab" data-help="lab_io" aria-label="${T[k].label}: steps, reset and MIDI learn"><span>${T[k].label}${UI.down}</span><small></small></button>`;
-  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
+  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
   el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
   <header class="hd">
     <div class="left"><button class="nm raised" data-help="nm" aria-label="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
@@ -1024,7 +1051,7 @@ function plugin(el,opt={}){
       ${opt.standalone?`<div class="grp"><b>Sound and MIDI devices</b>${dev('Sound comes in from','Inputs 1 and 2')}${dev('Sound goes out to','Outputs 1 and 2')}${dev('Sound device','Audio interface')}${dev('Quality (sample rate)','48 kHz')}${dev('Response time (buffer)','128 samples, 2.7 ms')}${dev('MIDI comes in from','All controllers')}<p class="note">These show only in the standalone app. In a DAW, the DAW sets them.</p></div>`:''}
       <div class="grp"><b>Window size</b>${segs('size_ui',['75%','100%','125%','150%','200%'],S.size_ui)}<p class="note" style="margin-top:6px">Only the sizes that fit on your screen are offered. On a touch screen, 125% or more is easier to hit.</p></div>
       <div class="grp"><b>Theme</b>${segs('theme',['Light','Dark','Follow the computer'],S.themeMode==='system'?2:S.theme==='light'?0:1)}<p class="note" style="margin-top:6px">A tap on the Noise Meld logo also switches light and dark.</p></div>
-      <div class="grp"><b>Style</b>${segs('style',['Flat','Soft'],S.style==='soft'?1:0)}<p class="note" style="margin-top:6px">Flat has flat surfaces and thin edges. Soft has raised tiles with soft shadows. The layout stays the same.</p></div>
+      <div class="grp"><b>Style</b>${segs('style',['Screen','Soft'],S.style==='soft'?1:0)}<p class="note" style="margin-top:6px">Screen has hard edges and dark screens where the layers glow. Soft has raised tiles with soft shadows. The layout stays the same.</p></div>
       <div class="grp"><b>The room hears</b>${segs('feed',['The amp','The amp and the clean sound'],S.feed)}<p class="note" style="margin-top:6px">The room is fed before the Amp bar (pre-fader), so the Amp bar and Amp Mute do not change it.</p></div>
       <div class="grp"><b>Extra outputs</b>${sw('clean','Clean on outputs 3 and 4')}${sw('amp','Amp on outputs 5 and 6')}${sw('room','Room on outputs 7 and 8')}<p class="note">The main mix is always on outputs 1 and 2. Your DAW must show the extra outputs too. Some DAWs, such as Logic and Live, only show the main mix.</p></div>
       <div class="grp"><b>MIDI control</b>${linked.length?linked.map(k=>`<div class="tg rowk"><div><b>${clabel(k)}</b><span>CC ${S.midi[k]}</span></div><button class="link" data-m="${k}">Clear</button></div>`).join('')+`<button class="link" data-m="*">Clear all</button>`:''}
@@ -1042,7 +1069,7 @@ function plugin(el,opt={}){
       const key=g.dataset.g, v=+b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
       if(key==='feed'){mark(); S.feed=v; dirty(); paint();} else if(key==='size_ui') S.size_ui=v;
       else if(key==='theme'){ S.themeMode=['light','dark','system'][v]; if(v<2) S.theme=S.themeMode; paint(); }
-      else if(key==='style'){ S.style=['flat','soft'][v]; paint(); }
+      else if(key==='style'){ S.style=['screen','soft'][v]; paint(); }
     }));
   }
   function licenses(){
@@ -1205,8 +1232,8 @@ function sheetDemo(box,open,opt={}){
 }
 /* The states of a mix bar, for the design pages: playing, muted and switched off. */
 function barDemo(box,theme,style){
-  const one=(k,v,cls,name,val,live)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"><i class="live" style="height:${live*100}%"></i></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
-  box.innerHTML=`<div class="pl demo th-${theme||'light'} st-${style||'flat'}"><div class="bars">${one('amp',.6,'','Playing','60%',.7)}${one('amp',.6,'','Silent','60%',0)}${one('amp',.6,'muted','Muted','60%',0)}${one('amp',.6,'poff','Switched off','Off',0)}</div></div>`;
+  const one=(k,v,cls,name,val,live)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"><i class="live" style="height:${live*100}%"></i><i class="seg"></i></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
+  box.innerHTML=`<div class="pl demo th-${theme||'light'} st-${style||'screen'}"><div class="bars">${one('amp',.6,'','Playing','60%',.7)}${one('amp',.6,'','Silent','60%',0)}${one('amp',.6,'muted','Muted','60%',0)}${one('amp',.6,'poff','Switched off','Off',0)}</div></div>`;
 }
 window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
 })();
@@ -1223,11 +1250,11 @@ body{ max-width:1960px!important; }
 </style>
 <div class="pick">
   <h2>Styles</h2>
-  <p class="lede">A theme is a set of colors, light or dark, plus a surface style. The layout and the icons never change. <b>Flat</b> is the default: flat surfaces, thin edges, strong type, and a colored line on top of each panel. <b>Soft</b> has raised tiles with soft shadows. It is the first look of Split Mix, and stays as a choice in Settings. Michael picked Flat on 2026-12-02, from Flat and a darker "Screen" look.</p>
+  <p class="lede">A theme is a set of colors, light or dark, plus a surface style. The layout and the icons never change. <b>Screen</b> is the default: a darker body with hard edges, and keys that sit on a lip. The Mix panel and the display are dark screens where the three layers glow, and values sit in small dark windows. <b>Soft</b> has raised tiles with soft shadows. It is the first look of Split Mix, and stays as a choice in Settings. Michael picked Screen on 2026-12-02, from Screen and a flat look.</p>
   <p class="lede">Every copy works. No sound plays: a made-up signal moves the meters, the bars, the logo and the display. Tap the display to switch between the scope and the blend.</p>
 
-  <h2>Flat, the default</h2>
-  <div class="duo"><div><div id="fl"></div><p>Flat, light</p></div><div><div id="fd"></div><p>Flat, dark, showing the blend of the last 8 seconds</p></div></div>
+  <h2>Screen, the default</h2>
+  <div class="duo"><div><div id="fl"></div><p>Screen, light</p></div><div><div id="fd"></div><p>Screen, dark, showing the blend of the last 8 seconds</p></div></div>
 
   <h2>Soft, the second choice</h2>
   <div class="duo"><div><div id="ol"></div><p>Soft, light</p></div><div><div id="od"></div><p>Soft, dark</p></div></div>
@@ -1235,8 +1262,8 @@ body{ max-width:1960px!important; }
 <script>
 (function(){
   const m=(id,style,theme,extra)=>TM.mount(document.getElementById(id),Object.assign({interactive:true,live:true,style,state:{theme}},extra||{}));
-  m('fl','flat','light');
-  m('fd','flat','dark',{state:{theme:'dark',view:'hist'}});
+  m('fl','screen','light');
+  m('fd','screen','dark',{state:{theme:'dark',view:'hist'}});
   m('ol','soft','light');
   m('od','soft','dark');
 })();

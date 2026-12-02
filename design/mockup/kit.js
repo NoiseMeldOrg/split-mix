@@ -213,7 +213,7 @@ function initState(){
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',chIn:2,chOut:2,
     slots:{amp:builtin('amp',0),room:builtin('room',0)},ampStereo:false,cabFile:null,cabFromFile:false,cabKeep:null,
     presets:FACTORY.map(p=>({name:p[0],own:p[1]})),preset:0,dirty:{},
-    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'flat',view:'scope',
+    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'screen',view:'scope',
     midi:{},learn:null,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
     scan:false,q:''};
   Object.keys(T).forEach(k=>S[k]=T[k].def);
@@ -347,7 +347,7 @@ function showSound(root,S,snd){
       line.style.bottom=`calc(${ph.toFixed(1)}% - 1px)`; line.dataset.z=pk>-3?'r':pk>-12?'y':'g';
       if(pk>top) top=pk; });
     if(top>0) S.clip[key]=true; box.classList.toggle('clipd',!!S.clip[key]);
-    const r=box.querySelector('.read'), txt='Peak '+fmtDb(Math.round(top*2)/2); if(r.textContent!==txt) r.textContent=txt; });
+    const r=box.querySelector('.read'), txt=fmtDb(Math.round(top*2)/2); if(r.textContent!==txt) r.textContent=txt; });
   root.querySelectorAll('.barc').forEach(b=>{ b.querySelector('.live').style.height=(st.live[b.dataset.k]*100).toFixed(1)+'%'; });
   /* The logo's three waves pulse with the three layers. */
   [...root.querySelectorAll('.wm svg path')].filter(p=>p.getAttribute('stroke')).forEach((p,i)=>{
@@ -382,7 +382,7 @@ function plugin(el,opt={}){
   /* Input and Output: a slim fader beside the meter. The name under it opens its sheet. */
   const fader=k=>`<div class="fad" data-k="${k}"><div class="tile ft" data-help="${k}"><div class="ic"></div><div class="track"><div class="fill"></div><i class="zero"></i></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].label}"></div></div></div>`;
   const ioLab=k=>`<button class="lab iolab" data-help="lab_io" aria-label="${T[k].label}: steps, reset and MIDI learn"><span>${T[k].label}${UI.down}</span><small></small></button>`;
-  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
+  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
   el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
   <header class="hd">
     <div class="left"><button class="nm raised" data-help="nm" aria-label="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
@@ -656,7 +656,7 @@ function plugin(el,opt={}){
       ${opt.standalone?`<div class="grp"><b>Sound and MIDI devices</b>${dev('Sound comes in from','Inputs 1 and 2')}${dev('Sound goes out to','Outputs 1 and 2')}${dev('Sound device','Audio interface')}${dev('Quality (sample rate)','48 kHz')}${dev('Response time (buffer)','128 samples, 2.7 ms')}${dev('MIDI comes in from','All controllers')}<p class="note">These show only in the standalone app. In a DAW, the DAW sets them.</p></div>`:''}
       <div class="grp"><b>Window size</b>${segs('size_ui',['75%','100%','125%','150%','200%'],S.size_ui)}<p class="note" style="margin-top:6px">Only the sizes that fit on your screen are offered. On a touch screen, 125% or more is easier to hit.</p></div>
       <div class="grp"><b>Theme</b>${segs('theme',['Light','Dark','Follow the computer'],S.themeMode==='system'?2:S.theme==='light'?0:1)}<p class="note" style="margin-top:6px">A tap on the Noise Meld logo also switches light and dark.</p></div>
-      <div class="grp"><b>Style</b>${segs('style',['Flat','Soft'],S.style==='soft'?1:0)}<p class="note" style="margin-top:6px">Flat has flat surfaces and thin edges. Soft has raised tiles with soft shadows. The layout stays the same.</p></div>
+      <div class="grp"><b>Style</b>${segs('style',['Screen','Soft'],S.style==='soft'?1:0)}<p class="note" style="margin-top:6px">Screen has hard edges and dark screens where the layers glow. Soft has raised tiles with soft shadows. The layout stays the same.</p></div>
       <div class="grp"><b>The room hears</b>${segs('feed',['The amp','The amp and the clean sound'],S.feed)}<p class="note" style="margin-top:6px">The room is fed before the Amp bar (pre-fader), so the Amp bar and Amp Mute do not change it.</p></div>
       <div class="grp"><b>Extra outputs</b>${sw('clean','Clean on outputs 3 and 4')}${sw('amp','Amp on outputs 5 and 6')}${sw('room','Room on outputs 7 and 8')}<p class="note">The main mix is always on outputs 1 and 2. Your DAW must show the extra outputs too. Some DAWs, such as Logic and Live, only show the main mix.</p></div>
       <div class="grp"><b>MIDI control</b>${linked.length?linked.map(k=>`<div class="tg rowk"><div><b>${clabel(k)}</b><span>CC ${S.midi[k]}</span></div><button class="link" data-m="${k}">Clear</button></div>`).join('')+`<button class="link" data-m="*">Clear all</button>`:''}
@@ -674,7 +674,7 @@ function plugin(el,opt={}){
       const key=g.dataset.g, v=+b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
       if(key==='feed'){mark(); S.feed=v; dirty(); paint();} else if(key==='size_ui') S.size_ui=v;
       else if(key==='theme'){ S.themeMode=['light','dark','system'][v]; if(v<2) S.theme=S.themeMode; paint(); }
-      else if(key==='style'){ S.style=['flat','soft'][v]; paint(); }
+      else if(key==='style'){ S.style=['screen','soft'][v]; paint(); }
     }));
   }
   function licenses(){
@@ -837,8 +837,8 @@ function sheetDemo(box,open,opt={}){
 }
 /* The states of a mix bar, for the design pages: playing, muted and switched off. */
 function barDemo(box,theme,style){
-  const one=(k,v,cls,name,val,live)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"><i class="live" style="height:${live*100}%"></i></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
-  box.innerHTML=`<div class="pl demo th-${theme||'light'} st-${style||'flat'}"><div class="bars">${one('amp',.6,'','Playing','60%',.7)}${one('amp',.6,'','Silent','60%',0)}${one('amp',.6,'muted','Muted','60%',0)}${one('amp',.6,'poff','Switched off','Off',0)}</div></div>`;
+  const one=(k,v,cls,name,val,live)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"><i class="live" style="height:${live*100}%"></i><i class="seg"></i></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
+  box.innerHTML=`<div class="pl demo th-${theme||'light'} st-${style||'screen'}"><div class="bars">${one('amp',.6,'','Playing','60%',.7)}${one('amp',.6,'','Silent','60%',0)}${one('amp',.6,'muted','Muted','60%',0)}${one('amp',.6,'poff','Switched off','Off',0)}</div></div>`;
 }
 window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
 })();

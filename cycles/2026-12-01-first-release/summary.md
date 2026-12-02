@@ -2,7 +2,7 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 3b in progress (started 2026-12-02). Michael picked the Flat look. It is being locked in the mockup, then the plugin code starts.
+**Status:** Phase 3b in progress (started 2026-12-02). Michael picked the Screen look (after first picking Flat). The mockup is being updated, then the screen code follows. Parameters and engine are done.
 **Next step:** Build phase 3b's code in this order: parameters, engine, screen, the Windows build on GitHub. Then the log, the review and the gate.
 
 ## Goal
@@ -85,9 +85,9 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-02 (phase 3b plan): Input and the Clean layer are green (`#0E9470` light, `#2CCB98` dark). This replaces "Clean has no color" (a gray bar cannot glow, and three layers read better as three colors. The green leans blue, so it stays apart from the Amp orange for a color-blind eye).
 - 2026-12-02 (phase 3b plan): A theme is a set of colors plus a surface style. The layout and the icons never change. The new look is the default, and the soft look of phase 3 stays as a second choice in Settings.
 - 2026-12-02 (phase 3b plan): The display across the top comes in phase 3b, not later: a scope with one wave per layer and the output, and the blend history of the last 8 seconds. A tap switches the view. The window grows from 960 by 628 to 960 by 736 at 100% (Michael's choice, against the agent's proposal to wait).
-- 2026-12-02 (phase 3b mockup): Michael picked **Flat** as the new default look: flat surfaces, thin edges, strong type, and a colored line on top of each panel. The agent had recommended Screen. Soft (the look of phase 3) stays as the second choice in Settings. The pictures of both candidates are in `phases/3b-filter-meters-look/screenshots/candidate-*.png`.
+- 2026-12-02 (phase 3b mockup): Michael first picked Flat, then changed his mind the same day: **Screen** is the default look (the agent's recommendation): a darker body with hard edges, keys on a lip, and the Mix panel and the display as dark screens where the layers glow. **Soft** (the look of phase 3) is the second choice in Settings. Flat is dropped. The pictures of the candidates are in `phases/3b-filter-meters-look/screenshots/candidate-*.png`.
 - 2026-12-02 (phase 3b mockup, Michael's notes): Mute and Solo are round buttons named M and S, 4 points apart, so a pair reads as one. The Clean icon is a flat line at 0%. The A and B chip sits in the middle of its groove (it sat 3 points from the top in the mockup and the plugin). The panels leave 24 points at the bottom of the window (they ran 24 points past it, in phase 3 too): the window stays 960 by 736, and the panels are 536 tall.
-- 2026-12-02 (phase 3b mockup, Michael's ask): Input and Output are slim faders (44 wide) beside their meters, in place of tiles. Unlike a mix bar, a touch never jumps the level, so a tap can never make the sound suddenly loud (the agent's choice). The name under each opens its sheet, and the meter's number reads "Peak".
+- 2026-12-02 (phase 3b mockup, Michael's ask): Input and Output are slim faders (44 wide) beside their meters, in place of tiles. Unlike a mix bar, a touch never jumps the level, so a tap can never make the sound suddenly loud (the agent's choice). The name under each opens its sheet. The meter's held peak sits under it, in its own value window.
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
