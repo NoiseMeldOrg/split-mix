@@ -28,7 +28,7 @@ Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3
 - **DAW and MIDI control.** Every main control is a plugin parameter. MIDI learn is built in. Eight link knobs per loaded plugin let the DAW reach inside it.
 - **Extra outputs.** Besides the main mix, each layer can go to its own output for mixing in the DAW.
 - **Presets.** Save, load and step through presets. A preset that names a missing plugin says so and offers a replacement.
-- **A touch-friendly screen.** Soft tiles, icons that redraw as values change, light and dark themes, and a window that scales from 75% to 200%.
+- **A touch-friendly screen.** Soft tiles, icons that redraw as values change, light and dark themes, and a window that scales from 75% to 200%. Everything that can be tapped is at least 44 points tall.
 - **A standalone app.** Split Mix also runs by itself, with no DAW, for a hardware synth plugged into an audio interface.
 - **Installers.** One installer each for Mac, Windows and Linux. The Mac and Windows installers are signed.
 - **Free, with a way to say thanks.** Split Mix costs nothing. The About box has a button for people who want to support it.
@@ -56,7 +56,7 @@ No plugin code exists yet. The repo holds the design and the product notes.
 - **A full amp tone stack, pedals or microphone choices:** the Amp panel has Drive, Tone and Cab, and no more.
 - **Making amp captures:** captures are made with other tools.
 - **Browsing or downloading captures inside the plugin:** the user downloads files with a web browser and loads them.
-- **Typing exact values:** planned for a later version.
+- **Typing a value with the keyboard:** a press and hold opens a sheet with exact minus and plus steps. Typing a number comes later.
 - **A price, license keys or a store:** version 1 is free. A button in the About box takes gifts.
 - **A post-fader choice for the room:** the room always hears the amp before the Amp bar.
 - **Surround sound:** version 1 is mono and stereo.
@@ -177,19 +177,29 @@ Related to: Slot.
 - Layer levels run from 0 to 100%. The defaults are Clean 70%, Amp 60% and Room 35%.
 - Input and Drive run from -24 to +24 dB, and Output from -24 to +12 dB. All three default to 0 dB.
 - Input trims the sound before the split, so it feeds all three layers. Drive, in the Amp panel, changes only the level into the amp.
-- The Amp panel has Drive, Tone and Cab. Tone makes the amp layer darker or brighter, after the amp. Cab is a speaker cabinet after the amp: off, 1x12, 2x12 or 4x12, with 2x12 as the default. Loading the user's own amp plugin turns Cab off.
-- The Room panel has Size, Distance and Tone. Size sets how long the built-in room rings. Distance is a delay before the room, from 0 to 60 ms, like a microphone moved away from the amp. Tone makes the room layer darker or brighter. With the user's own reverb plugin, Size is dim.
+- The Amp panel has Drive, Tone and Cab. Tone makes the amp layer darker or brighter, after the amp. Cab is a speaker cabinet after the amp: off, 1x12, 2x12 or 4x12, with 2x12 as the default. Loading the user's own amp plugin turns Cab off, and going back to a built-in amp brings Cab back to what it was. Stepping through the built-in amps never changes Cab.
+- The Room panel has Size, Distance and Tone. Size sets how long the room rings, for the built-in rooms and for a room file. Distance is a delay before the room, from 0 to 60 ms, like a microphone moved away from the amp. It shows as metres and milliseconds. Tone makes the room layer darker or brighter. With the user's own reverb plugin, Size is dim and says "In plugin".
 - Each layer keeps its own level. With Level match on, the output is as loud as the input after the Input trim, however the bars, the Drive and the Tone controls move.
 - The room hears the amp before the Amp bar (pre-fader). The Amp bar and Amp Mute do not change the room. A chip between the two panels says what the room hears, and a tap on it adds the clean sound.
-- The In and Out meters each have a clip light. It turns red when the level is too hot and stays red until it is tapped.
+- The In and Out meters each have a clip light. It turns red when the level is too hot, and the number under the meter turns red too. Both stay red until the meter is tapped.
+- Touch: everything that can be tapped is at least 44 points tall at 100%, counting the invisible area around a small switch. The smallest text is 12 points.
+- Mix bars: only the track takes a touch, plus 12 points above and below it. The icon, the name, the number and the gaps do nothing. The first 10 points of movement decide the gesture: mostly up or down keeps the finger on that one bar until it lifts, and mostly sideways is a sweep that sets every bar it crosses.
+- Reset: a double tap on the name under a bar, or a double tap on a tile. Press and hold a control, or right click it, for a sheet with exact steps, a reset and MIDI learn.
+- Columns never change width. A long plugin name or file name is cut short with three dots.
+- Sheets all have one size and one top edge, and stay open until Done. Messages show at the top for 5 seconds and never cover a control.
+- Presets: a dot marks a preset with unsaved changes. The changes are kept when the user steps to another preset and back. Save on a built-in preset makes a copy.
+- Defaults: no MIDI link exists until the user makes one, and the extra outputs are off.
+- Theme: light, dark or follow the computer. A tap on the Noise Meld logo switches between light and dark.
+- Window size: 75% to 200%, and only the sizes that fit on the screen are offered.
+- The plugin takes keyboard focus only when the user tabs into it, so it never swallows the DAW's space bar.
 - Mute and Solo change only the mix. A muted layer keeps running. More than one layer can be soloed, and then only the soloed layers play. Mute wins over Solo.
 - The Amp panel and the Room panel each have an on and off switch. Off stops that processor, and its mix bar dims and says Off. With the Amp off, the room hears the clean sound, so Split Mix also works as clean plus room.
 - The parameters a DAW sees: three levels, three mutes, three solos, Input, Output, Level match, Amp drive, Amp tone, Cab, Room size, Room distance, Room tone, Amp on, Room on, what the room hears, built-in amp choice, built-in room choice, Amp knobs 1 to 8 and Room knobs 1 to 8.
-- Each of the two panels is in one of these states: built in, your plugin, from a file, off, empty or missing.
+- Each of the two panels is in one of these states: built in, your plugin, from a file, off, empty, missing, or could not load.
 - Working names for the built-in amps: Tweed combo, Black panel clean, British crunch, Chime top boost, High gain stack, Bass tube head. For the rooms: Small studio, Wood room, Tiled room, Garage, Large hall, Stairwell. The cabinets are 1x12, 2x12 and 4x12.
-- Colors: Clean has no color (#343741 on light, #DADCE3 on dark). Amp is the Noise Meld orange, #DF5F2F. Room is the Noise Meld blue, #2F5FDF. Solo is the Noise Meld yellow, #FFD42A.
+- Colors: Clean has no color (#343741 on light, #DADCE3 on dark). Amp is the Noise Meld orange, #DF5F2F. Room is the Noise Meld blue, #2F5FDF, and on the dark theme a lighter #5C83F2 so it can be seen. Solo is the Noise Meld yellow, #FFD42A. The warning light is #E5484D, and warning text is #B4262C on light and #FF7A7F on dark. `design/README.md` has the full table, with the colors of a muted bar and a switched off bar.
 - The Split Mix logo is a loudspeaker horn with three sound waves, one per layer. The Noise Meld logo sits at the top left, and tapping it switches between light and dark.
-- Fonts: Outfit for text and Unbounded for the name. Both have an open font license.
+- Fonts: Outfit for text and Unbounded for the name. Both have an open font license, and both are in `design/mockup/fonts/`.
 - Sound in can be mono or stereo. Sound out is stereo.
 - The built-in amp and room add no delay.
 - The standalone app has the same screen, plus a part of the settings for the audio and MIDI devices.
@@ -263,11 +273,13 @@ The plugin gets its face: the design in `design/mockup/`, working, in light and 
 ### What gets built
 
 - The full main screen from the mockup: In, the Amp and Room panels, Mix and Out, left to right.
-- Mix bars that follow a touch, a sweep across all three, a scroll and the arrow keys. A double tap resets a bar.
+- Mix bars that follow a touch on the track, a sideways sweep across all three, a scroll and the arrow keys. A stray touch beside a bar does nothing. A double tap on the name under a bar resets it.
 - Mute and Solo buttons under each bar.
 - Input and Output tiles, with meters and clip lights.
 - The chip between the two panels that says what the room hears.
 - Icons that redraw as values change, and a value bubble while a control moves.
+- The three looks of a silent bar: muted, silenced by Solo, and switched off.
+- The sheet for one control, with exact minus and plus steps and a reset. Its MIDI part comes in phase 5.
 - The Amp panel and the Room panel: the name of the sound with arrows to step through the built-in ones, a list to choose from, an on and off switch, and three control tiles each.
 - Light and dark themes. Tapping the Noise Meld logo switches them.
 - A window that scales from 75% to 200% and remembers its size.
@@ -282,7 +294,7 @@ The plugin gets its face: the design in `design/mockup/`, working, in light and 
 
 ### Done when
 
-Next to `design/mockup/built/1-plugin.html`, the plugin screen matches in both themes at 100%. Every control on screen changes the sound. A one finger sweep across the bars sets all three. The window is sharp at 75%, 100% and 200%. The reviewer saves a screenshot of each.
+A tap on a bar's name, number or icon changes nothing, and a finger that drifts sideways while it moves one bar does not change the next bar. Next to `design/mockup/built/1-plugin.html`, the plugin screen matches in both themes at 100%. Every control on screen changes the sound. A one finger sweep across the bars sets all three. The window is sharp at 75%, 100% and 200%. The reviewer saves a screenshot of each.
 
 ---
 
@@ -321,10 +333,10 @@ Split Mix becomes easy to live with: presets, MIDI learn, the rest of the settin
 
 ### What gets built
 
-- Presets: save, rename, delete, load and step through with the arrows.
+- Presets: a list, save, save as new, rename, delete, load and step through with the arrows. A dot marks unsaved changes, and they are kept when the user steps away and back.
 - About ten presets that ship with the plugin.
 - A preset that names a plugin the computer does not have loads the rest and shows the slot as missing.
-- MIDI learn for every main control, with Mute and Solo. Links are listed in the settings and can be cleared.
+- MIDI learn for every main control, with Mute and Solo, from the sheet that opens on a press and hold. Links are listed in the settings and can be cleared.
 - The finished settings sheet, with the MIDI list and the help for the link knobs.
 - An About box: version, credits, the licenses of every part, and a Support Split Mix button.
 - The final built-in amp voices, cabinets and rooms, each with permission on record.
@@ -333,7 +345,7 @@ Split Mix becomes easy to live with: presets, MIDI learn, the rest of the settin
 
 - Sharing presets online.
 - Changing presets by MIDI program change.
-- Typing exact values.
+- Typing a value with the keyboard.
 
 ### Done when
 

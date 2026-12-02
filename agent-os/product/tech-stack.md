@@ -30,6 +30,7 @@ Sound rules that the code must keep:
 - The built-in amp and room add no delay.
 - Input trims the sound before the split. Drive changes only the level into the amp.
 - The room is fed from the amp before the Amp bar (pre-fader).
+- Every level change is ramped over about 30 ms, so a tap on a bar never clicks.
 - Amp captures are made at one sample rate. Convert when the DAW runs at another.
 
 ## Screen
@@ -37,8 +38,10 @@ Sound rules that the code must keep:
 | Piece | Choice | Why |
 |---|---|---|
 | Drawing | JUCE components with vector drawing (candidate) | The mockup's icons are simple paths that redraw from a value. The same math moves to C++. |
+| Soft shadows | Drawn once into images for each theme and window size, then reused (candidate) | Blurred shadows are slow when drawn on every frame, and JUCE has no inner shadow of its own. Meters, fills and icons are drawn on top as plain shapes. Phase 3 measures the cost. |
 | Fonts | Outfit and Unbounded, bundled | Both have the SIL Open Font License. |
-| Scaling | One layout at 960 by 628, scaled from 75% to 200% | Matches the mockup, and gives big targets on a touch screen. |
+| Scaling | One layout at 960 by 628, scaled from 75% to 200%. Only the sizes that fit on the screen are offered. | Matches the mockup, and gives big targets on a touch screen. |
+| Keyboard focus | Taken only when the user tabs in | A plugin that takes focus on a click can swallow the DAW's space bar. |
 
 ## Building and checking
 

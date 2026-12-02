@@ -10,7 +10,7 @@
 .lg .wm svg{ width:40px; height:40px; overflow:visible; transform:translateY(-3px); }
 .lg .by{ display:flex; align-items:center; gap:9px; font-family:'Unbounded','Outfit',system-ui,sans-serif; font-size:11.5px; letter-spacing:.06em; opacity:.85; }
 .lg .by img{ width:22px; height:22px; display:block; }
-.chips{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:12px; }
+.chips{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px; }
 .chip{ border:1px solid var(--border); border-radius:var(--radius); padding:10px 12px; font-size:13px; line-height:1.4; }
 .chip i{ display:block; height:26px; border-radius:8px; margin-bottom:8px; }
 .chip b{ display:block; font-weight:600; }
@@ -25,16 +25,18 @@
 </style>
 <div class="spec">
   <h2>Logo and colors</h2>
-  <p class="lede">The horn is the Split Mix logo. Its three sound waves are the three layers. The two colors come from the Noise Meld logo, and Clean has no color.</p>
+  <p class="lede">The horn is the Split Mix logo. Its three sound waves are the three layers. The two colors come from the Noise Meld logo, and Clean has no color. The fonts are Outfit and Unbounded, and they are inside these pages, so the pages look the same with no internet.</p>
   <div class="lg">
     <div class="th-light"><div class="big" data-l></div><div class="wm"><span data-l></span>split mix</div><div class="by"><img data-nm alt="">noise meld</div></div>
     <div class="th-dark"><div class="big" data-l></div><div class="wm"><span data-l></span>split mix</div><div class="by"><img data-nm alt="">noise meld</div></div>
   </div>
   <div class="chips">
-    <div class="chip"><i style="background:linear-gradient(90deg,#343741 50%,#DADCE3 50%)"></i><b>Clean</b><span>No color. Dark gray on light, near white on dark.</span></div>
-    <div class="chip"><i style="background:#DF5F2F"></i><b>Amp</b><span>#DF5F2F, the Noise Meld orange.</span></div>
-    <div class="chip"><i style="background:#2F5FDF"></i><b>Room</b><span>#2F5FDF, the Noise Meld blue.</span></div>
+    <div class="chip"><i style="background:linear-gradient(90deg,#343741 50%,#DADCE3 50%)"></i><b>Clean</b><span>No color. #343741 on light, #DADCE3 on dark.</span></div>
+    <div class="chip"><i style="background:#DF5F2F"></i><b>Amp</b><span>#DF5F2F, the Noise Meld orange, in both themes.</span></div>
+    <div class="chip"><i style="background:linear-gradient(90deg,#2F5FDF 50%,#5C83F2 50%)"></i><b>Room</b><span>#2F5FDF, the Noise Meld blue. On dark, a lighter #5C83F2, so it can be seen.</span></div>
     <div class="chip"><i style="background:#FFD42A"></i><b>Solo</b><span>#FFD42A, the yellow from the yellow Noise Meld logo.</span></div>
+    <div class="chip"><i style="background:#E5484D"></i><b>Warning light</b><span>#E5484D, for a clip light only.</span></div>
+    <div class="chip"><i style="background:linear-gradient(90deg,#B4262C 50%,#FF7A7F 50%)"></i><b>Warning text</b><span>#B4262C on light, #FF7A7F on dark, for a missing plugin and a level that is too hot.</span></div>
   </div>
 
   <h2>Light and dark</h2>
@@ -66,7 +68,7 @@
   document.querySelectorAll('[data-l]').forEach(e=>e.innerHTML=TM.IC.logo());
   document.querySelectorAll('[data-nm]').forEach(e=>e.src=TM.NM);
   TM.mount(document.getElementById('m-light'),{});
-  TM.mount(document.getElementById('m-dark'),{state:{theme:'dark',lv:{clean:.45,amp:.85,room:.6},solo:{amp:true},input:.68,
+  TM.mount(document.getElementById('m-dark'),{state:{theme:'dark',lv:{clean:.45,amp:.85,room:.6},solo:{amp:true},input:.6,
     slots:{room:{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0}}}});
 })();
 </script>

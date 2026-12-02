@@ -17,29 +17,38 @@
 .colhead span:not(:first-child){ text-align:center; }
 .spec ul{ margin:0; padding-left:18px; font-size:14px; line-height:1.55; max-width:66ch; }
 .spec li{ margin:3px 0; }
+.pair{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
 </style>
 <div class="spec">
   <h2>How each control looks as it moves</h2>
-  <p class="lede">A bar jumps to where you touch it, and a tile turns when you drag it up or down. Each icon redraws as its value changes. The value also shows in small text under the name, so a finger on the control does not hide it.</p>
+  <p class="lede">A bar jumps to where you touch it, and a tile turns when you drag it up or down. Each icon redraws over the whole range of its value. The value also shows in small text under the name, so a finger on the control does not hide it.</p>
   <div class="colhead"><span></span><span>Light</span><span>Dark</span></div>
   <h3>Mix bars</h3><div class="rows" id="r-mix"></div>
   <h3>In and Out</h3><div class="rows" id="r-io"></div>
   <h3>Amp panel</h3><div class="rows" id="r-amp"></div>
   <h3>Room panel</h3><div class="rows" id="r-room"></div>
 
+  <h2>The states of a mix bar</h2>
+  <p class="lede">Three causes can make a layer silent, and each one looks different. A muted bar keeps its color at half strength and still shows its level. A bar that another layer's Solo silences looks the same as a muted one. A bar whose panel is switched off is empty, with a dashed outline, and says Off.</p>
+  <div class="pair"><div id="bd-l"></div><div id="bd-d"></div></div>
+
   <h2>The rules behind the controls</h2>
   <ul>
-    <li><b>Mix bars.</b> One bar per layer. Touch a bar at the height you want, or slide one finger across the bars to set all three. A sweep along the top puts all three at 100%.</li>
+    <li><b>Mix bars.</b> One bar per layer. Only the track takes a touch, plus a small margin above and below it, so 0% and 100% are easy to reach. The icon, the name, the number and the gaps do nothing when touched.</li>
+    <li><b>One bar, or all three.</b> The first small movement of the finger decides. Up or down: the finger stays on that one bar until it lifts, even if it drifts sideways. Sideways: it is a sweep, and every bar it crosses is set. A sweep along the top puts all three at 100%.</li>
+    <li><b>Reset.</b> Double tap the name under a bar, or double tap a tile.</li>
+    <li><b>Exact steps.</b> Press and hold a control, or right click it. A sheet opens with a minus and a plus button, a reset, and MIDI learn.</li>
     <li><b>Mute and Solo</b> change only the mix. Mute takes a layer out of the mix, but the layer keeps running, so the room still hears a muted amp. Solo plays only the soloed layers, and you can solo more than one. Mute wins over Solo.</li>
-    <li><b>The Amp and Room switches</b> turn a processor off. That saves computer power, and its bar dims and says Off. With the Amp off, the room hears the clean sound, so Split Mix also works as clean plus room.</li>
-    <li><b>Input.</b> It trims the sound before the split, so it feeds all three layers. Use it so a quiet or a loud synth sits right.</li>
+    <li><b>The Amp and Room switches</b> turn a processor off. That saves computer power. With the Amp off, the room hears the clean sound, so Split Mix also works as clean plus room.</li>
+    <li><b>Input.</b> It trims the sound before the split, so it feeds all three layers.</li>
     <li><b>Drive.</b> It pushes only the amp. More Drive gives more crunch, and the clean sound stays as it was.</li>
     <li><b>Tone.</b> Each panel has one. It makes that layer darker or brighter, after the amp or after the room.</li>
-    <li><b>Cab.</b> A speaker cabinet after the amp: off, one, two or four speakers. When you load your own amp plugin, Cab turns off, because most amp plugins have their own.</li>
-    <li><b>Size and Distance.</b> Size sets how long the built-in room rings. Distance moves the microphone away from the amp, as a short delay before the room. With your own reverb plugin, Size is dim: set it in the plugin's own window.</li>
-    <li><b>The room hears the amp before the Amp bar</b> (pre-fader). So the Amp bar and Amp Mute do not change the room. The chip between the two panels says this, and a tap on it lets the room hear the clean sound too.</li>
-    <li><b>Level match.</b> With it on, the output is as loud as the input after the Input trim. Drive, Tone and the bars change the sound, not the loudness. With it off, higher bars and more Drive make a louder mix.</li>
-    <li><b>Output</b> is the last control. The In and Out meters each have a <b>clip light</b>. It turns red when the level is too hot and stays red until you tap it.</li>
+    <li><b>Cab.</b> A speaker cabinet after the amp: off, one, two or four speakers. Tap it to step. Loading your own amp plugin turns Cab off, because most amp plugins have their own. Going back to a built-in amp brings Cab back to what it was. Stepping through the built-in amps never changes Cab.</li>
+    <li><b>Size and Distance.</b> Size sets how long the room rings. It works for the built-in rooms and for a room file. With your own reverb plugin, Size is dim and says "In plugin". Distance moves the microphone away from the amp, and shows as metres and milliseconds.</li>
+    <li><b>The room hears the amp before the Amp bar</b> (pre-fader). So the Amp bar and Amp Mute do not change the room. The button between the two panels says this, and a tap on it lets the room hear the clean sound too.</li>
+    <li><b>Level match.</b> With it on, the output is as loud as the input after the Input trim. The small number beside the switch shows how much it turns the mix up or down. With it off, higher bars and more Drive make a louder mix.</li>
+    <li><b>Output</b> is the last control. The In and Out meters each have a <b>clip light</b>. It turns red when the level is too hot, and the number under the meter turns red too. Both stay red until you tap the meter.</li>
+    <li><b>Messages</b> show at the top, over the preset name, for 5 seconds. They never cover a control.</li>
   </ul>
 </div>
 <script>
@@ -51,17 +60,18 @@
   fill('r-mix',[
     ['Clean','How much dry synth you hear.',IC.clean,pct],
     ['Amp','How much amp you hear. The horn sends out more waves.',IC.amp,pct],
-    ['Room','How much room you hear. The walls echo outward.',IC.room,pct]]);
+    ['Room','How much room you hear. The room fills with echoes.',IC.room,pct]]);
   fill('r-io',[
-    ['Input','Trims the whole plugin. More arrows go in.',IC.inp,db],
+    ['Input','Trims the whole plugin. The arrows grow.',IC.inp,db],
     ['Output','The last level, after everything.',IC.out,[[0,'−24 dB'],[2/3,'0 dB'],[1,'+12 dB']]]]);
   fill('r-amp',[
-    ['Drive','How hard the sound hits the amp. The wave clips into a square.',v=>IC.drive(v,A),db],
-    ['Tone','Darker or brighter. The line tips.',v=>IC.tilt(v,A),tone],
+    ['Drive','How hard the sound hits the amp. The wave gets flatter, then square.',v=>IC.drive(v,A),db],
+    ['Tone','Darker or brighter. The line tips around its middle.',v=>IC.tilt(v,A),tone],
     ['Cab','The speaker cabinet after the amp. Tap to step.',v=>IC.cab(Math.round(v*3),A),[[0,'Off'],[1/3,'1×12'],[1,'4×12']]]]);
   fill('r-room',[
     ['Size','How long the room rings. The tail gets longer.',v=>IC.decay(v,R),pct],
-    ['Distance','How far the microphone is from the amp.',v=>IC.dist(v,R),[[0,'0 ms'],[.5,'30 ms'],[1,'60 ms']]],
-    ['Tone','Darker or brighter. The line tips.',v=>IC.tilt(v,R),tone]]);
+    ['Distance','How far the microphone is from the amp.',v=>IC.dist(v,R),[0,.5,1].map(v=>[v,TM.T.dist.text(v)])],
+    ['Tone','Darker or brighter. The line tips around its middle.',v=>IC.tilt(v,R),tone]]);
+  TM.barDemo(document.getElementById('bd-l'),'light'); TM.barDemo(document.getElementById('bd-d'),'dark');
 })();
 </script>

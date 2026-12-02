@@ -15,6 +15,8 @@ For this phase, also read:
 - `design/README.md`, then every page in `design/mockup/built/`. Open them in a browser and use them.
 - `design/mockup/kit.css` for sizes, colors and shadows, and `design/mockup/kit.js` for the icon drawing code (`IC`) and the touch behavior of the bars.
 - The look is locked. If the code cannot match the mockup, change the mockup first and say so in `log.md`.
+- `design/reviews/2026-12-01-independent-review.md` and `design/reviews/2026-12-01-fixes.md`. Test the things the reviewer could not: real touch on a touch screen, the cost of the shadows in JUCE, sharp text at 75%, and keyboard focus in a DAW.
+- `agent-os/product/tech-stack.md`, the Screen part, for how to draw the soft shadows without slowing the plugin.
 - The `bitwig-control` skill, to open the plugin window in Bitwig and take screenshots.
 
 ## Your task

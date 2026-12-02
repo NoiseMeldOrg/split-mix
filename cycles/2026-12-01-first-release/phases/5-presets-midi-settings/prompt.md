@@ -12,7 +12,7 @@ You are entering plan mode to plan and then build phase 5 of Split Mix.
 
 For this phase, also read:
 
-- The settings sheet in `design/mockup/kit.js` (`settings`) and the preset bar in the header.
+- `design/mockup/built/5-screens-and-flows.html` for the preset list, the control sheet, the knobs sheet, the settings and the licenses. Their code is in `design/mockup/kit.js` (`presets`, `ctlSheet`, `knobs`, `settings`, `licenses`).
 - `design/content-permissions.md`: every bundled sound needs a line there before it ships. Ask Michael where the final sounds come from; it is an open question in `summary.md`.
 - `THIRD_PARTY.md` feeds the About box.
 - `studio/gear.md` in the noise-meld-music repo names Michael's controllers, for the MIDI learn test.

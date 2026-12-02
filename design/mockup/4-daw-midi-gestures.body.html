@@ -12,30 +12,33 @@ table.g{ width:100%; border-collapse:collapse; font-size:13.5px; }
 table.g th{ text-align:left; font-weight:600; font-size:12.5px; color:var(--muted-foreground); padding:6px 8px; border-bottom:1px solid var(--border); }
 table.g td{ padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top; line-height:1.4; }
 table.g td:first-child{ font-weight:500; white-space:nowrap; }
-.dim{ color:var(--muted-foreground); }
 </style>
 <div class="spec">
   <h2>The Amp and Room panels</h2>
-  <p class="lede">Split Mix works as soon as it opens: a neural amp and a room are built in. The arrows step through the built-in sounds. A tap on the name opens a list, where you pick a built-in sound, your own plugin, or a file (an amp capture, or a room recording).</p>
+  <p class="lede">Split Mix works as soon as it opens: a neural amp and a room are built in. The arrows step through the built-in sounds. The name is a button with a small arrow: a tap opens a list, where you pick a built-in sound, your own plugin, or a file. A long name is cut short with three dots, and the panels never change width.</p>
   <div class="units">
     <div><div id="u1"></div><p><b>Built in.</b> The default. No other plugin is needed, and it adds no delay.</p></div>
-    <div><div id="u2"></div><p><b>Your plugin.</b> The top line shows the maker and any delay. Open shows the plugin's own window. Size is dim, because the plugin sets it.</p></div>
-    <div><div id="u3"></div><p><b>Off.</b> The switch turns a panel off. Its layer goes silent, and its mix bar says Off.</p></div>
-    <div><div id="u4"></div><p><b>Missing.</b> A preset names a plugin this computer does not have. Tap the name to pick another.</p></div>
+    <div><div id="u2"></div><p><b>Your plugin.</b> The top line shows the maker and any delay it adds. Open plugin shows the plugin's own window. Size says "In plugin".</p></div>
+    <div><div id="u3"></div><p><b>From a file.</b> An amp capture or a room recording that you loaded.</p></div>
+    <div><div id="u4"></div><p><b>Off.</b> The switch turns a panel off. Its layer goes silent, and its mix bar says Off.</p></div>
+    <div><div id="u5"></div><p><b>Empty.</b> Nothing is loaded. The button says what to do.</p></div>
+    <div><div id="u6"></div><p><b>Missing.</b> A preset names a plugin this computer does not have. Tap the name to pick another.</p></div>
+    <div><div id="u7"></div><p><b>Could not load.</b> The plugin is installed but did not start. The rest of the sound keeps playing.</p></div>
   </div>
 
   <h2>DAW and MIDI control</h2>
   <ul>
     <li>Every control is a plugin parameter: the three levels, Mute and Solo for each layer, Input, Output, Level match, the Amp panel (Drive, Tone, Cab), the Room panel (Size, Distance, Tone), the Amp and Room switches, what the room hears, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
-    <li>Split Mix also has its own MIDI learn. In Settings, tap a control, then move a knob on your controller.</li>
-    <li>A DAW cannot see inside a plugin you load in a panel. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin, and you link each knob to a control in that plugin.</li>
+    <li>Split Mix also has its own MIDI learn. Press and hold a control, tap Learn, then move a knob on your controller. Nothing is linked until you do. Settings lists every link, and each one can be cleared.</li>
+    <li>A DAW cannot see inside a plugin you load in a panel. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin. You link each knob to a control in that plugin.</li>
     <li>Timing: the clean sound waits so it lines up with the amp, and Split Mix tells the DAW its total delay. The built-in amp and room add no delay.</li>
+    <li>The extra outputs are off until you turn them on in Settings.</li>
   </ul>
 
   <h2>The standalone app</h2>
   <ul>
     <li>Split Mix also runs by itself, with no DAW. Plug a hardware synth into an audio interface and play.</li>
-    <li>It is the same screen. The settings get one more part, to pick the audio and MIDI devices.</li>
+    <li>It is the same screen. The settings get one more part, to pick the sound and MIDI devices.</li>
   </ul>
 
   <h2>Free, with a way to say thanks</h2>
@@ -46,27 +49,33 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
   <h2>Touch and mouse</h2>
   <table class="g">
     <tr><th></th><th>Touch</th><th>Mouse and keys</th></tr>
-    <tr><td>Set a mix bar</td><td>Touch the bar at the height you want</td><td>Click the bar, scroll on it, or use the arrow keys</td></tr>
-    <tr><td>Set all three</td><td>Slide one finger across the bars</td><td>Drag across the bars</td></tr>
+    <tr><td>Set a mix bar</td><td>Touch the track at the height you want, then move up or down</td><td>Click or drag the track, scroll on it, or use the arrow keys</td></tr>
+    <tr><td>Set all three</td><td>Slide one finger sideways across the bars</td><td>Drag sideways across the bars</td></tr>
+    <tr><td>Reset a bar</td><td>Double tap the name under it</td><td>Double click the name under it</td></tr>
     <tr><td>Mute or solo</td><td>Tap Mute or Solo under the bar</td><td>Click, or press M or S with the bar selected</td></tr>
-    <tr><td>Turn the amp or the room off</td><td>Tap the switch on its panel</td><td>Click the switch on its panel</td></tr>
     <tr><td>Turn a tile</td><td>Drag the tile up or down</td><td>Drag, scroll, or use the arrow keys. Hold Shift for small steps.</td></tr>
+    <tr><td>Reset a tile</td><td>Double tap it</td><td>Double click it</td></tr>
     <tr><td>Step the Cab</td><td>Tap the Cab tile</td><td>Click the Cab tile</td></tr>
-    <tr><td>Reset</td><td>Double tap a bar or a tile</td><td>Double click a bar or a tile</td></tr>
-    <tr><td>Clear a clip light</td><td>Tap the light</td><td>Click the light</td></tr>
+    <tr><td>Exact steps and MIDI learn</td><td>Press and hold a control</td><td>Right click a control</td></tr>
+    <tr><td>Turn the amp or the room off</td><td>Tap the switch on its panel</td><td>Click the switch on its panel</td></tr>
     <tr><td>Next built-in sound</td><td>Tap the arrows beside the name</td><td>Click the arrows beside the name</td></tr>
     <tr><td>Choose a sound or a plugin</td><td>Tap the name</td><td>Click the name</td></tr>
-    <tr><td>What the room hears</td><td>Tap the chip between the panels</td><td>Click the chip between the panels</td></tr>
-    <tr><td>Type a value</td><td class="dim">Long press, then type (planned)</td><td class="dim">Right click, then type (planned)</td></tr>
+    <tr><td>What the room hears</td><td>Tap the button between the panels</td><td>Click the button between the panels</td></tr>
+    <tr><td>Clear a clip light</td><td>Tap the meter</td><td>Click the meter</td></tr>
+    <tr><td>Preset list</td><td>Tap the preset name</td><td>Click the preset name</td></tr>
     <tr><td>Light or dark</td><td>Tap the Noise Meld logo</td><td>Click the Noise Meld logo</td></tr>
   </table>
-  <p class="lede" style="margin-top:10px">The window is 960 by 628 at 100%, and Settings scales it from 75% to 200%. Each mix bar is 92 points wide and each tile is 72 to 76 points. Small buttons are 34 to 38 points tall at 100%, so pick a bigger window size on a touch screen.</p>
+  <p class="lede" style="margin-top:10px">The window is 960 by 628 at 100%. Settings scales it from 75% to 200%, and offers only the sizes that fit on the screen. Everything you can tap is at least 44 points tall at 100%. A small switch counts the invisible area around it. The smallest text is 12 points.</p>
 </div>
 <script>
 (function(){
-  TM.unitDemo(document.getElementById('u1'),'amp',{});
-  TM.unitDemo(document.getElementById('u2'),'room',{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0});
-  TM.unitDemo(document.getElementById('u3'),'amp',{on:false});
-  TM.unitDemo(document.getElementById('u4'),'amp',{src:'plugin',name:'Guitar Rig 7',maker:'Native Instruments',state:'missing'});
+  const u=(id,k,slot)=>TM.unitDemo(document.getElementById(id),k,slot);
+  u('u1','amp',{});
+  u('u2','room',{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0});
+  u('u3','amp',{src:'file',name:'my-amp-capture.nam'});
+  u('u4','amp',{on:false});
+  u('u5','room',{src:'none',name:'',state:'empty'});
+  u('u6','amp',{src:'plugin',name:'Guitar Rig 7',maker:'Native Instruments',state:'missing'});
+  u('u7','amp',{src:'plugin',name:'UADx Showtime 64 Tube Amp',maker:'Universal Audio',state:'failed'});
 })();
 </script>

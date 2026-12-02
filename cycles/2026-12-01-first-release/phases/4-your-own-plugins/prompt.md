@@ -12,7 +12,7 @@ You are entering plan mode to plan and then build phase 4 of Split Mix.
 
 For this phase, also read:
 
-- `design/mockup/built/4-daw-midi-gestures.html` for the panel states and the link knobs, and the picker sheet in `design/mockup/kit.js` (`picker`).
+- `design/mockup/built/4-daw-midi-gestures.html` for the seven panel states, and `design/mockup/built/5-screens-and-flows.html` for the picker (with search, used lately and the scan), and the knobs sheet. Their code is in `design/mockup/kit.js` (`picker`, `knobs`).
 - `design/mockup/built/3-controls-and-slots.html` for the rules behind the controls.
 - `studio/plugins-mac-mini.md` in the noise-meld-music repo lists the plugins on the test machine.
 - The `bitwig-control` skill. Its `reference/plugins.md` says how each plugin on the Mac mini behaves, and which ones show a license box.

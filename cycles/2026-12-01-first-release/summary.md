@@ -50,17 +50,24 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: Cab is a speaker cabinet stage after the amp, so the built-in amp voices are captures of the amp alone. Loading the user's own amp plugin turns Cab off (most amp plugins have their own cabinet).
 - 2026-12-01: Mute and Solo change only the mix, and stay under each bar. The Amp and Room panels each get a real on and off switch in place of the small dot. Off stops that processor, and its bar says Off. With the Amp off, the room hears the clean sound (Michael asked how these should work. Mix buttons and processor switches do different jobs, so they look different).
 - 2026-12-01: The third layer keeps the name Room, not Space (it is the engineer's word for a room microphone, and it fits the story: clean, amp, room).
+- 2026-12-01: An independent reviewer checked the mockup and found 15 problems. Michael asked for all of them to be fixed in the mockup before any code. The review and the list of fixes are in `design/reviews/`.
+- 2026-12-01: Touch rules from the review: everything tappable is at least 44 points tall; only a bar's track takes a touch; the first 10 points of movement decide between one bar and a sweep; reset is a double tap on the name under a bar; press and hold opens a sheet with exact steps and MIDI learn. They are in `design/README.md` and in the PRD's locked details.
+- 2026-12-01: The name "split mix" moved into the header row, and its own band is gone (it frees height for bigger touch targets).
 - 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
 
 ## What went wrong
 
 - The second mockup left out the amp, cab and reverb controls, and put Amp drive in the In column, away from the amp. Michael caught both. The Amp and Room panels fixed it before any code was written.
 - The first notes said the studio trick came from the late 1980s. The sources say 1983 and 1984, with the engineer Gareth Jones. The docs are fixed, and the story with its sources is in `agent-os/product/background.md`.
+- The mockup had touch faults that only a separate reviewer found: a tap beside a bar wiped its level, a drag slipped into the next bar, and a long plugin name pushed the Out panel off the window. Get an independent review before a design is called locked.
+- The saved design pages showed the system font, because the build script put the font import after other rules. The fonts are now inside the pages.
 - The first mix control was a blend triangle. Michael saw that it could not set all three layers to 100%. It was replaced by bars before the plan was written.
 - The plan page (`prd.html`) loads its styling script without an integrity check, because that server does not allow one. The script's version is pinned instead.
 
 ## Open questions
 
+- Oversampling: the amp can add false tones (aliasing) at high gain. A neural capture works at one fixed rate, so it cannot simply be run faster. Should version 1 have a Quality setting, or should phase 2 measure the problem first? Recommended: measure first. Waiting on Michael.
+- Real touch, the cost of the shadows in JUCE, sharp text at 75% and keyboard focus in a DAW are untested. For the agent in phase 3.
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.
 - Built-in rooms and cabinets: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
 - Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.
