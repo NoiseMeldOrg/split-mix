@@ -28,8 +28,8 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
 
   <h2>DAW and MIDI control</h2>
   <ul>
-    <li>Every control is a plugin parameter: the three levels, Mute and Solo for each layer, Input, Output, Level match, the Amp panel (Drive, Tone, Cab), the Room panel (Size, Distance, Tone), the Amp and Room switches, what the room hears, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
-    <li>Split Mix also has its own MIDI learn. Press and hold a control, tap Learn, then move a knob on your controller. Nothing is linked until you do. Settings lists every link, and each one can be cleared.</li>
+    <li>Every control is a plugin parameter: the three levels, Pan, Width, Mute and Solo for each layer, Input, Output, Level match, Bypass, the Amp panel (Low cut, Drive, Tone, Cab, Flip, mono or stereo), the Room panel (Size, Distance, Tone, Flip), the Amp and Room switches, what the room hears, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
+    <li>Split Mix also has its own MIDI learn. Press and hold a tile, or tap the name under a bar. Tap Learn, then move a knob on your controller. Nothing is linked until you do. Settings lists every link, and each one can be cleared.</li>
     <li>A DAW cannot see inside a plugin you load in a panel. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin. You link each knob to a control in that plugin.</li>
     <li>Timing: the clean sound waits so it lines up with the amp, and Split Mix tells the DAW its total delay. The built-in amp and room add no delay.</li>
     <li>The extra outputs are off until you turn them on in Settings.</li>
@@ -51,18 +51,25 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
     <tr><th></th><th>Touch</th><th>Mouse and keys</th></tr>
     <tr><td>Set a mix bar</td><td>Touch the track at the height you want, then move up or down</td><td>Click or drag the track, scroll on it, or use the arrow keys</td></tr>
     <tr><td>Set all three</td><td>Slide one finger sideways across the bars</td><td>Drag sideways across the bars</td></tr>
-    <tr><td>Reset a bar</td><td>Double tap the name under it</td><td>Double click the name under it</td></tr>
+    <tr><td>Exact steps, pan, width and reset for a bar</td><td>Tap the name under it</td><td>Click the name, or right click the bar</td></tr>
     <tr><td>Mute or solo</td><td>Tap Mute or Solo under the bar</td><td>Click, or press M or S with the bar selected</td></tr>
     <tr><td>Turn a tile</td><td>Drag the tile up or down</td><td>Drag, scroll, or use the arrow keys. Hold Shift for small steps.</td></tr>
     <tr><td>Reset a tile</td><td>Double tap it</td><td>Double click it</td></tr>
     <tr><td>Step the Cab</td><td>Tap the Cab tile</td><td>Click the Cab tile</td></tr>
-    <tr><td>Exact steps and MIDI learn</td><td>Press and hold a control</td><td>Right click a control</td></tr>
+    <tr><td>Exact steps and MIDI learn for a tile</td><td>Press and hold the tile</td><td>Right click the tile</td></tr>
+    <tr><td>Load your own cab file</td><td>Press and hold Cab</td><td>Right click Cab</td></tr>
+    <tr><td>Flip a layer</td><td>Tap Flip on its panel</td><td>Click Flip on its panel</td></tr>
     <tr><td>Turn the amp or the room off</td><td>Tap the switch on its panel</td><td>Click the switch on its panel</td></tr>
     <tr><td>Next built-in sound</td><td>Tap the arrows beside the name</td><td>Click the arrows beside the name</td></tr>
     <tr><td>Choose a sound or a plugin</td><td>Tap the name</td><td>Click the name</td></tr>
     <tr><td>What the room hears</td><td>Tap the button between the panels</td><td>Click the button between the panels</td></tr>
     <tr><td>Clear a clip light</td><td>Tap the meter</td><td>Click the meter</td></tr>
     <tr><td>Preset list</td><td>Tap the preset name</td><td>Click the preset name</td></tr>
+    <tr><td>Undo, redo</td><td>Tap the two arrows at the top</td><td>Click the two arrows at the top</td></tr>
+    <tr><td>Compare two settings</td><td>Tap A or B</td><td>Click A or B</td></tr>
+    <tr><td>Read what a thing does</td><td>Tap ?, then tap the thing</td><td>Click ?, then point at the thing</td></tr>
+    <tr><td>Bypass</td><td>Tap the power button</td><td>Click the power button</td></tr>
+    <tr><td>About, updates, support</td><td>Tap the name split mix</td><td>Click the name split mix</td></tr>
     <tr><td>Light or dark</td><td>Tap the Noise Meld logo</td><td>Click the Noise Meld logo</td></tr>
   </table>
   <p class="lede" style="margin-top:10px">The window is 960 by 628 at 100%. Settings scales it from 75% to 200%, and offers only the sizes that fit on the screen. Everything you can tap is at least 44 points tall at 100%. A small switch counts the invisible area around it. The smallest text is 12 points.</p>

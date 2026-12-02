@@ -14,18 +14,23 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 | `mockup/built/2-logo-colors-sound-path.html` | The logo, the colors, light and dark side by side, and the path the sound takes. |
 | `mockup/built/3-controls-and-slots.html` | Every control at low, middle and high, the states of a mix bar, and the rules behind the controls. |
 | `mockup/built/4-daw-midi-gestures.html` | The seven states of the Amp and Room panels, what the DAW can control, MIDI learn, the standalone app, and every touch and mouse action. |
-| `mockup/built/5-screens-and-flows.html` | The other screens: presets, the sheet for one control, choosing a sound or a plugin, the knobs for the DAW, the settings, About and the licenses. |
+| `mockup/built/5-screens-and-flows.html` | Help mode, bypass and a mono track on the main screen. Then the other screens: one layer, one tile, the cabinet, choosing a sound or a plugin, the knobs for the DAW, presets, the settings, About and the licenses. |
 
 ## What is locked
 
 - **Layout:** In, then the Amp panel above the Room panel, then Mix, then Out. Left to right, in the order the sound travels. 960 by 628 at 100%.
 - **Columns never change width.** A long plugin name or file name is cut short with three dots. Test with a 60 character name.
-- **Header:** the Noise Meld logo, the Split Mix horn and name, the preset bar, Save, About and Settings, all in one row.
+- **Header:** in one row: the Noise Meld logo, the Split Mix horn and name (a tap opens About), the preset bar, Undo and Redo, A and B, Help, Settings and Bypass. Save is in the preset list.
 - **Mix:** three tall bars, Clean, Amp and Room. Mute and Solo sit under each bar.
 - **Gain:** Input trims the whole plugin before the split. Drive, in the Amp panel, pushes only the amp. Output is last. The In and Out meters each have a clip light.
 - **Level match:** it makes up for the bars, Drive, Tone, Cab and the room controls, so the mix is as loud as the input after the Input trim. It never changes Input or Output. With both at 0 dB, the plugin is as loud as when it is bypassed. It holds still for Mute and Solo, so a soloed layer is heard at its real level in the mix.
 - **Mute, Solo and the switches:** Mute and Solo change only the mix. Each of the two panels has an on and off switch that stops its processor. With the Amp off, the room hears the clean sound.
-- **Amp panel:** Drive, Tone and Cab. Cab is off, 1x12, 2x12 or 4x12. Loading the user's own amp plugin turns Cab off. Going back to a built-in amp brings Cab back to what it was.
+- **Amp panel:** Low cut, Drive, Tone and Cab, in the order of the sound. Low cut removes the bass before the amp and starts at Off. Cab is off, 1x12, 2x12, 4x12 or the user's own cab file. Loading the user's own amp plugin turns Cab off. Going back to a built-in amp brings Cab back to what it was.
+- **Flip:** the Amp and the Room each have a Flip button in the panel's top row. It turns that layer's sound upside down, for a blend that sounds thin.
+- **Mono and stereo:** Split Mix works on a mono track and on a stereo track. The amp runs in mono, or in stereo with two amps, chosen in the amp list. The meters show one bar for a mono sound and two for stereo.
+- **Pan and Width:** each layer has both, in its sheet. A panned layer says so under its level.
+- **Bypass, undo, compare:** Bypass stays in time and does not click. Undo and redo work on the sound, and one gesture is one step. A and B hold two settings, and B starts as a copy of A.
+- **Help:** a tap on ? turns Help on. Then a tap or a pointer on anything shows what it does, at the top, and nothing changes. The texts are `H` in `mockup/kit.js`.
 - **Room panel:** Size, Distance and Tone. Size works for the built-in rooms and for a room file. With the user's own reverb plugin it is dim and says "In plugin".
 - **Room feed:** the room hears the amp before the Amp bar (pre-fader). The button between the two panels says so, and a tap on it adds the clean sound.
 - **Logos:** the Split Mix logo is a loudspeaker horn with three sound waves, one per layer. A tap on the Noise Meld logo switches between light and dark.
@@ -38,8 +43,8 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 - Everything that can be tapped is at least 44 points tall at 100%. A small switch counts the invisible area around it.
 - **Mix bars:** only the track takes a touch, plus 12 points above and below it. The icon, the name, the number and the gaps do nothing.
 - **One bar, or all three:** the first 10 points of movement decide. Mostly up or down keeps the finger on that one bar until it lifts. Mostly sideways is a sweep, and every bar it crosses is set.
-- **Reset:** double tap the name under a bar, or double tap a tile.
-- **Press and hold** a control, or right click it, for a sheet with exact steps, a reset and MIDI learn.
+- **The name under a bar** is a button. A tap opens the sheet for that layer: exact steps for the level, the pan and the width, a reset, and MIDI learn. A long touch on a bar's track never opens a sheet.
+- **Press and hold a tile**, or right click it, for its sheet: exact steps, a reset and MIDI learn. For Cab, the sheet is the list of cabinets. Double tap a tile to reset it.
 - **A meter** clears its clip light when it is tapped anywhere.
 - **Sheets** all have one size (600 by 520) and one top edge, and stay open until Done.
 - **Messages** show at the top, over the preset name, for 5 seconds. They never cover a control.

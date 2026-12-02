@@ -9,6 +9,7 @@ Split Mix is planned around these parts. None is in the repo yet. Phase 1 pins e
 | Eigen | Math for the amp engine | MPL 2.0 | Comes with Neural Amp Modeler Core. |
 | VST3 SDK | The VST3 format | MIT | Comes with JUCE. Confirm the license of the copy JUCE ships. |
 | CLAP and clap-juce-extensions | The CLAP format | MIT | JUCE cannot make CLAP plugins by itself yet. |
+| LV2 | The LV2 format, on Linux | ISC | Comes with JUCE. Confirm the license of the copy JUCE ships. |
 | pluginval | Checking the plugin in the automatic builds | GPLv3 | A test tool. It is not shipped. |
 | Outfit (font) | Text on the screen | SIL Open Font License | |
 | Unbounded (font) | The Split Mix name | SIL Open Font License | |

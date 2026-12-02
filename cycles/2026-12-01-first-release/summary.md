@@ -56,6 +56,11 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: Oversampling: no setting for now. Phase 2 measures the false tones (aliasing) of the built-in amp at high Drive. If they are a problem, version 1 gets one simple Quality setting, Normal or High (Michael chose to measure first. A neural capture works at one fixed rate, so it cannot simply be run faster, and a setting costs computer power and adds delay).
 - 2026-12-01: Level match never changes Input or Output. They are plain volume controls, and with both at 0 dB the plugin is as loud as when it is bypassed (if Level match cancelled Input, Input would do the same job as Drive).
 - 2026-12-01: Level match holds still for Mute and Solo, so a soloed layer is heard at its real level in the mix. It does make up the loudness for a bar at 0 or a panel that is switched off (Mute and Solo are for checking, and the level must not jump at each tap).
+- 2026-12-01: Michael asked what people would complain is missing, and then asked for all of it in version 1. Added: Flip for the Amp and the Room, a Low cut before the amp, the user's own cab file, the amp in mono or stereo, Pan and Width for each layer, a bypass that stays in time, undo and redo, A and B compare, Help mode, the LV2 format on Linux, presets as files, a way to uninstall, and a Check for updates link.
+- 2026-12-01: Split Mix works on a mono track and on a stereo track. The meters show one bar for a mono sound and two for stereo (two equal bars for a mono sound would mislead).
+- 2026-12-01: The header holds Undo, Redo, A and B, Help, Settings and Bypass. Save moved into the preset list, and About opens from the name "split mix" and from Settings (to make room in one row).
+- 2026-12-01: The name under a bar is a button that opens the layer's sheet, with level, pan, width, reset and MIDI learn. It replaces the double tap on the name. A long touch on a bar's track never opens a sheet (a held finger on the main control must not pop a sheet by accident).
+- 2026-12-01: The plan stays at six phases. Phases 2, 3 and 5 are bigger now.
 - 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
 
 ## What went wrong
@@ -64,6 +69,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - The first notes said the studio trick came from the late 1980s. The sources say 1983 and 1984, with the engineer Gareth Jones. The docs are fixed, and the story with its sources is in `agent-os/product/background.md`.
 - The mockup had touch faults that only a separate reviewer found: a tap beside a bar wiped its level, a drag slipped into the next bar, and a long plugin name pushed the Out panel off the window. Get an independent review before a design is called locked.
 - The saved design pages showed the system font, because the build script put the font import after other rules. The fonts are now inside the pages.
+- The first plan said the Pro Tools kit does not fit an open source license and needs paid signing. That was wrong. The kit allows GPLv3, and the signing tools are free. The real cost is Avid's approval and a physical iLok key.
 - The first mix control was a blend triangle. Michael saw that it could not set all three layers to 100%. It was replaced by bars before the plan was written.
 - The plan page (`prd.html`) loads its styling script without an integrity check, because that server does not allow one. The script's version is pinned instead.
 
@@ -72,6 +78,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - How does Level match measure loudness without pumping? For the agent in phase 2, who writes the choice in `agent-os/product/tech-stack.md`.
 - After phase 2: do the measured false tones need a Quality setting? Waiting on the phase 2 log, then on Michael.
 - Real touch, the cost of the shadows in JUCE, sharp text at 75% and keyboard focus in a DAW are untested. For the agent in phase 3.
+- Pro Tools and iPad: Michael's request for "all the rest" on 2026-12-01 named them, but both are much bigger than the other items. Should they stay after version 1.0, or become extra phases of this cycle? Recommended: after 1.0. Waiting on Michael.
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.
 - Built-in rooms and cabinets: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
 - Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.

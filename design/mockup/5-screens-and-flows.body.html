@@ -1,12 +1,17 @@
 <style>
 .spec{ font-family:var(--font-sans); color:var(--foreground); }
-.spec h2{ font-size:17px; font-weight:600; margin:2px 0 4px; letter-spacing:-.005em; }
+.spec h2{ font-size:17px; font-weight:600; margin:28px 0 4px; letter-spacing:-.005em; }
+.spec h2:first-child{ margin-top:2px; }
 .spec .lede{ font-size:14px; color:var(--muted-foreground); margin:0 0 14px; max-width:64ch; line-height:1.5; }
 .sheets{ display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px 12px; }
 .sheets p{ margin:7px 2px 0; font-size:12.5px; color:var(--muted-foreground); line-height:1.4; max-width:44ch; }
 .sheets p b{ color:var(--foreground); font-weight:600; }
 </style>
 <div class="spec">
+  <h2>Help, bypass and a mono track</h2>
+  <p class="lede">Three states of the main screen.</p>
+  <div class="sheets" id="mn"></div>
+
   <h2>The other screens</h2>
   <p class="lede">Every sheet has the same size and the same top edge, so nothing jumps under a finger. A sheet stays open until you tap Done. These are live: you can use each one.</p>
   <div class="sheets" id="sh"></div>
@@ -14,21 +19,28 @@
 <script>
 (function(){
   const guitar={src:'plugin',name:'Guitar Rig 7',maker:'Native Instruments',lat:2.9};
+  const add=(box,title,text,fn)=>{const d=document.createElement('div'), h=document.createElement('div'); d.appendChild(h); box.appendChild(d); fn(h);
+    const p=document.createElement('p'); p.innerHTML='<b>'+title+'.</b> '+text; d.appendChild(p);};
+  const mn=document.getElementById('mn');
+  add(mn,'Help is on','Tap ?, then tap or point at anything. Its text shows at the top, and the thing is outlined. Nothing changes while Help is on.',h=>TM.mount(h,{interactive:true,help:'flip_amp'}));
+  add(mn,'Bypassed','The power button is gray, the bars go pale, and the Out meter shows the sound that comes in.',h=>TM.mount(h,{interactive:true,state:{bypass:true,theme:'dark'}}));
+  add(mn,'On a mono track','The In meter shows one bar. Here the amp also runs in stereo, the amp is flipped, and the Room is panned.',h=>TM.mount(h,{interactive:true,state:{chIn:1,ampStereo:true,flip:{amp:true},pan:{room:.3},lowcut:.5}}));
   const cells=[
-    ['Presets','Tap the preset name. A dot marks a preset with unsaved changes, and the changes are kept when you step away and back. Save on a built-in preset makes a copy.',a=>a.presets(),{state:{dirty:{'Dry amp only':true},preset:3}}],
-    ['One control','Press and hold a control, or right click it. Minus and plus move it one exact step. Learn links it to a knob on your controller.',a=>a.ctlSheet('drive'),{state:{midi:{drive:24}}}],
+    ['One layer','Tap the name under a bar. Minus and plus move the level, the pan and the width one exact step. Learn links each one to a knob on your controller.',a=>a.layerSheet('amp'),{state:{pan:{amp:-.2},midi:{amp:21}}}],
+    ['One tile','Press and hold a tile, or right click it.',a=>a.ctlSheet('drive'),{state:{midi:{drive:24}}}],
+    ['The cabinet','Press and hold Cab. Pick a built-in cabinet, or load your own cab file.',a=>a.cabSheet(),{state:{cabFile:'my-cab.wav',cabFromFile:true}}],
+    ['Choose the amp: built in','At the bottom, choose mono or stereo for the amp.',a=>a.picker('amp',0),{state:{ampStereo:true}}],
     ['Choose a sound: your plugins','A search field and the plugins you used lately come first. A pick loads at once and the sheet stays open, so you can try several.',a=>a.picker('room',1),{state:{slots:{room:{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0}}}}],
-    ['Choose a sound: looking for plugins','The first time, and when you ask again, Split Mix checks the plugins on the computer.',a=>a.picker('amp',1),{state:{scan:true}}],
-    ['Choose a sound: from a file','Load an amp capture or a room recording from the disk.',a=>a.picker('amp',2),{state:{slots:{amp:{src:'file',name:'my-amp-capture.nam'}}}}],
+    ['Choose a sound: looking for plugins','The first time, and when you ask again, Split Mix checks the plugins on the computer.',a=>a.picker('room',1),{state:{scan:true}}],
+    ['Choose a sound: from a file','Load an amp capture or a room recording from the disk.',a=>a.picker('room',2),{state:{slots:{room:{src:'file',name:'my-room.wav'}}}}],
     ['Knobs for the DAW','Reached from the picker and from Settings. Tap Link, then move a control in the plugin\'s own window.',a=>a.knobs('amp'),{state:{slots:{amp:guitar},links:{amp:['Gain','Bass']}}}],
+    ['Presets','Tap the preset name. A dot marks a preset with unsaved changes. Each of your presets is one file that you can copy and share.',a=>a.presets(),{state:{dirty:{'Dry amp only':true},preset:3}}],
     ['Settings','Window size comes first, because a touch screen needs it most. The bottom fades when more is below.',a=>a.settings(),{state:{midi:{amp:21,drive:24}}}],
     ['Settings in the standalone app','The same sheet, with the sound and MIDI devices at the top.',a=>a.settings(),{standalone:true,state:{theme:'dark'}}],
-    ['About','Opened by the (i) button.',a=>a.about(),{state:{theme:'dark'}}],
+    ['About','Tap the name split mix, or go through Settings. Check for updates opens the web page. Split Mix never goes online by itself.',a=>a.about(),{state:{theme:'dark'}}],
     ['Licenses and credits','Reached from About.',a=>a.licenses(),{}]
   ];
   const box=document.getElementById('sh');
-  cells.forEach(c=>{const d=document.createElement('div'), h=document.createElement('div'); d.appendChild(h); box.appendChild(d);
-    TM.sheetDemo(h,c[2],Object.assign({scale:.56},c[3]));
-    const p=document.createElement('p'); p.innerHTML='<b>'+c[0]+'.</b> '+c[1]; d.appendChild(p);});
+  cells.forEach(c=>add(box,c[0],c[1],h=>TM.sheetDemo(h,c[2],Object.assign({scale:.56},c[3]))));
 })();
 </script>

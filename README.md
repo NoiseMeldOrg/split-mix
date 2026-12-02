@@ -29,7 +29,7 @@ To change the design, edit the files in `design/mockup/`, then run `python3 desi
 
 ## What it will run on
 
-Mac, Windows and Linux, as VST3, AU (Mac) and CLAP, and as a standalone app.
+Mac, Windows and Linux, as VST3, AU (Mac), CLAP and LV2 (Linux), and as a standalone app.
 
 Split Mix is free. A support link comes with the first release.
 

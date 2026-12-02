@@ -9,7 +9,8 @@ Decided on 2026-12-01, before any code. Phase 1 pins the versions. A line marked
 | Language | C++20 | What JUCE and the amp engine are written in. |
 | Framework | JUCE 9, under AGPLv3 | The only framework that loads other plugins on Mac, Windows and Linux. The open source license costs nothing. |
 | Build | CMake | JUCE's own build system, and it works on all three systems. |
-| Formats made | VST3, AU (Mac only), CLAP, and a standalone app | CLAP comes through clap-juce-extensions, because JUCE 9 cannot make CLAP by itself yet. The standalone app comes from the same code through JUCE. |
+| Formats made | VST3, AU (Mac only), CLAP, LV2 (Linux only), and a standalone app | CLAP comes through clap-juce-extensions, because JUCE 9 cannot make CLAP by itself yet. JUCE makes LV2 and the standalone app from the same code. |
+| Channels | Mono in with mono out, mono in with stereo out, stereo in with stereo out | So it loads on a mono track and on a stereo track. |
 | Code license | AGPLv3 | Chosen by Michael on 2026-12-01. A paid, closed version later needs a JUCE license. |
 
 ## Sound
@@ -18,7 +19,10 @@ Decided on 2026-12-01, before any code. Phase 1 pins the versions. A line marked
 |---|---|---|
 | Built-in amp | Neural Amp Modeler Core (MIT), with Eigen | Plays amp captures (`.nam` files). Open source, and the same files work in many other tools. |
 | Built-in room | Convolution, with JUCE's own module (candidate) | Plays a recording of a real room (an impulse response, a `.wav` file). It is the closest thing to a room mic. |
-| Cabinet | Convolution with short speaker recordings (candidate) | The same engine as the room, placed after the amp. |
+| Cabinet | Convolution with short speaker recordings (candidate) | The same engine as the room, placed after the amp. It also plays the user's own cab file. |
+| Stereo amp | Two copies of the amp, one per side | A neural amp works in mono. Stereo uses twice the computer power, so the user chooses it. |
+| Low cut | A high-pass filter before the amp (candidate) | It keeps the amp tight and leaves the low end to the Clean layer. |
+| Bypass | The dry sound, delayed by the plugin's own delay, with a short fade | So bypass stays in time and never clicks. |
 | Tone controls | A simple tilt filter, one after the amp and one after the room (candidate) | One control that goes from darker to brighter. |
 | Plugins loaded in the slots | VST3 on every system, AU on the Mac, through JUCE's hosting classes | CLAP and LV2 hosting are out of version 1. |
 | Plugin scan | In a separate process | A plugin that crashes while it is scanned must not take the DAW down. |
@@ -30,7 +34,7 @@ Sound rules that the code must keep:
 - The built-in amp and room add no delay.
 - Input trims the sound before the split. Drive changes only the level into the amp.
 - The room is fed from the amp before the Amp bar (pre-fader).
-- Every level change is ramped over about 30 ms, so a tap on a bar never clicks.
+- Every level change is ramped over about 30 ms, so a tap on a bar never clicks. The same goes for Flip, Bypass, and a jump between A and B.
 - Level match must not pump. It moves slowly, holds its gain while no sound comes in, and ignores Mute and Solo. How it measures loudness is for phase 2 to choose and to write down here.
 - Amp captures are made at one sample rate. Convert when the DAW runs at another.
 
@@ -58,7 +62,9 @@ Sound rules that the code must keep:
 |---|---|
 | Mac | A signed `.pkg` that Apple has checked (notarized), for Apple silicon and Intel |
 | Windows | An installer program (Inno Setup is the candidate), signed through Azure Artifact Signing |
-| Linux | A `.deb` for Debian and Ubuntu, and a plain archive |
+| Linux | A `.deb` for Debian and Ubuntu, and a plain archive, both with the LV2 version |
+
+Each installer comes with a way to uninstall.
 
 Secrets for signing live in GitHub's secret store and in environment variables: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`. Never in a file.
 

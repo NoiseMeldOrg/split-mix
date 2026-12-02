@@ -44,13 +44,13 @@
 .inset{ box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
 
 /* Header: logo, name, preset, and three buttons. Everything you can tap is at least 44 tall. */
-.hd{ height:68px; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:16px; padding:0 24px; }
+.hd{ height:68px; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:14px; padding:0 24px; }
 .hd .left{ display:flex; align-items:center; gap:12px; min-width:0; }
 .nm{ width:44px; height:44px; border-radius:13px; display:grid; place-items:center; flex:none; }
 .nm img{ width:26px; height:26px; display:block; pointer-events:none; }
-.wm{ display:flex; align-items:center; gap:8px; font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:300; font-size:22px; white-space:nowrap; line-height:1; }
-.wm svg{ width:32px; height:32px; display:block; overflow:visible; transform:translateY(-1px); }
-.preset{ width:340px; height:44px; border-radius:22px; display:flex; align-items:center; padding:0 2px; }
+.pl .wm{ height:44px; border-radius:12px; display:flex; align-items:center; gap:8px; font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:300; font-size:22px; white-space:nowrap; line-height:1; }
+.pl .wm svg{ width:32px; height:32px; display:block; overflow:visible; transform:translateY(-1px); }
+.preset{ width:100%; max-width:300px; justify-self:center; height:44px; border-radius:22px; display:flex; align-items:center; padding:0 2px; }
 .preset .chev{ width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--muted); flex:none; }
 .preset .chev svg{ width:16px; height:16px; pointer-events:none; }
 .preset .pname{ flex:1; min-width:0; height:44px; display:flex; align-items:center; justify-content:center; gap:7px; font-weight:500!important; }
@@ -58,10 +58,21 @@
 .preset .pname svg{ width:12px; height:12px; flex:none; color:var(--muted); }
 .ed{ width:7px; height:7px; border-radius:50%; background:var(--amp); flex:none; display:none; }
 .edited .ed{ display:block; }
-.hicons{ justify-self:end; display:flex; gap:10px; align-items:center; }
+.hicons{ justify-self:end; display:flex; gap:8px; align-items:center; }
+.pairb{ display:flex; gap:6px; }
+/* A and B: two settings to compare */
+.ab{ display:flex; gap:2px; height:44px; padding:3px; border-radius:22px; }
+.ab button{ width:44px; height:38px; border-radius:19px; font-weight:600!important; color:var(--muted)!important; }
+.ab button::before{ content:''; position:absolute; inset:-3px 0; }
+.ab button.on{ background:var(--tile)!important; color:var(--ink)!important; box-shadow:2px 2px 6px var(--lo),-2px -2px 6px var(--hi); }
 .ib{ width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--muted); }
 .ib svg{ width:20px; height:20px; pointer-events:none; }
-.ib.txt{ width:auto; padding:0 18px!important; color:var(--ink); font-weight:500!important; }
+.ib.off{ color:var(--dimc); }
+.helpb{ font-size:19px!important; font-weight:500!important; }
+.ib.lit{ background:var(--ink)!important; color:var(--bg)!important; box-shadow:none; }
+/* The bypass button glows while the plugin is on */
+.bypb.on{ color:var(--amp); }
+.bypd .wm{ color:var(--muted); }
 
 /* Layout: the sound goes left to right. In, then Amp above Room, then Mix, then Out. Columns never change width. */
 .grid{ display:grid; grid-template-columns:104px minmax(0,1fr) 330px 104px; gap:12px; padding:0 24px 24px; height:560px; }
@@ -109,7 +120,7 @@
 .unit h3 .dot{ width:8px; height:8px; border-radius:50%; display:block; background:var(--amp); }
 .unit.room h3 .dot{ background:var(--room-line); }
 .unit.quiet h3 .dot{ background:var(--dimc); }
-.unit .meta{ flex:1; min-width:0; margin:0 10px; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.unit .meta{ flex:1; min-width:0; margin:0 8px; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sel{ display:flex; align-items:center; gap:6px; height:44px; min-width:0; }
 .sel .step{ flex:none; width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--muted); }
 .sel .step svg{ width:14px; height:14px; pointer-events:none; }
@@ -118,8 +129,12 @@
 .sel .uname svg{ width:12px; height:12px; flex:none; color:var(--muted); pointer-events:none; }
 .sel .open{ flex:none; height:44px; padding:0 16px!important; border-radius:22px; font-weight:500!important; }
 .row3{ flex:1; min-height:0; display:flex; justify-content:space-around; align-items:flex-end; }
-.unit .ctl .tile{ width:72px; height:72px; border-radius:18px; }
-.unit .ctl .tile .ic svg{ width:46px; height:46px; }
+.unit .ctl .tile{ width:68px; height:68px; border-radius:17px; }
+.unit .ctl .tile .ic svg{ width:44px; height:44px; }
+/* Flip turns a layer's sound upside down */
+.flip{ flex:none; height:32px; padding:0 13px!important; border-radius:16px; margin-right:10px; font-size:12px!important; font-weight:500!important; color:var(--muted)!important; }
+.flip::before{ content:''; position:absolute; inset:-6px -3px; }
+.flip.on{ background:var(--ink)!important; color:var(--bg)!important; box-shadow:none; }
 .unit.quiet .uname span{ color:var(--muted); }
 .unit.empty .uname span{ color:var(--muted); font-weight:400; }
 .unit.missing .uname span, .unit.failed .uname span{ color:var(--red); }
@@ -164,7 +179,9 @@
 .bt .ic svg{ width:52px; height:52px; overflow:visible; }
 .bt .bub{ top:-6px; }
 .barc .lab::before{ content:''; position:absolute; inset:-3px 0; }
-.barc .lab{ width:98px; height:38px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; cursor:default!important; }
+.barc .lab span{ display:flex; align-items:center; justify-content:center; gap:4px; }
+.barc .lab svg{ width:10px; height:10px; color:var(--muted); }
+.barc .lab{ width:98px; height:38px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; }
 /* Muted, or silenced by another layer's Solo: the layer's color at half strength. The level and its top line stay. */
 .barc.muted[data-k="clean"] .fill{ background:var(--clean-m); }
 .barc.muted[data-k="amp"] .fill{ background:var(--amp-m); }
@@ -247,3 +264,14 @@
 /* The three states of a mix bar, side by side, for the design pages */
 .pl.demo .bars{ height:236px; padding:0; }
 .pl.demo .barc .lab{ height:auto; padding:2px 0!important; }
+
+/* Rows in a control sheet: a value, a minus and a plus */
+.pm{ width:52px; height:44px; border-radius:22px; font-size:20px!important; }
+.foot .val{ height:44px; padding:0 20px!important; border-radius:22px; }
+.tg.runs{ flex:none; padding:8px 2px 0 8px; }
+.tg.runs .rowk{ flex:1; min-width:0; }
+.tg.runs .seg{ width:210px; }
+/* Help mode: the thing you point at is outlined, and its text shows at the top */
+.helping [data-help]{ cursor:help; }
+.helpt{ outline:2px solid var(--room-line)!important; outline-offset:3px; }
+.helping .toast{ max-width:600px; }
