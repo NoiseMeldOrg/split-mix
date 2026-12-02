@@ -94,6 +94,8 @@ private:
     } raws;
 
     std::array<std::atomic<bool>, splitmix::numLayers> extraOutputOn { false, false, false };
+    // Each switch fades its output in and out over about 30 ms, so it never clicks.
+    std::array<juce::SmoothedValue<float>, splitmix::numLayers> extraOutputGain;
 
     splitmix::Engine engine;
 

@@ -52,6 +52,8 @@ private:
 
     void draw (juce::Graphics&, juce::Rectangle<float> box, float radius, std::initializer_list<Shadow>, bool inner);
     static Entry render (float width, float height, float radius, std::initializer_list<Shadow>, bool inner, float scale);
+    // How far the shadows reach outside the box, in points. Inner shadows stay inside.
+    static float reach (std::initializer_list<Shadow>, bool inner);
 
     std::unordered_map<juce::String, Entry> images;
 };

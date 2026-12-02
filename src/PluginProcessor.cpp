@@ -119,6 +119,12 @@ void SplitMixProcessor::prepareToPlay (double sampleRate, int)
 
     // The only delay is the amp's rate conversion (none at 48 kHz). Set here, never while sound plays.
     setLatencySamples (engine.getLatencySamples());
+
+    for (int k = 0; k < splitmix::numLayers; ++k)
+    {
+        extraOutputGain[(size_t) k].reset (sampleRate, splitmix::Engine::rampSeconds);
+        extraOutputGain[(size_t) k].setCurrentAndTargetValue (isExtraOutputOn (k) ? 1.0f : 0.0f);
+    }
 }
 
 void SplitMixProcessor::releaseResources()
@@ -166,20 +172,37 @@ void SplitMixProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     auto mainIn = getBusBuffer (buffer, true, 0);
     auto mainOut = getBusBuffer (buffer, false, 0);
 
+    // An extra output plays when the DAW shows it and its switch in the settings is on.
+    // The switch fades, so the output keeps playing for a moment after it is switched off.
     std::array<juce::AudioBuffer<float>, splitmix::numLayers> extraBuffers;
     std::array<float* const*, splitmix::numLayers> extra {};
+    std::array<bool, splitmix::numLayers> playing {};
     for (int k = 0; k < splitmix::numLayers; ++k)
     {
-        extraBuffers[(size_t) k] = getBusBuffer (buffer, false, k + 1);
-        // An extra output plays when the DAW shows it and its switch in the settings is on.
-        if (extraBuffers[(size_t) k].getNumChannels() == 2 && extraOutputOn[(size_t) k].load (std::memory_order_relaxed))
-            extra[(size_t) k] = extraBuffers[(size_t) k].getArrayOfWritePointers();
+        const auto i = (size_t) k;
+        auto& gain = extraOutputGain[i];
+        extraBuffers[i] = getBusBuffer (buffer, false, k + 1);
+        gain.setTargetValue (extraOutputOn[i].load (std::memory_order_relaxed) ? 1.0f : 0.0f);
+
+        const bool shown = extraBuffers[i].getNumChannels() == 2;
+        playing[i] = shown && (gain.getTargetValue() > 0.0f || gain.isSmoothing());
+        if (playing[i])
+        {
+            extra[i] = extraBuffers[i].getArrayOfWritePointers();
+        }
         else
-            extraBuffers[(size_t) k].clear();
+        {
+            extraBuffers[i].clear();
+            gain.setCurrentAndTargetValue (gain.getTargetValue());   // nothing to fade on an output that is not there
+        }
     }
 
     engine.process (mainIn.getArrayOfReadPointers(), mainOut.getArrayOfWritePointers(), extra,
                     buffer.getNumSamples(), readParams());
+
+    for (size_t i = 0; i < (size_t) splitmix::numLayers; ++i)
+        if (playing[i])
+            extraOutputGain[i].applyGain (extraBuffers[i], buffer.getNumSamples());
 }
 
 juce::AudioProcessorEditor* SplitMixProcessor::createEditor()

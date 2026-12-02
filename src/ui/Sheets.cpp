@@ -419,6 +419,7 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer)
     auto page = std::make_unique<SheetPage> (ui, "Choose the " + what);
 
     auto& tabs = page->segmented (*page, inPage (198.0f, 130.0f, 564.0f, 48.0f), { "Built in", "Your plugins", "From a file" });
+    tabs.setTitle ("Where the " + what + " comes from");
     tabs.setItemEnabled (1, false);
     tabs.setItemEnabled (2, false);
 
@@ -442,6 +443,7 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer)
     if (amp)
     {
         auto& runs = page->segmented (*page, inPage (542.0f, 466.0f, 218.0f, 48.0f), { "Mono", "Stereo" });
+        runs.setTitle ("The amp runs in");
         runs.onChange = [&ui] (int i) { ui.params().ampStereo.setOn (i == 1); };
         page->onSync = [&ui, &runs] { runs.setSelected (ui.params().ampStereo.on() ? 1 : 0); };
         page->onPaint = [&ui] (juce::Graphics& g)
@@ -515,6 +517,7 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
                 choices (menu);
                 auto* screen = raw->findParentComponentOfClass<SheetLayer>();
                 menu.showMenuAsync (juce::PopupMenu::Options()
+                                        .withStandardItemHeight (44)   // the touch rule: 44 points
                                         .withParentComponent (screen != nullptr ? screen->getParentComponent() : nullptr)
                                         .withTargetScreenArea (b.localAreaToGlobal (b.box().getSmallestIntegerContainer())));
             };
@@ -539,6 +542,7 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
                     return (int) i;
             return -1;
         };
+        seg.setTitle ("Window size");
         seg.setSelected (indexOf (host.windowScale()));
         seg.onChange = [&host, scales] (int i) { host.setWindowScale (scales[(size_t) i]); };
         y += 48.0f;
@@ -548,6 +552,7 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
 
     label ("Theme");
     auto& theme = page->segmented (inner, { 2.0f, y, 543.0f, 48.0f }, { "Light", "Dark", "Follow the computer" });
+    theme.setTitle ("Theme");
     theme.onChange = [&host] (int i)
     {
         host.localSettings().setTheme (i == 0 ? LocalSettings::Theme::light : i == 1 ? LocalSettings::Theme::dark : LocalSettings::Theme::system);
@@ -558,6 +563,7 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
 
     label ("The room hears");
     auto& hears = page->segmented (inner, { 2.0f, y, 543.0f, 48.0f }, { "The amp", "The amp and the clean sound" });
+    hears.setTitle ("The room hears");
     hears.onChange = [&ui] (int i) { ui.params().roomHears.setReal ((float) i); };
     y += 48.0f;
     note ("The room is fed before the Amp bar (pre-fader), so the Amp bar and Amp Mute do not change it.", 6.0f);
@@ -624,7 +630,10 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
 //==============================================================================
 SheetLayer::SheetLayer (Ui& u) : ui (u), done (u)
 {
-    // While a sheet is open, the Tab key stays inside it.
+    // While a sheet is open, the Tab key stays inside it. The layer itself can hold the keyboard
+    // (it shows nothing and uses only Escape), so Tab starts at the sheet's first control and
+    // never walks through the main screen under the veil.
+    setWantsKeyboardFocus (true);
     setFocusContainerType (FocusContainerType::keyboardFocusContainer);
 
     done.radius = 22.0f;
@@ -640,6 +649,13 @@ SheetLayer::~SheetLayer() = default;
 
 void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
 {
+    // Who has the keyboard now? A control (the user works with the keys), the screen or the
+    // sheet (the window has the keyboard, the user works with the mouse), or nobody.
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    auto* screen = getParentComponent();
+    const bool controlHadFocus = dynamic_cast<Widget*> (focused) != nullptr;
+    const bool windowHadKeyboard = screen != nullptr && focused != nullptr && (screen == focused || screen->isParentOf (focused));
+
     page.reset();
     kind = newKind;
     what = newWhat;
@@ -661,10 +677,6 @@ void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
         return;
     }
 
-    // If the user works with the keyboard (a control has focus), focus moves into the sheet.
-    auto* focused = juce::Component::getCurrentlyFocusedComponent();
-    const bool keyboardInUse = dynamic_cast<Widget*> (focused) != nullptr;
-
     addAndMakeVisible (*page);
     page->setBounds (sheetBox().getSmallestIntegerContainer());
     done.toFront (false);
@@ -672,8 +684,11 @@ void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
     setVisible (true);
     repaint();
 
-    if (keyboardInUse)
+    // Focus moves into the sheet: onto Done for a keyboard user, onto the layer otherwise.
+    if (controlHadFocus)
         done.grabKeyboardFocus();
+    else if (windowHadKeyboard)
+        grabKeyboardFocus();
 }
 
 void SheetLayer::close()

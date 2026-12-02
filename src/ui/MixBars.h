@@ -56,18 +56,20 @@ public:
 
     static constexpr float decideDistance = 10.0f;
 
+    // One finger (or the mouse), in the coordinates of the bars' parent. Each finger has its
+    // own number, so two fingers on two bars do not disturb each other. The bars call these;
+    // so do the tests, which have only one mouse to send touches with.
+    void down (int finger, int bar, juce::Point<float>);
+    void move (int finger, juce::Point<float>);
+    void up (int finger);
+
 private:
     friend class MixBar;
-
-    // One touch, in the coordinates of the bars' parent.
-    void down (int bar, juce::Point<float>);
-    void move (juce::Point<float>);
-    void up();
 
     float valueAt (int bar, float y) const;
     int barAt (float x) const;
     void setLevel (int bar, float zeroToOne, bool asGesture);
-    void press (int bar);
+    void showPressed();
     void showBubble (int bar);
     void step (int bar, float by);
 
@@ -77,11 +79,14 @@ private:
     enum class Mode { undecided, oneBar, sweep };
     struct Touch
     {
-        bool active = false;
+        int finger = -1;          // -1: this slot is free
         int first = 0, last = 0;
+        unsigned barsSet = 0;     // one bit per bar this finger has set
         float lastValue = 0.0f;
         juce::Point<float> start;
         Mode mode = Mode::undecided;
-    } touch;
+    };
+    std::array<Touch, 4> touches;
+    Touch* touchOf (int finger);
 };
 } // namespace splitmix::ui

@@ -46,6 +46,7 @@ public:
     juce::String getMessage() const;           // the text at the top right now, or nothing
     SheetLayer& getSheets() noexcept { return sheets; }
     Meter& getMeter (bool output) noexcept { return output ? outMeter : inMeter; }
+    MixBars& getBars() noexcept { return bars; }
 
     // One step of the screen's clock: meters, values and states. The timer calls it
     // 30 times a second. The tests call it by hand.

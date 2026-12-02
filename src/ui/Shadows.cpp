@@ -115,9 +115,7 @@ ShadowCache::Entry ShadowCache::render (float width, float height, float radius,
         scale = juce::jmin (scale, 1.0f);
 
     Entry e;
-    if (! inner)
-        for (const auto& s : shadows)
-            e.pad = juce::jmax (e.pad, std::ceil (juce::jmax (std::abs (s.dx), std::abs (s.dy)) + s.blur * 1.5f));
+    e.pad = reach (shadows, inner);
 
     const auto w = juce::jmax (1, (int) std::ceil ((width + 2.0f * e.pad) * scale));
     const auto h = juce::jmax (1, (int) std::ceil ((height + 2.0f * e.pad) * scale));
@@ -152,6 +150,7 @@ ShadowCache::Entry ShadowCache::render (float width, float height, float radius,
     }
 
     e.image = juce::Image (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
+    {
     juce::Image::BitmapData data (e.image, juce::Image::BitmapData::writeOnly);
     const auto byte = [] (float v) { return (juce::uint8) juce::jlimit (0, 255, juce::roundToInt (v * 255.0f)); };
     for (int y = 0; y < h; ++y)
@@ -163,12 +162,27 @@ ShadowCache::Entry ShadowCache::render (float width, float height, float radius,
             line[x].setARGB (byte (a[i]), byte (r[i]), byte (g[i]), byte (b[i]));   // already premultiplied
         }
     }
+    }
+
+    // Keep the picture in the system's own image type. A software image would be copied again
+    // (on Windows: sent to the graphics card again) on every draw.
+    e.image = juce::NativeImageType().convert (e.image);
     return e;
+}
+
+float ShadowCache::reach (std::initializer_list<Shadow> shadows, bool inner)
+{
+    float pad = 0.0f;
+    if (! inner)
+        for (const auto& s : shadows)
+            pad = juce::jmax (pad, std::ceil (juce::jmax (std::abs (s.dx), std::abs (s.dy)) + s.blur * 1.5f));
+    return pad;
 }
 
 void ShadowCache::draw (juce::Graphics& g, juce::Rectangle<float> box, float radius, std::initializer_list<Shadow> shadows, bool inner)
 {
-    if (box.isEmpty() || g.clipRegionIntersects (box.expanded (80.0f).getSmallestIntegerContainer()) == false)
+    // Nothing to do when the shadow lies outside the area that is being redrawn.
+    if (box.isEmpty() || ! g.clipRegionIntersects (box.expanded (reach (shadows, inner)).getSmallestIntegerContainer()))
         return;
 
     const auto scale = juce::jlimit (0.25f, 8.0f, g.getInternalContext().getPhysicalPixelScaleFactor());

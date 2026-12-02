@@ -19,6 +19,10 @@ public:
 
     void parentHierarchyChanged() override;
 
+    // Windows: ask for real touch input. Without it JUCE 9 leaves touch off, and Windows turns a
+    // long touch into a right click, which would open a sheet from a mix bar's track.
+    bool usesWindowsMultiTouch() const override { return true; }
+
     // The window sizes on offer. Only the ones that fit on the screen are shown.
     static constexpr float windowScales[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
 

@@ -18,6 +18,7 @@ MixBar::MixBar (Ui& u, MixBars& g, int k) : Widget (u), group (g), layer (k)
     margin = 32.0f;
     radius = 24.0f;
     helpKey = barHelp[k];
+    setTitle (juce::String (layerNames[k]) + " level");   // the name a screen reader says
     setWantsKeyboardFocus (true);
 }
 
@@ -99,11 +100,11 @@ void MixBar::mouseDown (const juce::MouseEvent& e)
         ui.openSheet (Sheet::layer, juce::String (layer));
         return;
     }
-    group.down (layer, e.getEventRelativeTo (getParentComponent()).position);
+    group.down (e.source.getIndex(), layer, e.getEventRelativeTo (getParentComponent()).position);
 }
 
-void MixBar::mouseDrag (const juce::MouseEvent& e) { group.move (e.getEventRelativeTo (getParentComponent()).position); }
-void MixBar::mouseUp (const juce::MouseEvent&)     { group.up(); }
+void MixBar::mouseDrag (const juce::MouseEvent& e) { group.move (e.source.getIndex(), e.getEventRelativeTo (getParentComponent()).position); }
+void MixBar::mouseUp (const juce::MouseEvent& e)   { group.up (e.source.getIndex()); }
 
 void MixBar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
 {
@@ -299,14 +300,27 @@ void MixBars::setLevel (int bar, float v, bool asGesture)
     asGesture ? p.drag (v) : p.set (v);
 }
 
-void MixBars::press (int bar)
+MixBars::Touch* MixBars::touchOf (int finger)
+{
+    for (auto& t : touches)
+        if (t.finger == finger)
+            return &t;
+    return nullptr;
+}
+
+// A bar looks pressed while a finger is on it.
+void MixBars::showPressed()
 {
     for (int k = 0; k < 3; ++k)
     {
+        bool held = false;
+        for (const auto& t : touches)
+            held = held || (t.finger >= 0 && t.last == k);
+
         auto& b = *bars[(size_t) k];
-        if (b.pressed != (k == bar))
+        if (b.pressed != held)
         {
-            b.pressed = (k == bar);
+            b.pressed = held;
             b.repaint();
         }
     }
@@ -325,53 +339,77 @@ void MixBars::step (int bar, float by)
     showBubble (bar);
 }
 
-void MixBars::down (int bar, juce::Point<float> pos)
+void MixBars::down (int finger, int bar, juce::Point<float> pos)
 {
-    touch = {};
-    touch.active = true;
-    touch.first = touch.last = bar;
-    touch.start = pos;
-    touch.lastValue = valueAt (bar, pos.y);
+    auto* t = touchOf (finger);
+    if (t == nullptr)
+        t = touchOf (-1);   // a free slot
+    if (t == nullptr)
+        return;             // more fingers than slots: this one does nothing
 
-    setLevel (bar, touch.lastValue, true);
-    press (bar);
+    *t = {};
+    t->finger = finger;
+    t->first = t->last = bar;
+    t->barsSet = 1u << bar;
+    t->start = pos;
+    t->lastValue = valueAt (bar, pos.y);
+
+    setLevel (bar, t->lastValue, true);
+    showPressed();
     refresh();
     showBubble (bar);
 }
 
-void MixBars::move (juce::Point<float> pos)
+void MixBars::move (int finger, juce::Point<float> pos)
 {
-    if (! touch.active)
+    auto* t = touchOf (finger);
+    if (t == nullptr || finger < 0)
         return;
 
-    const auto d = pos - touch.start;
-    if (touch.mode == Mode::undecided && pos.getDistanceFrom (touch.start) >= decideDistance)
-        touch.mode = std::abs (d.x) > std::abs (d.y) ? Mode::sweep : Mode::oneBar;
+    const auto d = pos - t->start;
+    if (t->mode == Mode::undecided && pos.getDistanceFrom (t->start) >= decideDistance)
+        t->mode = std::abs (d.x) > std::abs (d.y) ? Mode::sweep : Mode::oneBar;
 
-    const auto bar = touch.mode == Mode::sweep ? barAt (pos.x) : touch.first;
+    const auto bar = t->mode == Mode::sweep ? barAt (pos.x) : t->first;
     const auto v = valueAt (bar, pos.y);
 
     // A fast sweep can jump over the middle bar. Give it the value in between.
-    if (touch.mode == Mode::sweep && std::abs (bar - touch.last) == 2)
+    if (t->mode == Mode::sweep && std::abs (bar - t->last) == 2)
     {
-        const auto middle = (bar + touch.last) / 2;
-        setLevel (middle, (v + touch.lastValue) * 0.5f, true);
+        const auto middle = (bar + t->last) / 2;
+        setLevel (middle, (v + t->lastValue) * 0.5f, true);
+        t->barsSet |= 1u << middle;
         showBubble (middle);
     }
 
     setLevel (bar, v, true);
+    t->barsSet |= 1u << bar;
     showBubble (bar);
-    press (bar);
-    touch.last = bar;
-    touch.lastValue = v;
+    t->last = bar;
+    t->lastValue = v;
+    showPressed();
     refresh();
 }
 
-void MixBars::up()
+void MixBars::up (int finger)
 {
-    touch.active = false;
-    for (auto& p : level)
-        p.end();
-    press (-1);
+    auto* t = touchOf (finger);
+    if (t == nullptr || finger < 0)
+        return;
+
+    const auto released = t->barsSet;
+    *t = {};
+
+    // End the DAW gesture of each bar this finger set, unless another finger still holds it.
+    unsigned stillHeld = 0;
+    for (const auto& other : touches)
+        if (other.finger >= 0)
+            stillHeld |= other.barsSet;
+
+    for (int k = 0; k < 3; ++k)
+        if ((released & (1u << k)) != 0 && (stillHeld & (1u << k)) == 0)
+            level[(size_t) k].end();
+
+    showPressed();
 }
 } // namespace splitmix::ui

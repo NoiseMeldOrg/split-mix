@@ -1,6 +1,6 @@
 # Phase 3 log: The screen
 
-**Built:** 2026-12-02.
+**Built:** 2026-12-02. Main commit `709f34f`. The fixes after the review are in the commit after it.
 
 ## What's new in the plugin
 
@@ -39,7 +39,7 @@
 | The window | `src/PluginEditor.*`: holds the screen, scales it, and is the screen's `Host` |
 | Meters | `src/engine/Engine.*`: `takePeaks`, four atomics written once per block |
 | Extra output switches | `src/PluginProcessor.*`: `isExtraOutputOn`, `setExtraOutputOn`, saved with the project |
-| Tests | `tests/UiTests.cpp`: 111 checks, run by `ctest`. Also saves pictures (`--shots`) and times the drawing (`--cost`) |
+| Tests | `tests/UiTests.cpp`: 122 checks, run by `ctest`. Also saves pictures (`--shots`) and times the drawing (`--cost`) |
 | Docs | `agent-os/product/tech-stack.md` (the Screen part is confirmed), `README.md`, `THIRD_PARTY.md` |
 | Mockup | `design/mockup/kit.js`: one sentence added to the extra outputs note. The pages were rebuilt. |
 
@@ -49,37 +49,40 @@ No DAW parameter was added or changed. `tests/*.golden.txt` are untouched.
 
 | Check | Result |
 |---|---|
-| `ctest --test-dir build` on the Mac | 3 of 3 passed: the parameter list, the engine, and the screen (111 of 111 checks). |
+| `ctest --test-dir build` on the Mac | 3 of 3 passed: the parameter list, the engine, and the screen (122 of 122 checks). |
 | Screen test: mix bars | Taps on the icon, the gaps and around the buttons leave the levels at 70, 60 and 35. A tap on a name opens its sheet and changes no level. Three drags down the Amp bar with 30, 34 and 38 points of sideways drift move only Amp. A finger that ends over the Room bar still moves only Amp. A sweep at half height sets all three to 50, and a sweep along the top sets all three to 99. A sweep that jumps over the middle bar still sets it. Two quick taps reset nothing. A long touch opens no sheet. |
 | Screen test: tiles | Drag, double tap, scroll, press and hold (550 ms), right click, Cab's steps (never the cab file), and a tile of a panel that is off. |
 | Screen test: every control | Both switches, both Flips, the arrows, both lists, Mono and Stereo, the button between the panels, Level match, Bypass, the logo, the meters' clip lights, every sheet's minus, plus and reset, and every setting. |
 | Screen test: Help | A tap on each of 35 places shows its own text. Drags, sweeps and scrolls change nothing. |
 | Screen test: rules | Every control on the main screen and in each sheet is at least 44 points tall, counting its touch area. No control takes keyboard focus from a click. |
-| Screen test: extra outputs | Through `processBlock` with all buses on: silent with the switches off; the Clean switch plays on outputs 3 and 4 only; a saved project brings the switches back. |
+| Screen test: extra outputs | Through `processBlock` with all buses on: silent with the switches off; the Clean switch plays on outputs 3 and 4 only; a switch fades in; a saved project brings the switches back. |
+| Screen test: touch (added after the review) | Two fingers on two bars each keep their own bar. A finger that lands on a control and scrolls a sheet changes nothing, and a plain tap after it still works. Every gesture reaches the DAW begun once and ended once. |
 | Pictures | `screenshots/`: the main screen at 75%, 100% and 200% in both themes, each sheet, Help, bypass, the bar states and a mono meter. `screenshots/compare.html` puts the mockup and the plugin side by side. |
 | Mockup against plugin, 100%, light | Mean difference 1.8 of 255 per color; 1.5% of pixels differ by more than 24. The differences are the preset name, text edges and the rounded window corners of the web page. |
-| pluginval 1.0.4, strictness 10, with the GUI tests | VST3: SUCCESS. AU: SUCCESS. |
-| `auval -v aumf Spmx Nmld` | AU VALIDATION SUCCEEDED |
+| pluginval 1.0.4, strictness 10, with the GUI tests, on the final build | VST3: SUCCESS. AU: SUCCESS. |
+| `auval -v aumf Spmx Nmld`, on the final build | AU VALIDATION SUCCEEDED |
 | GitHub Actions | See the end of this log. |
 
 ## The cost of the shadows
 
-One full redraw of the whole screen, with JUCE's software drawing, on the Mac mini (`SplitMixUiTests --cost`):
+Measured on the Mac mini with `SplitMixUiTests --cost`, after the review fixes. The test draws the screen into an image with no window. On the Mac that uses Core Graphics, as a real window does. Windows and Linux are not measured.
 
-| Pixels | Example | First draw | Later draws | With no saved images |
-|---|---|---|---|---|
-| 960 by 628 | 100% on a plain screen | 18 ms | 4 ms | 21 ms |
-| 1920 by 1256 | 100% on a Retina screen, or 200% on a plain one | 52 ms | 9 ms | 82 ms |
-| 3840 by 2512 | 200% on a Retina screen | 202 ms | 33 ms | 333 ms |
+| Pixels | Example | First full draw | Later full draws | With no saved images | One meter | One bar |
+|---|---|---|---|---|---|---|
+| 960 by 628 | 100% on a plain screen | 18 ms | 3 ms | 22 ms | 0.3 ms | 0.5 ms |
+| 1920 by 1256 | 100% on a Retina screen, or 200% on a plain one | 57 ms | 8 ms | 88 ms | 0.4 ms | 1.3 ms |
+| 3840 by 2512 | 200% on a Retina screen | 196 ms | 27 ms | 355 ms | 1.2 ms | 4.4 ms |
 
-The saved images make a redraw 5 to 10 times cheaper. A full redraw is rare: it happens on a tap that changes a state. A moving bar or a meter redraws only its own area. While the window is open, the 20 saved images take 2 MB at 960 by 628, 8 MB at 1920 by 1256 and 34 MB at 3840 by 2512.
+The saved images make a full redraw 7 to 13 times cheaper. A full redraw is rare: it happens on a tap that changes a state. A meter redraws its own area 30 times a second while sound plays, and a bar redraws while a finger moves it.
+
+The 20 saved images of the main screen take 2 MB at 960 by 628, 8 MB at 1920 by 1256 and 34 MB at 3840 by 2512, while the window is open. Pressed shapes and the sheets add more: the reviewer counted 42 images and 55 MB at the top size after opening every sheet.
 
 ## Decisions the PRD did not settle
 
 - **The screen polls the parameters** 30 times a second and redraws what changed. The plan named JUCE's `ParameterAttachment`. Polling follows automation and a loaded project with no listener, and a drag still reaches the DAW as one gesture (`Param::drag` and `Param::end`).
 - **Every part is a direct child of `Screen`,** and its bounds are bigger than its visible shape. A soft shadow falls outside its tile, and a parent would cut it off. `Widget::place` takes the visible shape; `Widget::box` gives it back.
 - **Extra output switches:** saved as `extraOutClean`, `extraOutAmp` and `extraOutRoom` on the state's root. They start off. A project made in phase 2 with an extra output on in the DAW is silent there until its switch is on.
-- **Keyboard focus:** the screen takes the keyboard when the window gets it, and uses no key. The Tab key steps from there into the controls, in the order of the sound. A click never gives a control focus. In Help mode a key on a focused control shows its text.
+- **Keyboard focus:** the screen takes the keyboard when the window gets it, and uses no key. The Tab key steps from there into the controls, in the order of the sound, and stays inside an open sheet. A click never gives a control focus. In Help mode a key on a focused control shows its text. On the Mac, the VST3 and CLAP windows refuse the keyboard altogether (JUCE does this while `EDITOR_WANTS_KEYBOARD_FOCUS` is `FALSE`), so Tab and the arrow keys do nothing there.
 - **Meters:** the loudest sample per channel. The bar falls about 27 dB a second, and the number holds each peak for about 0.7 s. The scale runs from -60 to +6 dB. The clip light turns on when a sample goes over full scale.
 - **The number beside Level match** is hidden while Level match is off or the plugin is bypassed.
 - **A sound chosen from the list turns its panel on.**
@@ -90,6 +93,8 @@ The saved images make a redraw 5 to 10 times cheaper. A full redraw is rare: it 
 - **The preset bar shows "Default".**
 - **Standalone device rows** follow what JUCE offers: channel pairs or single inputs, the output and the input device (two lists on the Mac), the driver on Windows and Linux, sample rate, buffer, and each MIDI controller on or off.
 - **A dashed outline** for a bar that is switched off: 4 points on, 4 off.
+- **Touch on Windows** is asked for in `PluginEditor` (see "Fixed after the review").
+- **An extra output switch fades** over 30 ms.
 
 ## Where the work left the PRD or the mockup
 
@@ -104,8 +109,8 @@ The saved images make a redraw 5 to 10 times cheaper. A full redraw is rare: it 
 - **The space bar in a DAW** after a click in the plugin window. The design keeps it for the DAW (see Keyboard focus), but nobody has pressed it yet.
 - **Tab into the controls** in a DAW and in the standalone app.
 - **The standalone app's device rows with real devices,** and the fix for the buffer of 0 samples. A new build makes macOS ask for the microphone again, and only Michael can answer that.
-- **Real touch.** Michael tests on the Lenovo with a touch monitor, with the Windows build from GitHub.
-- **A screen reader.** Buttons have a name and a press action. Tiles, bars and meters have a name only.
+- **Real touch.** Michael tests on the Lenovo with a touch monitor, with the Windows build from GitHub. The two touch fixes after the review were made from JUCE's code and from made-up touches. Nobody has put a finger on a screen yet.
+- **A screen reader.** Buttons have a name and a press action. Tiles, bars, meters and rows of choices have a name only.
 - **Sound by ear** through the new controls.
 
 ## What the next phase needs to know
@@ -117,6 +122,30 @@ The saved images make a redraw 5 to 10 times cheaper. A full redraw is rare: it 
 - The shadow images could take less memory as nine slices (corners, edges and a middle). Not needed today.
 - `SplitMixUiTests --shots <folder>` is the fast way to see a change to the screen. No DAW is needed.
 
+## Fixed after the review
+
+The reviewer's first round found 2 must-fix faults and 11 nice-to-haves (`review.md`). Fixed in the commit after `709f34f`:
+
+| Finding | What changed |
+|---|---|
+| 1. A long touch on a bar opened the layer's sheet on a Windows touch screen | The window now asks Windows for real touch input: `usesWindowsMultiTouch()` returns true for VST3 and LV2, and `parentHierarchyChanged` asks the standalone window and the CLAP window. JUCE 9 leaves touch off by default, and Windows then turns a long touch into a right click. |
+| 2. A finger that scrolled a sheet set off the control it landed on | `Widget::touchStarted` remembers where the list was, and `Widget::listScrolled` tells a scroll from a tap. `Button` and `Segmented` use both. New tests scroll the settings and the amp list with a finger. |
+| 3. Two fingers on two bars fought | Each finger has its own state in `MixBars` (up to four). A bar's DAW gesture ends when the last finger that set it lifts. |
+| 5. Tab walked through the main screen under an open sheet | The sheet layer takes the keyboard when a sheet opens, and gives it back to the screen when it closes. |
+| 6. The standalone app's device lists had rows 23 points tall | The lists now have rows 44 points tall. |
+| 7. The saved shadow images were copied on every draw | They are kept in the system's own image type. A shadow is skipped unless it really reaches into the area being redrawn. On the Mac one meter redraw at the top size fell from about 3 ms to 1.2 ms. |
+| 8. A long message was wider than in the mockup | The strip is never wider than 480 points, and wraps. |
+| 9. Tiles, bars and rows of choices had no name for a screen reader | They have one now. |
+| 10. An extra output switch could click | It fades over 30 ms. |
+| 11. The log was unfinished | This log: the checker results are from the final build, and the cost table says what draws. |
+| 12. Both arrow pairs counted the amp list | Each pair counts its own list. |
+
+Left open, for Michael at the gate:
+
+- **4. Keys in a DAW on the Mac.** In VST3 and CLAP the plugin never gets a key. The space bar is safe. Tab, the arrow keys, M and S do nothing there.
+- **13. The Windows build on GitHub takes 51 minutes,** up from 29. The screen test compiles JUCE and the amp engine once more, and the Windows job keeps no compiled files between runs.
+
 ## GitHub Actions
 
-(Added after the push.)
+- Run 46902556344 (`709f34f`): **Mac, Windows and Linux all passed.** Each job built the plugin, ran the three tests and passed pluginval at strictness 5 on the VST3. The Mac job also passed `auval` and pluginval on the AU; the Linux job passed clap-validator. Time per job: Mac 5 min, Linux 13 min, Windows 51 min.
+- The run for the fixes after the review: (added when it finishes).

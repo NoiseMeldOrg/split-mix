@@ -11,6 +11,9 @@ namespace id = splitmix::params::id;
 
 namespace
 {
+// The message strip is never wider than 480 points, as in the mockup. A longer text wraps.
+constexpr float messageWidth = 480.0f;
+
 const char* const unitTitles[] { "Amp", "Room" };
 const float unitTop[] { 68.0f, 376.0f };   // the top of the Amp panel and of the Room panel
 
@@ -376,7 +379,8 @@ void Screen::build()
         };
         addAndMakeVisible (unit.power);
 
-        const auto stepButton = [this, model, what] (Button& b, int direction)
+        const auto count = (u == 0 ? splitmix::params::ampModelChoices() : splitmix::params::roomModelChoices()).size();
+        const auto stepButton = [this, model, what, count] (Button& b, int direction)
         {
             b.radius = 22.0f;
             b.helpKey = "step";
@@ -386,9 +390,8 @@ void Screen::build()
                 box::raised (g, shadowCache, pal(), self.box(), self.radius, self.isDown());
                 icons::line (g, self.box().withSizeKeepingCentre (14.0f, 14.0f), direction < 0 ? icons::Line::left : icons::Line::right, pal().muted);
             };
-            b.onClick = [this, model, direction]
+            b.onClick = [this, model, direction, count]
             {
-                const auto count = splitmix::params::ampModelChoices().size();
                 model().setReal ((float) ((model().index() + direction + count) % count));
                 tick();
             };
@@ -666,7 +669,7 @@ void Screen::toast (const juce::String& message)
 {
     if (helpOn)
         return;   // in Help mode the strip shows the help texts
-    toastBox->show (message, false, 560.0f);
+    toastBox->show (message, false, messageWidth);
 }
 
 juce::String Screen::getMessage() const
@@ -728,7 +731,7 @@ Widget* Screen::helpTargetAt (juce::Point<float> p) const
 void Screen::showHelpFor (Widget* target)
 {
     helpTarget = target;
-    toastBox->show (target != nullptr ? helpText (target->helpKey) : helpIntro(), true, 600.0f);
+    toastBox->show (target != nullptr ? helpText (target->helpKey) : helpIntro(), true, messageWidth);
     helpOverlay->repaint();
 }
 } // namespace splitmix::ui

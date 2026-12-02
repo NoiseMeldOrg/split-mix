@@ -66,14 +66,43 @@ struct TestHost final : Host
 };
 
 //==============================================================================
+// Counts what the DAW is told: each gesture must begin once and end once.
+struct GestureCounter final : juce::AudioProcessorListener
+{
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index) override
+    {
+        ++begins;
+        if (open.contains (index))
+            ++faults;       // began twice
+        open.add (index);
+    }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override
+    {
+        ++ends;
+        if (! open.contains (index))
+            ++faults;       // ended without a begin
+        open.removeFirstMatchingValue (index);
+    }
+
+    bool balanced() const { return begins > 0 && begins == ends && open.isEmpty() && faults == 0; }
+    juce::String text() const { return juce::String (begins) + " begun, " + juce::String (ends) + " ended, " + juce::String (faults) + " faults"; }
+
+    int begins = 0, ends = 0, faults = 0;
+    juce::Array<int> open;
+};
+
 // A plugin, its screen, and a finger.
 struct Rig
 {
     Rig() : host (proc), screen (proc.getState(), host)
     {
+        proc.addListener (&gestures);
         screen.setVisible (true);   // no window, but touches only find parts that count as visible
         screen.tick();
     }
+    ~Rig() { proc.removeListener (&gestures); }
 
     float value (const char* paramId)
     {
@@ -175,6 +204,7 @@ struct Rig
     juce::Image picture (float scale) { return screen.createComponentSnapshot (screen.getLocalBounds(), true, scale); }
 
     SplitMixProcessor proc;
+    GestureCounter gestures;
     TestHost host;
     Screen screen;
     juce::Component* target = nullptr;
@@ -277,6 +307,30 @@ void testBars()
         const auto before = r.value (id::cleanLevel);
         r.wheel ({ barX[0], 150.0f }, 0.1f);
         check (about (r.value (id::cleanLevel), before, 0.01f), "the scroll wheel over a bar's icon does nothing");
+    }
+    {
+        // Two fingers on two bars, as on a touch screen. Each finger keeps its own bar.
+        Rig r;
+        auto& bars = r.screen.getBars();
+        bars.down (0, 0, { barX[0], trackY (0.5f) });
+        bars.down (1, 2, { barX[2], trackY (0.2f) });
+        bars.move (0, { barX[0], trackY (0.9f) });
+        check (about (r.value (id::cleanLevel), 90.0f, 1.0f) && about (r.value (id::roomLevel), 20.0f, 1.0f),
+               "two fingers: the first moves Clean to 90 and leaves Room at 20: " + r.levelsText());
+        bars.up (0);
+        bars.move (1, { barX[2], trackY (0.6f) });
+        check (about (r.value (id::roomLevel), 60.0f, 1.0f) && about (r.value (id::cleanLevel), 90.0f, 1.0f),
+               "two fingers: after the first lifts, the second still moves Room to 60: " + r.levelsText());
+        bars.up (1);
+        check (r.gestures.balanced(), "two fingers: the DAW saw each bar's gesture begin once and end once (" + r.gestures.text() + ")");
+    }
+    {
+        // What the DAW is told during a sweep and a drag.
+        Rig r;
+        r.drag ({ barX[0], trackY (0.5f) }, { barX[2], trackY (0.5f) }, 20);
+        r.drag ({ barX[1], trackY (0.6f) }, { barX[1] + 30.0f, trackY (0.2f) });
+        r.drag (driveTile, driveTile + Pt (0.0f, -55.0f));
+        check (r.gestures.balanced() && r.gestures.begins == 5, "a sweep, a bar drag and a tile drag reach the DAW as 5 gestures, each begun and ended once (" + r.gestures.text() + ")");
     }
     {
         // Mute and Solo.
@@ -508,6 +562,64 @@ void testSheetsAndSettings()
     check (about (r.host.scale, 1.0f, 0.001f), "on a small screen the biggest choice is 100%");
     r.tapButton ("Done");
 
+    // On a touch screen a finger scrolls a sheet, and the list moves with the finger. The finger
+    // is then still over the control it landed on when it lifts. That must not count as a tap.
+    {
+        const std::function<juce::Viewport* (juce::Component&)> findList = [&] (juce::Component& c) -> juce::Viewport*
+        {
+            for (auto* child : c.getChildren())
+            {
+                if (auto* v = dynamic_cast<juce::Viewport*> (child))
+                    return v;
+                if (auto* v = findList (*child))
+                    return v;
+            }
+            return nullptr;
+        };
+        const auto scrollWithFinger = [&findList] (Rig& rig, Pt start, int by)
+        {
+            auto* list = findList (rig.screen.getSheets());
+            const auto y0 = list != nullptr ? list->getViewPositionY() : 0;
+            rig.down (start);
+            for (int i = 1; i <= 10; ++i)
+            {
+                if (list != nullptr)
+                    list->setViewPosition (0, y0 + by * i / 10);   // what JUCE's drag to scroll does
+                const auto moved = list != nullptr ? (float) (list->getViewPositionY() - y0) : 0.0f;
+                rig.move (start - Pt (0.0f, moved));
+            }
+            const auto moved = list != nullptr ? list->getViewPositionY() - y0 : 0;
+            rig.up (start - Pt (0.0f, (float) moved));
+            return moved;
+        };
+
+        Rig f;
+        f.tap ({ 862.0f, 34.0f });
+        auto* size = f.screen.getSheets().findSegmented (0);
+        auto* theme = f.screen.getSheets().findSegmented (1);
+        const auto moved = scrollWithFinger (f, f.screen.getLocalPoint (size, Pt (size->box().getRight() - 40.0f, size->box().getCentreY())), 60);
+        check (moved > 30 && about (f.host.scale, 1.0f, 0.001f), "a finger that lands on Window size and scrolls the settings by " + juce::String (moved) + " points leaves the size alone");
+        scrollWithFinger (f, f.screen.getLocalPoint (theme, theme->box().getCentre()), 40);
+        check (! f.screen.pal().dark, "a finger that lands on Dark and scrolls leaves the theme alone");
+        if (auto* sw = f.screen.getSheets().findButton ("Amp on outputs 5 and 6"))
+        {
+            scrollWithFinger (f, f.screen.getLocalPoint (sw, sw->box().getCentre()), -40);
+            check (! f.proc.isExtraOutputOn (1), "a finger that lands on an extra output switch and scrolls leaves the switch alone");
+            f.tapButton ("Amp on outputs 5 and 6");
+            check (f.proc.isExtraOutputOn (1), "a plain tap on that switch still works after the scroll");
+        }
+        f.tapButton ("Done");
+
+        f.tap ({ 309.0f, 137.0f });   // the amp list: six rows, five show
+        if (auto* row = f.screen.getSheets().findButton ("High gain stack"))
+        {
+            const auto listMoved = scrollWithFinger (f, f.screen.getLocalPoint (row, row->box().getCentre()), 40);
+            check (listMoved > 20 && juce::roundToInt (f.value (id::ampModel)) == 0, "a finger that scrolls the amp list by " + juce::String (listMoved) + " points chooses no amp");
+            f.tapButton ("High gain stack");
+            check (juce::roundToInt (f.value (id::ampModel)) == 4, "a plain tap on a row still chooses that amp");
+        }
+    }
+
     // The extra output switches are saved with the project.
     juce::MemoryBlock saved;
     r.proc.getStateInformation (saved);
@@ -660,6 +772,28 @@ void testExtraOutputs()
     check (cleanOut > 0.01f && loudest (4) < 1.0e-6f, "the Clean switch sends the clean layer to outputs 3 and 4 only (peak " + juce::String (cleanOut, 3) + ")");
     check (loudest (0) > 0.01f, "the main mix still plays on outputs 1 and 2");
 
+    // A switch fades its output in, so it does not click.
+    {
+        juce::AudioBuffer<float> buffer (8, 256);
+        juce::MidiBuffer midi;
+        proc.setExtraOutputOn (splitmix::Layer::clean, false);
+        for (int block = 0; block < 20; ++block)
+        {
+            for (int ch = 0; ch < 8; ++ch)
+                juce::FloatVectorOperations::fill (buffer.getWritePointer (ch), ch < 2 ? 0.25f : 0.0f, 256);
+            proc.processBlock (buffer, midi);
+        }
+        const auto afterOff = buffer.getMagnitude (2, 0, 256);
+
+        proc.setExtraOutputOn (splitmix::Layer::clean, true);
+        for (int ch = 0; ch < 8; ++ch)
+            juce::FloatVectorOperations::fill (buffer.getWritePointer (ch), ch < 2 ? 0.25f : 0.0f, 256);
+        proc.processBlock (buffer, midi);
+        const auto first = std::abs (buffer.getSample (2, 0)), last = std::abs (buffer.getSample (2, 255));
+        check (afterOff < 1.0e-6f && last > 0.001f && first < 0.2f * last,
+               "a switch fades its output in: the first sample is " + juce::String (first, 5) + ", the last of the block " + juce::String (last, 5));
+    }
+
     const auto peaks = proc.takePeaks (true);
     check (peaks[0] > 0.01f && proc.takePeaks (false)[0] > 0.1f, "the meters get the input and the output level");
     proc.releaseResources();
@@ -810,6 +944,19 @@ void measureCost()
         const auto everyTime = time (3);
         r.screen.shadows().reuse = true;
 
+        // The small areas that move while sound plays or a finger drags: one meter, one bar.
+        const auto timeArea = [&r, scale] (juce::Rectangle<int> area)
+        {
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            for (int i = 0; i < 20; ++i)
+                r.screen.createComponentSnapshot (area, true, scale);
+            return (juce::Time::getMillisecondCounterHiRes() - start) / 20.0;
+        };
+        const auto meter = timeArea (r.screen.getMeter (false).getBounds());
+        const auto bar = timeArea (r.screen.getBars().bars[1]->getBounds());
+
+        std::cout << "  " << juce::roundToInt (960.0f * scale) << " x " << juce::roundToInt (628.0f * scale) << " pixels: one meter "
+                  << juce::String (meter, 2) << " ms, one bar " << juce::String (bar, 2) << " ms\n";
         std::cout << "  " << juce::roundToInt (960.0f * scale) << " x " << juce::roundToInt (628.0f * scale) << " pixels: first draw "
                   << juce::String (first, 1) << " ms (makes " << images << " shadow pictures, " << juce::String (megabytes, 1) << " MB), later draws " << juce::String (reused, 1)
                   << " ms each, without saved pictures " << juce::String (everyTime, 1) << " ms each\n";

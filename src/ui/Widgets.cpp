@@ -28,6 +28,20 @@ bool Widget::hitTest (int x, int y)
     return touchArea().contains ((float) x, (float) y);
 }
 
+void Widget::touchStarted()
+{
+    if (const auto* list = findParentComponentOfClass<juce::Viewport>())
+        listPlaceAtTouch = list->getViewPosition();
+}
+
+bool Widget::listScrolled() const
+{
+    const auto* list = findParentComponentOfClass<juce::Viewport>();
+    if (list == nullptr)
+        return false;
+    return list->isCurrentlyScrollingOnDrag() || list->getViewPosition().getDistanceFrom (listPlaceAtTouch) > 2;
+}
+
 void Widget::paintFocusRing (juce::Graphics& g) const
 {
     if (! hasKeyboardFocus (false))
@@ -65,14 +79,16 @@ void Button::mouseDown (const juce::MouseEvent& e)
 {
     if (inert || e.mods.isPopupMenu())
         return;
+    touchStarted();
     down = true;
     repaint();
 }
 
 void Button::mouseDrag (const juce::MouseEvent& e)
 {
-    const bool inside = touchArea().contains (e.position);
-    if (down && ! inside)
+    // A finger that leaves the button, or that scrolls the list under it, is not a tap.
+    // Once the press is dropped it stays dropped until the next touch.
+    if (down && (! touchArea().contains (e.position) || listScrolled()))
     {
         down = false;
         repaint();
@@ -85,7 +101,7 @@ void Button::mouseUp (const juce::MouseEvent&)
         return;
     down = false;
     repaint();
-    if (onClick)
+    if (! listScrolled() && onClick)
         onClick();
 }
 
@@ -146,6 +162,7 @@ Tile::Tile (Ui& u, const juce::String& paramId, float icon, int layer)
     margin = 32.0f;
     below = 46.0f;
     helpKey = info.help;
+    setTitle (info.longLabel);   // the name a screen reader says
     setWantsKeyboardFocus (true);
 }
 
@@ -520,20 +537,39 @@ void Segmented::paint (juce::Graphics& g)
     paintFocusRing (g);
 }
 
+int Segmented::itemAt (juce::Point<float> p) const
+{
+    // A choice takes a touch over the whole height of the row, 48 points.
+    for (int i = 0; i < items.size(); ++i)
+        if (itemBox (i).expanded (2.0f, 4.0f).contains (p))
+            return i;
+    return -1;
+}
+
+void Segmented::mouseDown (const juce::MouseEvent& e)
+{
+    touchStarted();
+    pressedItem = e.mods.isPopupMenu() ? -1 : itemAt (e.position);
+}
+
+void Segmented::mouseDrag (const juce::MouseEvent& e)
+{
+    // A finger that slides to another choice, or that scrolls the sheet, is not a tap.
+    if (pressedItem >= 0 && (itemAt (e.position) != pressedItem || listScrolled()))
+        pressedItem = -1;
+}
+
 void Segmented::mouseUp (const juce::MouseEvent& e)
 {
-    for (int i = 0; i < items.size(); ++i)
-    {
-        // A choice takes a touch over the whole height of the row, 48 points.
-        if (itemBox (i).expanded (2.0f, 4.0f).contains (e.position) && enabled[(size_t) i] && i != selected)
-        {
-            selected = i;
-            repaint();
-            if (onChange)
-                onChange (i);
-            return;
-        }
-    }
+    const auto i = pressedItem;
+    pressedItem = -1;
+    if (i < 0 || listScrolled() || itemAt (e.position) != i || ! enabled[(size_t) i] || i == selected)
+        return;
+
+    selected = i;
+    repaint();
+    if (onChange)
+        onChange (i);
 }
 
 bool Segmented::keyPressed (const juce::KeyPress& key)

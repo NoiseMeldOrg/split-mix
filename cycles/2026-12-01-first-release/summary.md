@@ -74,9 +74,17 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01 (phase 2): Each extra output carries exactly what its layer adds to the main mix, after its bar, Pan, Width, Mute, Solo, Level match and Output (Michael's choice).
 - 2026-12-02 (phase 2): Level match measures slowly (3 s) and predicts the mix sample by sample from the bars and from each amp voice's measured level curve, so bar and Drive moves are matched at once and it never pumps. The method is in `agent-os/product/tech-stack.md`.
 - 2026-12-02 (phase 2): Test sounds are made in house by `tools/test-sounds/` (a test amp written in code, captured with the NAM trainer; rooms and cabinets made by code). Listed in `design/content-permissions.md`.
+- 2026-12-02: One Filter knob per panel, in the Amp panel and in the Room panel, like a DJ filter: the bottom of its range is the biggest high cut, the middle is flat, and the top is the biggest low cut (Michael's choice, said in his other thread and confirmed in this one). It takes the place of the Low cut tile in the Amp panel and is a fourth tile in the Room panel. Not built yet: it needs the mockup first, then the engine, then the screen, and a place in the plan.
+- 2026-12-02: One exception to the parameter rule, before the first release: "Amp low cut" becomes "Amp filter", and "Room filter" is new (Michael's yes. No version is released, so no saved automation exists). `tests/*.golden.txt` change once, with that work, and `AGENTS.md` keeps the rule for everything after it.
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
+
+- Phase 3: `git add -A` swept five files of another session (`design/ideas/`) into the phase 3 commit. A second commit took them out of git again; the files stayed on disk. Add files by path in this repo, never with `-A`: Michael runs more than one session here.
+- Phase 3: JUCE 9 leaves touch off on Windows unless the plugin asks (`usesWindowsMultiTouch`). Windows then turns a long touch into a right click. The reviewer found it by reading JUCE's `BREAKING_CHANGES.md`. Read that file for anything that touches input.
+- Phase 3: on a touch screen a finger scrolls a list, and the list moves with the finger. A control that acts on every release then fires at the end of a scroll. The test rig sent only taps and drags, so it missed this. Test a scroll that starts on a control.
+- Phase 3: each new build of the standalone app makes macOS ask for the microphone again, on Michael's screen, and only he can answer. Open the app only when he expects it. Copy the three plugin folders with `rsync` when only the plugins are needed.
+- Phase 3: the Windows build on GitHub went from 29 to 51 minutes, because the screen test compiles JUCE and the amp engine once more.
 
 - Phase 2: the plugin crashed on load in pluginval ("No config parser registered for architecture: WaveNet") while the engine tests passed: JUCE puts plugin code in a static library and the linker dropped NAM's self-registering files. Always run pluginval on the plugin. Fixed in `BuiltInSounds.cpp`.
 - Phase 2: the first in-house test amp got louder faster than its input (clippers too far off centre), so a trained voice was 40 dB too loud at full Drive. Check a test amp's level curve before training (about an hour per round).
@@ -98,19 +106,25 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
+- **The Filter knob and the look ideas (2026-12-02). Nothing is built from them. Phase 3 is built with the locked look and the Low cut tile.** The notes and a live page are in `design/ideas/2026-12-02-look-ideas/` (read its `README.md`; that folder belongs to Michael's other thread and is not in git yet).
+  - Decided: one Filter knob per panel, and the rename to "Amp filter" (see Decisions).
+  - Still to confirm with Michael, proposed by the other agent: in the Amp the low cut half stays before the amp (20 to 500 Hz) and the high cut half goes after it; in the Room the filter goes after the room; no before or after switch, no resonance; high cut from 20 kHz down to 1 kHz (not checked by ear).
+  - Still to decide: where the Filter goes in the plan (a short phase right after the phase 3 gate, or part of a later phase).
+  - Still to pick: the look. Michael is thinking of themes, built on four plugin pictures he sent in the other thread (Schwabe Digital Orange Clip 3, iZotope Nectar, Lunacy Audio Growl and one more). The ideas page also has: green for Input and Clean; meters that go green, yellow and red with a peak line; bars that show the live level; a dark Mix screen and value pills; a display across the top (scope and blend history) that makes the window 108 points taller.
+  - Any look change goes into `design/mockup/` first.
 - Phase 1 "Done when" items only Michael can check: CLAP in Bitwig (restart Bitwig once so it scans the new CLAP folder), VST3 and AU in Reaper, a mono track, and his synth by ear through the plugin and the standalone app (no audio interface was connected on 2026-12-01). Install the latest build with `scripts/install-local.sh` after `cmake --build build`.
-- The standalone app can start with a buffer of 0 samples and no sound, when the input and output are two devices. A JUCE 9.0.6 quirk; see the phase 1 log, "Known problems". For the agent in phase 3.
+- The standalone app could start with a buffer of 0 samples and no sound, when the input and output are two devices (phase 1). Phase 3 sets 256 in that case (`fixEmptyBuffer` in `src/ui/Devices.cpp`). Not yet seen working on a real start.
 - Saved state and a decimal-comma locale: JUCE can misread `0,7` as 0. For the agent in phase 2 (see the phase 1 log).
 - The Linux build runs on Ubuntu 24.04, so its files may not load on an older Linux such as the Dell's Debian. Build in an `ubuntu:22.04` container. For the agent in phase 6.
 - Reaper may show many "MIDI CC" parameters on the VST3. JUCE adds them because Split Mix takes MIDI. Phase 5 decides whether MIDI learn needs them.
 
 - Level match after a Cab or Tone change on a pushed amp takes a few seconds to settle (up to −6 dB at first for Cab off at Drive +24). Fix later by measuring a curve per cabinet and counting the Tone filter. For phase 3 or 5; Michael may hear it first.
-- Phase 3 needs In and Out meters with clip lights; the engine has no meters yet (see the phase 2 log).
-- Real touch, the cost of the shadows in JUCE, sharp text at 75% and keyboard focus in a DAW are untested. For the agent in phase 3.
+- Real touch is untested: Michael tries the Windows build from GitHub on the Lenovo with a touch monitor (hold a finger still on a bar for two seconds; scroll Settings with a finger that starts on the Window size row; two fingers on two bars).
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.
 - Built-in rooms and cabinets: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
 - Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.
 - Mac signing: which Apple Developer team signs the installer? Needed by phase 6. Waiting on Michael.
 - Which service takes the gifts for the support link (for example GitHub Sponsors, Ko-fi or Patreon)? Needed by phase 5. Waiting on Michael.
-- The repo is private until phase 6, and a private repo has limited build time on GitHub. Only code changes start a build; a full run costs about 2 Mac, 20 Windows and 8 Linux minutes (more when ccache is empty). Watch the minutes.
+- The repo is private until phase 6, and a private repo has limited build time on GitHub. Only code changes start a build; since phase 3 a full run costs about 5 Mac, 51 Windows and 13 Linux minutes. Watch the minutes. The Windows job keeps no compiled files between runs; fixing that would save most of it.
+- Keys in a DAW on the Mac: in VST3 and CLAP the plugin never gets a key, so the space bar is safe, and Tab, the arrow keys, M and S do nothing there (phase 3 review, finding 4). Michael decides whether that is right for version 1.
 - MIDI into an effect plugin does not work the same in every DAW. Check what Bitwig, Reaper and Logic need. For the agent in phase 5.

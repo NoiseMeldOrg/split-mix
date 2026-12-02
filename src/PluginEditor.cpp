@@ -35,6 +35,13 @@ SplitMixEditor::~SplitMixEditor()
 
 void SplitMixEditor::parentHierarchyChanged()
 {
+    // Windows touch. The VST3 and LV2 wrappers read usesWindowsMultiTouch(). The standalone
+    // window and the CLAP wrapper do not, so ask their windows here. Other systems ignore it.
+    if (auto* window = dynamic_cast<juce::TopLevelWindow*> (getTopLevelComponent()))
+        window->setUsingWindowsMultiTouch (true);
+    else if (auto* peer = getPeer())
+        peer->setWindowsCanUseMultiTouch (true);
+
     // The window is on a screen now. Check that the saved size fits on it.
     applyScale();
 }

@@ -35,6 +35,12 @@ public:
     juce::Rectangle<float> touchArea() const { return box().expanded (slopX, slopY); }
 
 protected:
+    // A part can sit in a list that scrolls. On a touch screen a finger drags the list, and the
+    // list moves with the finger, so the finger is still over the part when it lifts.
+    // touchStarted() remembers where the list was. listScrolled() is true when it has moved
+    // since: the touch was a scroll, not a tap.
+    void touchStarted();
+    bool listScrolled() const;
     void paintFocusRing (juce::Graphics&) const;
     void focusGained (FocusChangeType) override { repaint(); }
     void focusLost (FocusChangeType) override { repaint(); }
@@ -46,6 +52,7 @@ protected:
 private:
     juce::Rectangle<float> shape;
     float slopX = 0.0f, slopY = 0.0f;
+    juce::Point<int> listPlaceAtTouch;
 };
 
 //==============================================================================
@@ -168,14 +175,18 @@ public:
     std::function<void (int)> onChange;
 
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
 
 private:
     juce::Rectangle<float> itemBox (int index) const;
+    int itemAt (juce::Point<float>) const;
 
     juce::StringArray items;
     std::vector<bool> enabled;
     int selected = 0;
+    int pressedItem = -1;   // the choice under the finger since it came down, or -1
 };
 } // namespace splitmix::ui
