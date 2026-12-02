@@ -99,7 +99,10 @@
 .ctl .tile{ width:76px; height:76px; display:grid; place-items:center; cursor:ns-resize; }
 .ctl .tile .ic svg{ width:48px; height:48px; display:block; overflow:visible; }
 .ctl .lab{ font-weight:500; text-align:center; line-height:1.25; }
-.ctl .lab small, .barc .lab small{ display:block; text-align:center; font-weight:400; color:var(--muted); margin-top:1px; font-variant-numeric:tabular-nums; }
+/* A value has the same box in every style (in Screen it is a small dark window), so the layout never moves. */
+.ctl .lab small, .barc .lab small{ display:block; text-align:center; font-weight:400; color:var(--muted); margin-top:4px; padding:2px 9px; line-height:15px; font-variant-numeric:tabular-nums; }
+.ctl .lab{ white-space:nowrap; }
+.unit .ctl{ width:68px; }
 /* A control that does nothing right now. Its colors are plain values, not see-through. */
 .ctl.dis, .unit.quiet .row3{ --amp:var(--dimc); --room-line:var(--dimc); --ink:var(--dimc); --muted:var(--dimc); color:var(--dimc); pointer-events:none; }
 .bub{ position:absolute; top:-12px; left:50%; transform:translate(-50%,-6px); opacity:0; pointer-events:none;
@@ -112,7 +115,7 @@
 .io{ display:flex; flex-direction:column; align-items:center; }
 .io h3{ align-self:flex-start; line-height:32px; margin-bottom:6px; }
 .iorow{ flex:1; min-height:0; width:100%; display:flex; justify-content:center; gap:10px; }
-.iorow .vm{ width:auto; flex:none; margin-top:0; }
+.iorow .vm{ width:29px; flex:none; margin-top:0; }
 .fad{ display:flex; flex-direction:column; width:44px; flex:none; }
 .ft{ flex:1; width:44px; border-radius:16px; position:relative; }
 .ft .ic{ position:absolute; top:7px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
@@ -128,11 +131,11 @@
 /* Only the track takes a touch, plus 12 above it and a little to each side. */
 .ft .hit{ position:absolute; left:-4px; right:-4px; top:34px; bottom:-4px; cursor:ns-resize; touch-action:none; z-index:2; }
 .ft .bub{ top:30px; }
-.iolab{ width:100%; height:38px; margin-top:8px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; flex:none; }
+.iolab{ width:100%; height:44px; margin-top:6px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; flex:none; }
 .iolab::before{ content:''; position:absolute; inset:-3px 0; }
 .iolab span{ display:flex; align-items:center; justify-content:center; gap:4px; }
 .iolab svg{ width:10px; height:10px; color:var(--muted); }
-.iolab small{ display:block; text-align:center; font-weight:400; color:var(--muted); margin-top:1px; font-variant-numeric:tabular-nums; }
+.iolab small{ display:block; text-align:center; font-weight:400; color:var(--muted); margin-top:4px; padding:2px 9px; line-height:15px; font-variant-numeric:tabular-nums; }
 .vm{ flex:1; min-height:0; width:100%; margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:7px; border-radius:14px; }
 .clip{ width:14px; height:14px; border-radius:50%; flex:none; display:block; box-shadow:inset 1.5px 1.5px 3px var(--ilo), inset -1.5px -1.5px 3px var(--ihi); }
 .clipd .clip{ background:var(--lamp); box-shadow:0 0 9px var(--lamp); }
@@ -145,7 +148,7 @@
 /* The line that holds the loudest moment: 1.4 seconds, then it falls 30 dB a second. Red in the red zone. */
 .vm .groove .pk{ position:absolute; left:0; right:0; height:2px; background:var(--ink); z-index:2; display:none; }
 .vm .groove .pk[data-z="r"]{ background:var(--lamp); }
-.io .read{ text-align:center; margin-top:8px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.io .read{ text-align:center; margin-top:6px; white-space:nowrap; padding:2px 9px; line-height:15px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .io.clipd .read{ color:var(--red); font-weight:600; }
 
 /* The Amp and Room panels: what is loaded, and three controls each */
@@ -222,7 +225,7 @@
 .barc .lab::before{ content:''; position:absolute; inset:-3px 0; }
 .barc .lab span{ display:flex; align-items:center; justify-content:center; gap:4px; }
 .barc .lab svg{ width:10px; height:10px; color:var(--muted); }
-.barc .lab{ width:98px; height:38px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; }
+.barc .lab{ width:98px; height:44px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; }
 /* Muted, silenced by another layer's Solo, or bypassed: gray at the same height, with no live part. The top line stays. */
 .barc.muted .fill{ background:var(--mute-fill)!important; }
 .barc.muted .fill .live{ display:none; }
@@ -343,6 +346,7 @@
 .st-screen .ctl .lab small, .st-screen .barc .lab small, .st-screen .iolab small, .st-screen .io .read{
   display:block; width:fit-content; margin:4px auto 0; padding:2px 9px; border-radius:10px;
   background:#0A0B0E; color:#E7E8ED; font-weight:600; box-shadow:inset 0 1px 0 #000; }
+.st-screen .io .read{ margin-top:6px; }
 .st-screen .unit.amp .ctl .lab small{ color:#EF7A4C; }
 .st-screen .unit.room .ctl .lab small{ color:#6F92F5; }
 .st-screen .in .iolab small, .st-screen .in .read, .st-screen .barc[data-k="clean"] .lab small{ color:#2CCB98; }
@@ -351,9 +355,6 @@
 .st-screen .ctl.dis .lab small, .st-screen .unit.quiet .ctl .lab small{ color:#4B4D56; }
 .st-screen .barc.muted .lab small, .st-screen .barc.poff .lab small{ color:#8A8D98; }
 .st-screen .io.clipd .read{ color:#FF7A7F; }
-.st-screen .barc .lab, .st-screen .iolab{ height:44px; }
-.st-screen .iolab{ margin-top:6px; }
-.st-screen .io .read{ margin-top:6px; white-space:nowrap; }
 .st-screen .ft{ border-radius:14px; }
 .st-screen .ft .track{ border-radius:8px; }
 .st-screen .ft .fill{ border-radius:6px; }
