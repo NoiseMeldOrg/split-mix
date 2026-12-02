@@ -207,8 +207,9 @@
 .barc.poff .fill::after, .barc.poff .fill .live{ display:none; }
 .barc.poff .bt .ic{ --amp:var(--dimc); --room-line:var(--dimc); }
 .barc.poff .lab small{ color:var(--ink); font-weight:600; }
-.ms{ display:flex; gap:6px; }
-.ms button{ width:46px; height:44px; border-radius:22px; font-size:12px!important; font-weight:500!important; color:var(--muted)!important; }
+/* M and S sit close together under their bar, so a pair reads as one, apart from the next bar's pair. */
+.ms{ display:flex; gap:4px; }
+.ms button{ width:44px; height:44px; border-radius:22px; font-size:14px!important; font-weight:600!important; color:var(--muted)!important; }
 .ms .m.on{ background:var(--ink)!important; color:var(--bg)!important; box-shadow:none; }
 .ms .s.on{ background:var(--solo)!important; color:#2A2C34!important; box-shadow:none; }
 

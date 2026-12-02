@@ -19,7 +19,8 @@ const filtName=v=>{const s=fSide(v); return !s?'Filter':s>0?'Low cut':'High cut'
 /* Icons. Each one redraws from its value, 0 to 1, and keeps changing over the whole range. */
 const IC={
   clean(v,col='var(--clean)'){
-    const A=3+31*v; let d='';
+    /* A sine wave that grows with the level. At 0 it is a flat line. */
+    const A=34*v; let d='';
     for(let i=0;i<=60;i++){const x=12+76*i/60,y=50-A*Math.sin(i/60*Math.PI*3); d+=(i?'L':'M')+f1(x)+' '+f1(y);}
     return sv(`<path d="${d}" stroke="${col}" stroke-width="4.5"/>`);
   },
@@ -198,8 +199,8 @@ const H={
   bar_clean:'How much clean synth is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
   bar_amp:'How much amp is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
   bar_room:'How much room is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
-  mute:'Mute takes this layer out of the mix. The layer keeps running, so the room still hears a muted amp.',
-  solo:'Solo plays only this layer, at its real level in the mix. You can solo more than one.',
+  mute:'M is Mute. It takes this layer out of the mix. The layer keeps running, so the room still hears a muted amp.',
+  solo:'S is Solo. It plays only this layer, at its real level in the mix. You can solo more than one.',
   lab:'Tap for exact steps, pan, width, reset and MIDI learn for this layer.'
 };
 const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? again to leave.';
@@ -377,7 +378,7 @@ function plugin(el,opt={}){
   const live=!!opt.interactive;
 
   const vm=(n,key)=>`<button class="vm" data-help="${key}" aria-label="Level meter. Tap to clear the clip light."><i class="clip"></i><div class="pair">${'<div class="groove"><div class="fill"></div><i class="pk"></i></div>'.repeat(n)}</div></button>`;
-  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">Mute</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">Solo</button></div></div>`;
+  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
   el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
   <header class="hd">
     <div class="left"><button class="nm raised" data-help="nm" aria-label="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
