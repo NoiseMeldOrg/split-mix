@@ -19,7 +19,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
 
-The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read: `open cycles/2026-12-01-first-release/prd.html`.
+The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read: `open cycles/2026-12-01-first-release/prd.html`. Phase 3b is in `prd.md` only: `prd.html` was not rebuilt after 2026-12-02.
 
 ## Decisions
 
