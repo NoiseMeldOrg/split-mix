@@ -22,6 +22,8 @@ Read `README.md` for the folder map. Read `agent-os/product/` for the mission, t
 - A plugin loaded in a slot can crash. Scan plugins in a separate process, and never let a bad plugin take the DAW down.
 - Test in Bitwig and Reaper on the Mac mini first. Use the `bitwig-control` skill to drive Bitwig.
 - The plugin never goes online.
+- Use the `juce-plugin` skill for JUCE questions (parameters, state, CI, signing), and the `juce-review` skill in every phase review.
+- The DAW parameter list is guarded by `ctest`. Never update `tests/*.golden.txt` to make a failing test pass, except to add new parameters at the end.
 
 ## Work that takes more than one session
 

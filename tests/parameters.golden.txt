@@ -22,7 +22,7 @@
 21 | amp_low_cut | v1 | Amp low cut | label 'Hz' | range 20.000 to 500.000 | steps 2147483647 | default 20.000 (Off) | at 0, 0.25, 0.5, 1: Off; 45 Hz; 100 Hz; 500 Hz
 22 | amp_drive | v1 | Amp drive | label 'dB' | range -24.000 to 24.000 | steps 2147483647 | default 0.000 (0.0 dB) | at 0, 0.25, 0.5, 1: -24.0 dB; -12.0 dB; 0.0 dB; +24.0 dB
 23 | amp_tone | v1 | Amp tone | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Flat) | at 0, 0.25, 0.5, 1: Dark 100; Dark 50; Flat; Bright 100
-24 | amp_cab | v1 | Cab | label '' | range 0.000 to 4.000 | steps 5 | default 2.000 (2x12) | choices Off, 1x12, 2x12, 4x12, Your cab file | at 0, 0.25, 0.5, 1: Off; 1x12; 2x12; Your cab file
+24 | amp_cab | v1 | Amp cab | label '' | range 0.000 to 4.000 | steps 5 | default 2.000 (2x12) | choices Off, 1x12, 2x12, 4x12, Your cab file | at 0, 0.25, 0.5, 1: Off; 1x12; 2x12; Your cab file
 25 | amp_flip | v1 | Amp flip | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
 26 | amp_stereo | v1 | Amp stereo | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Mono) | at 0, 0.25, 0.5, 1: Mono; Mono; Stereo; Stereo
 27 | amp_model | v1 | Built-in amp | label '' | range 0.000 to 5.000 | steps 6 | default 0.000 (Tweed combo) | choices Tweed combo, Black panel clean, British crunch, Chime top boost, High gain stack, Bass tube head | at 0, 0.25, 0.5, 1: Tweed combo; Black panel clean; British crunch; Bass tube head

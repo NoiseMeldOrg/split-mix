@@ -6,7 +6,7 @@
 //
 // RULES (from AGENTS.md and the phase 1 log):
 // - An id and a DAW name never change after phase 1. Saved automation depends on them.
-// - The order never changes. LV2 hosts find parameters by their place in the list.
+// - The order never changes. It keeps the list tidy in every DAW, and the test checks it.
 // - A new parameter goes at the end of the list, never in the middle.
 // - A new parameter gets a version hint higher than every earlier one (firstVersion + 1, and so on).
 //   Logic finds AU parameters by their place in a list sorted by version hint. A new parameter

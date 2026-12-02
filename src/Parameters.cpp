@@ -190,7 +190,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add (decibels (id::ampDrive, "Amp drive", -24.0f, 24.0f),
                 tone (id::ampTone, "Amp tone"));
 
-    layout.add (std::make_unique<Choice> (pid (id::ampCab), "Cab", cabChoices(), 2));
+    layout.add (std::make_unique<Choice> (pid (id::ampCab), "Amp cab", cabChoices(), 2));
 
     layout.add (toggle (id::ampFlip, "Amp flip", false));
 

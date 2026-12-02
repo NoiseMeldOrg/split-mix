@@ -16,7 +16,8 @@ SplitMixProcessor::SplitMixProcessor()
       state (*this, nullptr, stateTag, splitmix::params::createLayout())
 {
     bypass = dynamic_cast<juce::AudioParameterBool*> (state.getParameter (splitmix::params::id::bypass));
-    jassert (bypass != nullptr);
+    bypassValue = state.getRawParameterValue (splitmix::params::id::bypass);
+    jassert (bypass != nullptr && bypassValue != nullptr);
 }
 
 void SplitMixProcessor::prepareToPlay (double, int)
@@ -67,13 +68,17 @@ void SplitMixProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 {
     juce::ScopedNoDenormals noDenormals;
     midi.clear();
-    passThrough (buffer);
-}
 
-void SplitMixProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
-{
-    // Bypass sounds the same as the plugin for now. Phase 2 gives it the plugin's delay and a fade.
-    midi.clear();
+    const auto bypassed = bypassValue->load (std::memory_order_relaxed) >= 0.5f;
+
+    if (bypassed)
+    {
+        // Phase 2: the dry sound, delayed by the plugin's own delay, with a short fade.
+        passThrough (buffer);
+        return;
+    }
+
+    // Phase 2: the three layers. For now the sound passes through unchanged.
     passThrough (buffer);
 }
 

@@ -81,6 +81,13 @@ target_compile_definitions(SplitMix
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0                    # the plugin never goes online
         JUCE_VST3_CAN_REPLACE_VST2=0
+        # Audio files: only WAV and AIFF (JUCE's own code). Each format turned on later
+        # needs its license in THIRD_PARTY.md first.
+        JUCE_USE_FLAC=0
+        JUCE_USE_OGGVORBIS=0
+        JUCE_USE_OPUS=0
+        JUCE_USE_MP3AUDIOFORMAT=0
+        JUCE_USE_WINDOWS_MEDIA_FORMAT=0
         SPLIT_MIX_VERSION_STRING="${SPLIT_MIX_VERSION}")
 
 target_link_libraries(SplitMix

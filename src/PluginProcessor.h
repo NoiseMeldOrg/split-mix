@@ -15,8 +15,9 @@ public:
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
+    // Bypass is a Split Mix parameter (getBypassParameter), so every DAW calls processBlock
+    // and leaves the bypass to it. processBlockBypassed is never called; do not override it.
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -48,7 +49,8 @@ private:
     void passThrough (juce::AudioBuffer<float>&);
 
     juce::AudioProcessorValueTreeState state;
-    juce::AudioParameterBool* bypass = nullptr;
+    juce::AudioParameterBool* bypass = nullptr;      // for the DAW, through getBypassParameter
+    std::atomic<float>* bypassValue = nullptr;       // for the audio thread
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SplitMixProcessor)
 };
