@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Split Mix 3b: the mockup and the plugin, side by side</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; background: #f3f3f5; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  p { margin: 0 0 12px; max-width: 75ch; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: #555; margin-bottom: 4px; }
+  img { width: 100%; height: auto; display: block; border-radius: 6px; }
+</style>
+<h1>Phase 3b: the mockup and the plugin, side by side</h1>
+<p>Left: <code>design/mockup/built/1-plugin.html</code> in a browser. Right: the plugin's screen, drawn by <code>SplitMixUiTests --shots</code>. Both are 960 by 736 at 100%.</p>
+<p>What differs on purpose: the preset bar shows "Default" (presets come in phase 5). The display, the meters and the bars' bright part show a made-up sound, and the two made-up sounds are not the same. Letters are drawn a little differently by a browser and by JUCE. The mockup's window has rounded corners; a plugin window is a rectangle.</p>
+
+<h2>Screen, light</h2>
+<div class="pair">
+  <figure><figcaption>Mockup</figcaption><img src="mockup-screen-light.png" alt="The mockup, Screen, light"></figure>
+  <figure><figcaption>Plugin</figcaption><img src="main-light-100.png" alt="The plugin, Screen, light"></figure>
+</div>
+
+<h2>Screen, dark</h2>
+<div class="pair">
+  <figure><figcaption>Mockup</figcaption><img src="mockup-screen-dark.png" alt="The mockup, Screen, dark"></figure>
+  <figure><figcaption>Plugin</figcaption><img src="main-dark-100.png" alt="The plugin, Screen, dark"></figure>
+</div>
+
+<h2>Soft, light</h2>
+<div class="pair">
+  <figure><figcaption>Mockup</figcaption><img src="mockup-soft-light.png" alt="The mockup, Soft, light"></figure>
+  <figure><figcaption>Plugin</figcaption><img src="main-light-100-soft.png" alt="The plugin, Soft, light"></figure>
+</div>
+
+<h2>Soft, dark</h2>
+<div class="pair">
+  <figure><figcaption>Mockup</figcaption><img src="mockup-soft-dark.png" alt="The mockup, Soft, dark"></figure>
+  <figure><figcaption>Plugin</figcaption><img src="main-dark-100-soft.png" alt="The plugin, Soft, dark"></figure>
+</div>

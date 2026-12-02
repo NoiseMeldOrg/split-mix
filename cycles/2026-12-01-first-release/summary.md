@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 3b in progress (started 2026-12-02). Michael picked the Screen look (after first picking Flat). The mockup is being updated, then the screen code follows. Parameters and engine are done.
-**Next step:** Build phase 3b's code in this order: parameters, engine, screen, the Windows build on GitHub. Then the log, the review and the gate.
+**Status:** Phase 3b built, in review (2026-12-02). Code `ec44a31`. Log: [phases/3b-filter-meters-look/log.md](phases/3b-filter-meters-look/log.md).
+**Next step:** A separate reviewer agent checks phase 3b and writes `phases/3b-filter-meters-look/review.md`. Fix its must-fix findings, then stop at the gate for Michael's go. Michael also hears the Filter in Bitwig (restart Bitwig first, with his yes).
 
 ## Goal
 
@@ -14,7 +14,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
 3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
-   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - in progress (added 2026-12-02, comes before phase 4)
+   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - built, in review ([log](phases/3b-filter-meters-look/log.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
@@ -93,6 +93,13 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## What went wrong
 
+- Phase 3b: Michael picked Flat, then Screen, the same afternoon. Show candidates as live pages early and expect a second look before locking.
+- Phase 3b: two faults since phase 3 were found by Michael in the mockup, and were in the plugin too: the panels ran 24 points past the bottom of the window (`.grid` had a fixed height plus its padding), and the A and B groove was 50 points tall (44 plus its padding). Check that a box with padding has `box-sizing: border-box`, and that the window's parts add up to its height.
+- Phase 3b: design pages 2 and 6 used a page style named `.pair`, which is also the meter's own class, so the meters on those pages were empty. Give page styles names the kit does not use.
+- Phase 3b: the high cut rested at 20 kHz, above half the sample rate at 22.05 kHz, and the filter blew up (the odd-rates test caught it). Every corner frequency goes through `dsp::safeHz`, the resting one too.
+- Phase 3b: a long Python heredoc run through the shell was stopped by Claude Code's removal safety check before it ran. Put a long edit script in a file in the scratchpad, then run the file.
+- Phase 3b: the new Style row pushed the extra-output switches out of view in the Settings sheet, and three screen tests failed until `tapButton` learned to scroll first.
+
 - Phase 3 mouse tests: Bitwig showed the old Split Mix window after the files on disk were replaced. Bitwig keeps a plugin's code in memory until its plugin host restarts. Restart Bitwig (with Michael's yes, his project may have unsaved changes) before a test of a new build.
 - Phase 3 mouse tests: a click 22 points below the app's window landed in Chrome, and ten Tab keys went to Michael's web page. Work out the window's edges from its real position before a click, and check which app is in front before any key.
 - Phase 3 mouse tests: a very fast click (`cliclick c:`) does not choose a row in a JUCE menu, because the menu reads the mouse on a timer. Hold the button for a moment: `cliclick dd:x,y w:180 du:x,y`.
@@ -123,6 +130,8 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - The plan page (`prd.html`) loads its styling script without an integrity check, because that server does not allow one. The script's version is pinned instead.
 
 ## Open questions
+
+- **For Michael at the phase 3b gate:** Level match follows the Filter slowly (a few seconds), as it does Tone and Cab. Should a Filter move be left out of Level match, so a cut stays quieter? Today it is made up for after a few seconds.
 
 - Idea (Michael, 2026-12-02): a third look, Screen with a light Mix panel (`phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`). Not in phase 3b, which ships two looks. It is on the roadmap's "Later" list. Ask Michael which phase gets it.
 - The idea notes for phase 3b are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git. Leave it untracked unless Michael says otherwise.
