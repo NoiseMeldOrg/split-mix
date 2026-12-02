@@ -324,20 +324,24 @@
 .st-screen .unit.room .pwr.on i{ box-shadow:0 0 8px var(--room-line); }
 /* The Mix panel is a dark screen, in both themes */
 .st-screen .mix{ --bg:#0A0B0E; --tile:#1C1D22; --well:#050608; --edge:#000000; --edge-hi:#26282E; --lip:#000000;
+  --scr-edge:#000000; --bar-key:#131418; --bar-track:#050608;
   --ink:#E7E8ED; --muted:#8A8D98; --dimc:#4B4D56; --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.3); --offline:rgba(255,255,255,.36);
   --clean:#2CCB98; --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
   --amp-a:#A14B29; --amp-b:#DF5F2F; --amp-m:#6B3824; --amp-top:#FFFFFF;
   --room-line:#5C83F2; --room-a:#4161BE; --room-b:#5C83F2; --room-m:#33457D; --room-top:#FFFFFF; --mute-fill:#2B2D33;
   background:var(--bg); color:var(--ink); }
-.st-screen.th-light .mix{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #F7F8FA; }
-.st-screen.th-dark .mix{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #2B2D34; }
-.st-screen .bt{ background:#131418!important; box-shadow:inset 0 0 0 1px #000; }
-.st-screen .bt .track{ background:#050608; box-shadow:inset 0 0 0 1px #000; }
+/* In the light theme the screen is charcoal, not near-black (Michael, 2026-12-02: the black was too much). */
+.st-screen.th-light .mix{ --bg:#2B2E36; --tile:#383B44; --well:#20232A; --edge:#1B1D22; --edge-hi:#454852; --lip:#1B1D22;
+  --scr-edge:#1B1D22; --bar-key:#33363E; --bar-track:#20232A; --mute-fill:#41444D; }
+.st-screen .mix{ box-shadow:inset 0 2px 0 var(--scr-edge), inset 0 0 0 1px var(--scr-edge), 0 1px 0 var(--outer-hi); }
+.st-screen.th-light{ --outer-hi:#F7F8FA; } .st-screen.th-dark{ --outer-hi:#2B2D34; }
+.st-screen .bt{ background:var(--bar-key)!important; box-shadow:inset 0 0 0 1px var(--scr-edge); }
+.st-screen .bt .track{ background:var(--bar-track); box-shadow:inset 0 0 0 1px var(--scr-edge); }
 .st-screen .barc[data-k="clean"] .live{ box-shadow:0 0 14px var(--clean-b); }
 .st-screen .barc[data-k="amp"] .live{ box-shadow:0 0 14px var(--amp-b); }
 .st-screen .barc[data-k="room"] .live{ box-shadow:0 0 14px var(--room-b); }
 .st-screen .bt .fill .seg{ display:block; position:absolute; inset:0; z-index:2;
-  background:repeating-linear-gradient(to top, transparent 0, transparent 6px, #050608 6px, #050608 8px); }
+  background:repeating-linear-gradient(to top, transparent 0, transparent 6px, var(--bar-track) 6px, var(--bar-track) 8px); }
 /* The In and Out meters in pieces, like a row of small lamps */
 .st-screen .vm .groove{ width:12px; }
 .st-screen .vm .groove::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
@@ -361,7 +365,8 @@
 .st-screen .fad[data-k="input"] .fill{ background:var(--clean-m); }
 .st-screen .fad[data-k="input"] .fill::after{ background:var(--clean); box-shadow:0 0 8px var(--clean); }
 .st-screen .band{ border-radius:18px; }
-.st-screen.th-light .band{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #F7F8FA; }
+.st-screen.th-light{ --scr-bg:#2B2E36; --scr-grid:#353842; }
+.st-screen.th-light .band{ box-shadow:inset 0 2px 0 #1B1D22, inset 0 0 0 1px #1B1D22, 0 1px 0 #F7F8FA; }
 .st-screen.th-dark .band{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #2B2D34; }
 .st-screen .sheet{ box-shadow:inset 0 1px 0 var(--edge-hi), 0 0 0 1px var(--edge), 0 18px 44px rgba(0,0,0,.4); }
 

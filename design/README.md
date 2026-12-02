@@ -88,26 +88,28 @@ The surfaces of each style:
 | Lip under a key (2 points) | `#9599A4` | `#050607` | none | none |
 | Sheet | `#E4E6EA` | `#1D1E23` | `#E9EBEF` | `#25262C` |
 
-The dark screens of the Screen style, the same in both themes:
+The dark screens of the Screen style. In the light theme they are charcoal, not near-black (Michael, 2026-12-02: the black was too much next to the light body):
 
-| What | Color |
-|---|---|
-| The Mix panel's screen, and the display's | `#0A0B0E`, with a 2 point black line along the top inside and a 1 point black edge |
-| A bar's key, its track | `#131418`, `#050608` |
-| Keys on the screen (M, S, the switch) | `#1C1D22` |
-| Text on the screen | `#E7E8ED`, small text `#8A8D98` |
-| The layers on the screen | as in the dark theme: Clean `#2CCB98`, Amp `#DF5F2F`, Room `#5C83F2` |
-| A muted bar on the screen | `#2B2D33` |
-| Segments: a bar's, a meter's | 6 lit and 2 dark (`#050608`); 5 lit and 2 dark (the groove's color) |
-| Glow | the bright part of a bar, 14 points in its color; a lit switch knob, 8 points; a clip light, 9 points |
-| Value windows | `#0A0B0E`, with the value in `#EF7A4C` (Amp), `#6F92F5` (Room), `#2CCB98` (Input, Clean) or `#E7E8ED`; `#4B4D56` when dim |
+| What | Screen light | Screen dark |
+|---|---|---|
+| The Mix panel's screen, and the display's | `#2B2E36` | `#0A0B0E` |
+| Their edge, and a 2 point line along the top inside | `#1B1D22` | `#000000` |
+| A bar's key, its track | `#33363E`, `#20232A` | `#131418`, `#050608` |
+| Keys on the screen (M, S, the switch) | `#383B44`, light line `#454852` | `#1C1D22`, light line `#26282E` |
+| A muted bar on the screen | `#41444D` | `#2B2D33` |
+| Display grid lines | `#353842` | `#16171C` |
+| Text on the screen | `#E7E8ED`, small text `#8A8D98` | the same |
+| The layers on the screen | as in the dark theme: Clean `#2CCB98`, Amp `#DF5F2F`, Room `#5C83F2` | the same |
+| Segments: a bar's, a meter's | 6 lit and 2 in the track's color; 5 lit and 2 in the groove's color | the same |
+| Glow | the bright part of a bar, 14 points in its color; a lit switch knob, 8 points; a clip light, 9 points | the same |
+| Value windows | `#0A0B0E`, with the value in `#EF7A4C` (Amp), `#6F92F5` (Room), `#2CCB98` (Input, Clean) or `#E7E8ED`; `#4B4D56` when dim | the same |
 
 The display across the top:
 
-| What | Screen, both themes | Soft, both themes |
+| What | Screen | Soft, both themes |
 |---|---|---|
-| Background | `#0A0B0E` | `#101114`, pressed in |
-| Grid lines | `#16171C` | white at 5.5% |
+| Background | `#2B2E36` light, `#0A0B0E` dark | `#101114`, pressed in |
+| Grid lines | `#353842` light, `#16171C` dark | white at 5.5% |
 | Clean, Amp, Room | `#2CCB98`, `#DF5F2F`, `#5C83F2`, with a glow | the same |
 | The sound going out | `#E7E8ED` | `#E7E8ED` |
 | Its name | `#8A8D98` | `#8A8D98` |
