@@ -2,7 +2,7 @@
 
 A free, open source audio plugin by Noise Meld. It plays one synth three ways at once: clean, through a guitar amp, and through a room. Three mix bars blend the layers back into one sound.
 
-It is the studio trick Depeche Mode used in the late 1980s. The name comes from the "Split Mix" of Never Let Me Down Again, and the logo is the loudspeaker horn from the sleeves of that time.
+It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's records in 1983 and 1984. The name comes from the "Split Mix" of Never Let Me Down Again (1987), and the logo is the loudspeaker horn from the sleeves of that year. The story, with sources, is in `agent-os/product/background.md`.
 
 ## Status
 
@@ -15,7 +15,7 @@ Planned, not built yet. The design is locked and the plan has six phases. See `c
 | `design/mockup/built/` | The design as web pages you can open and use. Start with `1-plugin.html`. |
 | `design/` | The mockup's source, the logo file and the record of sounds we may ship. |
 | `cycles/` | One dated folder per job, with the plan, the phase briefs, the logs and the reviews. |
-| `agent-os/product/` | The mission, the roadmap and the tech stack. |
+| `agent-os/product/` | The mission, the roadmap, the tech stack, and the story behind the plugin. |
 | `AGENTS.md` | The rules for any agent working here. |
 | `THIRD_PARTY.md` | Every part made by someone else, with its license. |
 

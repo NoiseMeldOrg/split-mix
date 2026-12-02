@@ -6,7 +6,7 @@
 
 Split Mix is a free, open source audio plugin by Noise Meld. It plays one synth three ways at once: clean, through a guitar amp, and through a room. Three mix bars blend the layers back into one sound.
 
-It is the studio trick Depeche Mode used in the late 1980s, when they sent synths through amps and recorded the amp and the room. Today that takes three tracks and careful routing in a DAW. Split Mix does it in one plugin.
+It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's records in 1983 and 1984: he played the synths through guitar amps and mixed the clean sound, a close microphone and a distant microphone onto one track. Today that takes three tracks and careful routing in a DAW. Split Mix does it in one plugin. The full story, with sources, is in `agent-os/product/background.md`.
 
 It works as soon as it opens, because a neural amp and a room are built in. A user can also load their own amp plugin, reverb plugin, amp capture file or room recording.
 

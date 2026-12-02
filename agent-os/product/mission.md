@@ -6,7 +6,7 @@ A free, open source audio plugin by Noise Meld. It plays one synth three ways at
 
 ## Why it exists
 
-In the late 1980s Depeche Mode sent their synths through guitar amps and recorded the amp and the room along with the clean signal. The blend gives a synth weight, grit and a sense of place.
+In 1983 and 1984 the engineer Gareth Jones recorded Depeche Mode's synths through guitar amps. He mixed three sounds onto one track: the clean synth, a close microphone on the amp and a distant microphone in the room. The blend gives a synth weight, grit and a sense of place. The full story, with sources, is in `background.md`.
 
 Doing this today takes three tracks, an amp plugin, a reverb plugin and careful routing. The timing has to line up or the blend sounds thin, and every level change makes the mix louder or quieter. Split Mix puts all of it in one plugin and handles the timing and the loudness itself.
 
