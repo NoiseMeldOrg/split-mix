@@ -28,6 +28,11 @@ bool Widget::hitTest (int x, int y)
     return touchArea().contains ((float) x, (float) y);
 }
 
+const Palette& Widget::pal() const
+{
+    return onMixScreen && ui.pal().screen() ? mixScreenPalette (ui.pal().dark) : ui.pal();
+}
+
 void Widget::touchStarted()
 {
     if (const auto* list = findParentComponentOfClass<juce::Viewport>())
@@ -46,7 +51,7 @@ void Widget::paintFocusRing (juce::Graphics& g) const
 {
     if (! hasKeyboardFocus (false))
         return;
-    g.setColour (ui.pal().roomLine);
+    g.setColour (pal().roomLine);
     g.drawRoundedRectangle (box().expanded (4.0f), radius + 4.0f, 2.0f);
 }
 
@@ -120,8 +125,11 @@ namespace look
 {
 void raisedText (juce::Graphics& g, Ui& ui, const Button& b, const juce::String& text, const juce::Font& font, juce::Colour colour)
 {
-    box::raised (g, ui.shadows(), ui.pal(), b.box(), b.radius, b.isDown());
-    drawText (g, font, colour, text, b.box(), juce::Justification::centred, true);
+    const auto& p = b.pal();
+    box::raised (g, ui.shadows(), p, b.box(), b.radius, b.isDown());
+    // In the Screen style a pressed key sinks 2 points onto its lip, and its text goes with it.
+    const auto face = b.isDown() && p.screen() ? b.box().translated (0.0f, 2.0f) : b.box();
+    drawText (g, font, colour, text, face, juce::Justification::centred, true);
 }
 
 void filledText (juce::Graphics& g, Ui&, const Button& b, const juce::String& text, const juce::Font& font, juce::Colour fill, juce::Colour textColour)
@@ -143,12 +151,12 @@ void link (juce::Graphics& g, Ui& ui, const Button& b, const juce::String& text,
 } // namespace look
 
 //==============================================================================
-void drawControlIcon (juce::Graphics& g, juce::Rectangle<float> b, const Control& c, float norm, int choice, juce::Colour colour)
+void drawControlIcon (juce::Graphics& g, juce::Rectangle<float> b, const Control& c, float norm, float real, int choice, juce::Colour colour)
 {
     const juce::String pid (c.paramId);
     if (pid == id::input)             icons::input (g, b, norm, colour);
     else if (pid == id::output)       icons::output (g, b, norm, colour);
-    else if (pid == id::ampLowCut)    icons::lowCut (g, b, norm, colour);
+    else if (c.kind == Control::Kind::filter) icons::filter (g, b, real, colour);
     else if (pid == id::ampDrive)     icons::drive (g, b, norm, colour);
     else if (pid == id::ampCab)       icons::cab (g, b, choice, colour);
     else if (pid == id::roomSize)     icons::decay (g, b, norm, colour);
@@ -160,7 +168,7 @@ Tile::Tile (Ui& u, const juce::String& paramId, float icon, int layer)
     : Widget (u), info (control (paramId)), param (u.state(), paramId), iconSize (icon), colourLayer (layer)
 {
     margin = 32.0f;
-    below = 46.0f;
+    below = 52.0f;      // the name and the value under the tile
     helpKey = info.help;
     setTitle (info.longLabel);   // the name a screen reader says
     setWantsKeyboardFocus (true);
@@ -189,16 +197,20 @@ void Tile::setQuiet (bool q)
 
 void Tile::paint (juce::Graphics& g)
 {
-    const auto& p = ui.pal();
+    const auto& p = pal();
     const auto b = box();
     box::tile (g, ui.shadows(), p, b, radius, pressed);
 
+    // In the Screen style a pressed key sinks 2 points onto its lip, and its icon goes with it.
+    const auto face = pressed && p.screen() ? b.translated (0.0f, 2.0f) : b;
     const auto colour = quiet ? p.dim : colourLayer < 0 ? p.ink : p.layer (colourLayer);
-    drawControlIcon (g, b.withSizeKeepingCentre (iconSize, iconSize), info, param.norm(), param.index(), colour);
+    drawControlIcon (g, face.withSizeKeepingCentre (iconSize, iconSize), info, param.norm(), param.real(), param.index(), colour);
 
-    const juce::Rectangle<float> name (b.getX() - margin, b.getBottom() + 7.0f, b.getWidth() + 2.0f * margin, 17.5f);
-    drawText (g, ui.fonts().text (14.0f, 500), quiet ? p.dim : p.ink, info.label, name);
-    drawText (g, ui.fonts().text (12.0f), quiet ? p.dim : p.muted, text(), name.translated (0.0f, 18.5f).withHeight (15.0f));
+    // The name 6 points under the tile, then the value (in the Screen style, in a small dark window).
+    const juce::Rectangle<float> name (b.getX() - margin, b.getBottom() + 6.0f, b.getWidth() + 2.0f * margin, 18.0f);
+    drawText (g, ui.fonts().text (14.0f, 500), quiet ? p.dim : p.ink, controlName (info, param.real()), name);
+    drawValue (g, p, ui.fonts(), text(), { b.getX() - margin, b.getBottom() + 30.5f, b.getWidth() + 2.0f * margin, 15.0f },
+               colourLayer, quiet ? ValueTone::dim : ValueTone::normal);
 
     paintFocusRing (g);
 }
@@ -367,53 +379,72 @@ bool Tile::keyPressed (const juce::KeyPress& key)
 Meter::Meter (Ui& u) : Widget (u)
 {
     margin = 14.0f;
-    below = 28.0f;
     radius = 14.0f;
     setWantsKeyboardFocus (true);
+}
+
+void Meter::setReadingPlace (float centreX, float lineY)
+{
+    readingAt = { centreX, lineY };
+    // The number sits under the column, apart from it: grow the bounds to hold it.
+    const auto area = readingArea() + getPosition().toFloat();
+    setBounds (getBounds().getUnion (area.getSmallestIntegerContainer()));
+    repaint();
+}
+
+juce::Rectangle<float> Meter::readingArea() const
+{
+    // Room for "−60.0 dB" in a value window, around the 15 point line.
+    const auto at = readingAt - getPosition().toFloat();
+    return { at.x - 40.0f, at.y - 3.0f, 80.0f, 21.0f };
 }
 
 void Meter::push (float left, float right, int numChannels)
 {
     const float peaks[2] { left, right };
-    bool changed = numChannels != channels;
+    bool levelsChanged = numChannels != channels;
     channels = juce::jlimit (1, 2, numChannels);
 
     float loudest = -100.0f;
     for (int ch = 0; ch < channels; ++ch)
     {
+        const auto i = (size_t) ch;
         const auto now = juce::Decibels::gainToDecibels (peaks[ch], -100.0f);
-        const auto next = juce::jmax (now, db[(size_t) ch] - 0.9f, -100.0f);   // falls about 27 dB a second
-        changed = changed || std::abs (next - db[(size_t) ch]) > 0.05f;
-        db[(size_t) ch] = next;
-        loudest = juce::jmax (loudest, now);
+        const auto next = juce::jmax (now, db[i] - 0.9f, -100.0f);   // the bar falls about 27 dB a second
+        levelsChanged = levelsChanged || std::abs (next - db[i]) > 0.05f;
+        db[i] = next;
+
+        // The peak line holds for 1.4 seconds, then falls 30 dB a second, never below the bar.
+        const auto before = peak[i];
+        if (now >= peak[i])
+        {
+            peak[i] = now;
+            hold[i] = holdTicks;
+        }
+        else if (--hold[i] < 0)
+        {
+            peak[i] = juce::jmax (next, peak[i] - 1.0f);
+        }
+        levelsChanged = levelsChanged || std::abs (before - peak[i]) > 0.05f;
+        loudest = juce::jmax (loudest, peak[i]);
 
         if (peaks[ch] > 1.0f && ! clipped)
         {
             clipped = true;
-            changed = true;
+            levelsChanged = true;
         }
     }
 
-    // The number holds each peak for a moment, so it can be read.
-    if (loudest >= held)
-    {
-        held = loudest;
-        holdTicks = 22;
-    }
-    else if (--holdTicks < 0)
-    {
-        held = juce::jmax (loudest, held - 1.5f);
-    }
-
-    const auto text = decibelText (held);
+    // The number is the held peak.
+    const auto text = decibelText (std::round (loudest * 2.0f) / 2.0f);
     if (text != reading)
     {
         reading = text;
-        changed = true;
+        repaint (readingArea().getSmallestIntegerContainer());
     }
 
-    if (changed)
-        repaint();
+    if (levelsChanged)
+        repaint (box().expanded (12.0f).getSmallestIntegerContainer());   // the column and the clip light's glow
 }
 
 void Meter::clearClip()
@@ -439,14 +470,14 @@ bool Meter::keyPressed (const juce::KeyPress& key)
 
 void Meter::paint (juce::Graphics& g)
 {
-    const auto& p = ui.pal();
+    const auto& p = pal();
     const auto b = box();
 
     // The clip light.
     const juce::Rectangle<float> lamp (b.getCentreX() - 7.0f, b.getY(), 14.0f, 14.0f);
     if (clipped)
     {
-        ui.shadows().drawOuter (g, lamp, 7.0f, { { 0.0f, 0.0f, 9.0f, p.lamp } });
+        box::glow (g, ui.shadows(), lamp, 7.0f, 9.0f, p.lamp);
         g.setColour (p.lamp);
         g.fillEllipse (lamp);
     }
@@ -455,38 +486,421 @@ void Meter::paint (juce::Graphics& g)
         box::inset (g, ui.shadows(), p, lamp, 7.0f, 1.5f, 3.0f);
     }
 
-    // One groove per channel.
+    // One groove per channel: 12 points wide in the Screen style, 9 in Soft, 5 apart.
+    const auto width = p.screen() ? 12.0f : 9.0f;
     const auto top = b.getY() + 21.0f;
     const auto height = b.getBottom() - top;
-    const auto total = (float) channels * 9.0f + (float) (channels - 1) * 5.0f;
-    const auto full = p.bar[cleanLayer].bottom;
+    const auto total = (float) channels * width + (float) (channels - 1) * 5.0f;
+    // The scale runs from -60 dB at the bottom to +6 dB at the top.
+    const auto heightOf = [height] (float dB) { return juce::jlimit (0.0f, 1.0f, (dB + 60.0f) / 66.0f) * height; };
 
     for (int ch = 0; ch < channels; ++ch)
     {
-        const juce::Rectangle<float> groove (b.getCentreX() - total * 0.5f + (float) ch * 14.0f, top, 9.0f, height);
-        box::inset (g, ui.shadows(), p, groove, 5.0f, 2.0f, 4.0f);
-
-        // The scale runs from -60 dB at the bottom to +6 dB at the top.
-        const auto h = juce::jlimit (0.0f, 1.0f, (db[(size_t) ch] + 60.0f) / 66.0f);
-        if (h <= 0.0f)
-            continue;
+        const juce::Rectangle<float> groove (b.getCentreX() - total * 0.5f + (float) ch * (width + 5.0f), top, width, height);
+        box::inset (g, ui.shadows(), p, groove, width * 0.5f, 2.0f, 4.0f);
 
         juce::Path shape;
-        shape.addRoundedRectangle (groove, 5.0f);
+        shape.addRoundedRectangle (groove, width * 0.5f);
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (shape);
 
-        juce::ColourGradient fill (full, groove.getX(), groove.getBottom(), p.amp, groove.getX(), groove.getY(), false);
-        fill.addColour (0.74, full);
-        fill.addColour (0.93, p.amp);
-        g.setGradientFill (fill);
-        g.fillRoundedRectangle (groove.withTop (groove.getBottom() - h * height), 4.0f);
+        // Green, then yellow from -12 dB, then red from -3 dB.
+        const auto h = heightOf (db[(size_t) ch]);
+        if (h > 0.0f)
+        {
+            const auto bottom = groove.getBottom();
+            const auto lit = groove.withTop (bottom - h);
+            const auto yellowAt = bottom - heightOf (yellowDb), redAt = bottom - heightOf (redDb);
+            g.setColour (p.clean);
+            g.fillRect (lit.withTop (juce::jmax (lit.getY(), yellowAt)));
+            if (lit.getY() < yellowAt)
+            {
+                g.setColour (p.solo);
+                g.fillRect (lit.withTop (juce::jmax (lit.getY(), redAt)).withBottom (yellowAt));
+            }
+            if (lit.getY() < redAt)
+            {
+                g.setColour (p.lamp);
+                g.fillRect (lit.withBottom (redAt));
+            }
+
+            // The Screen style's meter is in pieces, like a row of small lamps: 5 lit, 2 dark.
+            if (p.screen())
+            {
+                g.setColour (p.well);
+                for (auto y = bottom - 7.0f; y > lit.getY() - 2.0f; y -= 7.0f)
+                    g.fillRect (groove.getX(), y, width, 2.0f);
+            }
+        }
+
+        // The line that holds the loudest moment. Red in the red zone.
+        const auto pk = peak[(size_t) ch];
+        if (pk > -58.0f)
+        {
+            g.setColour (pk > redDb ? p.lamp : p.ink);
+            g.fillRect (groove.getX(), groove.getBottom() - heightOf (pk) - 1.0f, width, 2.0f);
+        }
     }
 
-    drawText (g, ui.fonts().text (12.0f, clipped ? 600 : 400), clipped ? p.red : p.muted, reading,
-              { b.getX() - margin, b.getBottom() + 8.0f, b.getWidth() + 2.0f * margin, 15.0f });
+    const auto area = readingArea();
+    drawValue (g, p, ui.fonts(), reading, area.withSizeKeepingCentre (area.getWidth(), 15.0f), valueLayer,
+               clipped ? ValueTone::warn : ValueTone::normal);
 
     paintFocusRing (g);
+}
+
+//==============================================================================
+Fader::Fader (Ui& u, const juce::String& paramId, int layer)
+    : Widget (u), info (control (paramId)), param (u.state(), paramId), colourLayer (layer)
+{
+    margin = 20.0f;
+    helpKey = info.help;
+    setTitle (info.longLabel);   // the name a screen reader says
+    setWantsKeyboardFocus (true);
+}
+
+juce::Rectangle<float> Fader::track() const
+{
+    const auto b = box();
+    return { b.getX() + 8.0f, b.getY() + 46.0f, b.getWidth() - 16.0f, b.getHeight() - 54.0f };
+}
+
+bool Fader::hitTest (int x, int y)
+{
+    // The track, plus 12 points above it, 4 to each side and 4 below the key.
+    const auto b = box();
+    return juce::Rectangle<float> (b.getX() - 4.0f, track().getY() - 12.0f, b.getWidth() + 8.0f, b.getBottom() + 4.0f - (track().getY() - 12.0f))
+        .contains ((float) x, (float) y);
+}
+
+void Fader::refresh()
+{
+    const auto v = param.norm();
+    if (! juce::exactlyEqual (v, shown))
+    {
+        shown = v;
+        repaint();
+    }
+}
+
+void Fader::paint (juce::Graphics& g)
+{
+    const auto& p = pal();
+    const auto b = box();
+    const auto v = juce::jlimit (0.0f, 1.0f, param.norm());
+
+    // The key. In the Screen style a fader does not sink when pressed (the track stays under the finger).
+    box::tile (g, ui.shadows(), p, b, p.screen() ? 14.0f : 16.0f, pressed && ! p.screen());
+
+    // Its icon, at the top.
+    const auto colour = colourLayer < 0 ? p.ink : p.layer (colourLayer);
+    drawControlIcon (g, { b.getCentreX() - 15.0f, b.getY() + 7.0f, 30.0f, 30.0f }, info, v, param.real(), 0, colour);
+
+    const auto t = track();
+    const auto trackRadius = p.screen() ? 8.0f : 10.0f;
+    box::inset (g, ui.shadows(), p, t, trackRadius, 2.0f, 5.0f);
+
+    juce::Path clip;
+    clip.addRoundedRectangle (t, trackRadius);
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (clip);
+
+    // The gain as a pale fill, with a line on top.
+    const auto fill = t.withTop (t.getBottom() - v * t.getHeight());
+    if (fill.getHeight() > 0.0f)
+    {
+        g.setColour (colourLayer < 0 ? p.muteFill : p.bar[(size_t) colourLayer].set);
+        g.fillRoundedRectangle (fill, p.screen() ? 6.0f : 8.0f);
+
+        const juce::Rectangle<float> line (fill.getX() + 5.0f, fill.getY() + 5.0f, fill.getWidth() - 10.0f, 3.0f);
+        const auto lineColour = colourLayer < 0 ? p.ink : p.screen() ? p.clean : p.bar[(size_t) colourLayer].line;
+        if (p.screen() && colourLayer >= 0)
+            box::glow (g, ui.shadows(), line, 1.5f, 8.0f, lineColour);   // Input's line glows
+        g.setColour (lineColour);
+        g.fillRoundedRectangle (line, 1.5f);
+    }
+
+    // A mark at 0 dB.
+    g.setColour (p.tick);
+    g.fillRect (t.getX(), t.getBottom() - param.defaultNorm() * t.getHeight() - 1.0f, 6.0f, 2.0f);
+
+    paintFocusRing (g);
+}
+
+void Fader::showBubble()
+{
+    ui.bubble (*this, { box().getCentreX(), track().getY() - 16.0f }, valueText (info, param.real()));
+}
+
+void Fader::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+    {
+        ui.openSheet (Sheet::tile, info.paramId);
+        return;
+    }
+    // The fader moves from where it is. A touch alone changes nothing.
+    pressed = true;
+    startY = e.position.y;
+    startValue = param.norm();
+    showBubble();
+    repaint();
+}
+
+void Fader::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! pressed)
+        return;
+    const auto dy = startY - e.position.y;
+    param.drag (juce::jlimit (0.0f, 1.0f, startValue + dy / track().getHeight() * (e.mods.isShiftDown() ? 0.25f : 1.0f)));
+    refresh();
+    showBubble();
+}
+
+void Fader::mouseUp (const juce::MouseEvent&)
+{
+    if (! pressed)
+        return;
+    pressed = false;
+    param.end();
+    repaint();
+}
+
+void Fader::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+{
+    if (juce::approximatelyEqual (wheel.deltaY, 0.0f))
+        return;
+    param.set (juce::jlimit (0.0f, 1.0f, param.norm() + wheel.deltaY * 0.3f));
+    refresh();
+    showBubble();
+}
+
+bool Fader::keyPressed (const juce::KeyPress& key)
+{
+    if (ui.keyGoesToHelp (*this, key))
+        return true;
+
+    float by = 0.0f;
+    if (key == juce::KeyPress::upKey || key == juce::KeyPress::rightKey)        by = 0.02f;
+    else if (key == juce::KeyPress::downKey || key == juce::KeyPress::leftKey)  by = -0.02f;
+    else if (key == juce::KeyPress::pageUpKey)                                  by = 0.1f;
+    else if (key == juce::KeyPress::pageDownKey)                                by = -0.1f;
+    else return false;
+
+    param.set (juce::jlimit (0.0f, 1.0f, param.norm() + by));
+    refresh();
+    showBubble();
+    return true;
+}
+
+//==============================================================================
+Display::Display (Ui& u) : Widget (u)
+{
+    margin = 6.0f;
+    radius = 18.0f;
+    helpKey = "band";
+    setTitle ("The display. Tap to switch between the scope and the blend.");
+    setWantsKeyboardFocus (true);
+    for (auto& l : lines)
+        l.assign ((size_t) feedSamples, 0.0f);
+    history.assign ((size_t) historySize, { 0.0f, 0.0f, 0.0f });
+}
+
+void Display::setView (View v)
+{
+    if (view != v)
+    {
+        view = v;
+        repaint();
+    }
+}
+
+void Display::update()
+{
+    std::array<float*, 4> dest { lines[0].data(), lines[1].data(), lines[2].data(), lines[3].data() };
+    const auto written = ui.host().readScope (dest, feedSamples);
+
+    // The samples that arrived since the last update (none while the DAW sends no sound).
+    const auto fresh = haveRead ? (int) juce::jmin<juce::uint32> (written - lastWritten, (juce::uint32) feedSamples) : 0;
+    lastWritten = written;
+    haveRead = true;
+
+    std::array<float, 3> rms {}, peaks {};
+    for (int k = 0; k < 3; ++k)
+    {
+        double power = 0.0;
+        float loudest = 0.0f;
+        for (int i = feedSamples - fresh; i < feedSamples; ++i)
+        {
+            const auto s = lines[(size_t) k][(size_t) i];
+            power += (double) s * s;
+            loudest = juce::jmax (loudest, std::abs (s));
+        }
+        rms[(size_t) k] = fresh > 0 ? (float) std::sqrt (power / fresh) : 0.0f;
+        peaks[(size_t) k] = loudest;
+    }
+    newestPeaks = peaks;
+
+    history.erase (history.begin());
+    history.push_back (rms);
+
+    // Redraw while there is sound, and once more when it stops.
+    const bool sound = peaks[0] + peaks[1] + peaks[2] > 1.0e-5f || fresh > 0;
+    if (sound || showingSound)
+        repaint();
+    showingSound = sound;
+}
+
+namespace
+{
+// A quiet sound still shows: the display squeezes loud and soft together.
+float squeeze (float v) { return (v < 0.0f ? -1.0f : 1.0f) * juce::jmin (1.0f, 1.9f * std::pow (std::abs (v), 0.6f)); }
+} // namespace
+
+void Display::paint (juce::Graphics& g)
+{
+    const auto& p = pal();
+    const auto b = box();
+    box::darkScreen (g, ui.shadows(), p, p.display.bg, p.display.edge, b, radius);
+
+    {
+        juce::Graphics::ScopedSaveState save (g);
+        juce::Path clip;
+        clip.addRoundedRectangle (b.reduced (1.0f), radius - 1.0f);
+        g.reduceClipRegion (clip);
+        view == View::scope ? paintScope (g, b) : paintBlend (g, b);
+    }
+
+    drawText (g, ui.fonts().text (12.0f), p.display.label, view == View::scope ? "Scope" : "Blend, last 8 seconds",
+              { b.getX() + 14.0f, b.getY() + 8.0f, 200.0f, 15.0f }, juce::Justification::centredLeft);
+    paintFocusRing (g);
+}
+
+void Display::paintScope (juce::Graphics& g, juce::Rectangle<float> b)
+{
+    const auto& p = pal();
+    const auto mid = b.getCentreY(), amplitude = b.getHeight() * 0.5f - 6.0f;
+
+    g.setColour (p.display.grid);
+    for (int i = 1; i < 24; ++i)
+        g.fillRect (b.getX() + std::round (b.getWidth() * (float) i / 24.0f), b.getY(), 1.0f, b.getHeight());
+
+    // About 25 ms of sound, starting where the sound going out rises through zero, so a steady
+    // note stands still.
+    const auto rate = juce::jmax (8000.0, ui.host().sampleRate());
+    const auto window = juce::jlimit (64, feedSamples - 256, (int) (rate * 0.025));
+    const auto& out = lines[3];
+    auto start = feedSamples - window;
+    for (int i = feedSamples - window; i > 1; --i)
+        if (out[(size_t) i - 1] < 0.0f && out[(size_t) i] >= 0.0f)
+        {
+            start = i;
+            break;
+        }
+
+    const auto trace = [&] (const std::vector<float>& line)
+    {
+        juce::Path path;
+        for (float x = 0.0f; x <= b.getWidth(); x += 3.0f)
+        {
+            const auto at = juce::jlimit (0, feedSamples - 1, start + (int) (x / b.getWidth() * (float) window));
+            const auto y = mid - amplitude * squeeze (line[(size_t) at]);
+            x <= 0.0f ? path.startNewSubPath (b.getX() + x, y) : path.lineTo (b.getX() + x, y);
+        }
+        return path;
+    };
+
+    const juce::PathStrokeType thick (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    const juce::PathStrokeType thin (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    for (int k : { roomLayer, ampLayer, cleanLayer })
+    {
+        const auto& line = lines[(size_t) k];
+        float loudest = 0.0f;
+        for (int i = start; i < start + window; ++i)
+            loudest = juce::jmax (loudest, std::abs (line[(size_t) i]));
+        if (loudest < 0.002f)
+            continue;
+        const auto path = trace (line);
+        const auto colour = p.display.layer[(size_t) k];
+        if (p.display.glow)
+        {
+            g.setColour (colour.withAlpha (0.25f));   // the glow around each wave
+            g.strokePath (path, thick);
+        }
+        g.setColour (colour);
+        g.strokePath (path, thin);
+    }
+
+    g.setColour (p.display.out);
+    g.strokePath (trace (out), juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+void Display::paintBlend (juce::Graphics& g, juce::Rectangle<float> b)
+{
+    const auto& p = pal();
+    const auto mid = b.getCentreY(), amplitude = b.getHeight() * 0.5f - 7.0f;
+
+    // The clip level, as two red dashed lines.
+    g.setColour (p.lamp);
+    for (float x = b.getX(); x < b.getRight(); x += 10.0f)
+    {
+        g.fillRect (x, mid - amplitude, 5.0f, 1.0f);
+        g.fillRect (x, mid + amplitude, 5.0f, 1.0f);
+    }
+
+    // Each column is one update, newest on the right. The three layers stack outwards from
+    // the middle: Clean, then Clean and Amp, then all three.
+    const auto column = b.getWidth() / (float) historySize;
+    const auto heightOf = [&] (int i, int upTo)
+    {
+        const auto& h = history[(size_t) i];
+        const auto total = h[0] + h[1] + h[2];
+        if (total <= 1.0e-6f)
+            return 0.0f;
+        float part = 0.0f;
+        for (int k = 0; k <= upTo; ++k)
+            part += h[(size_t) k];
+        return amplitude * squeeze (total * 1.5f) * part / total;
+    };
+
+    for (int upTo : { 2, 1, 0 })
+    {
+        juce::Path area;
+        for (int i = 0; i < historySize; ++i)
+        {
+            const auto x = b.getX() + (float) i * column;
+            const auto y = mid - heightOf (i, upTo);
+            i == 0 ? area.startNewSubPath (x, y) : area.lineTo (x, y);
+            area.lineTo (x + column, y);
+        }
+        for (int i = historySize - 1; i >= 0; --i)
+        {
+            const auto x = b.getX() + (float) i * column;
+            const auto y = mid + heightOf (i, upTo);
+            area.lineTo (x + column, y);
+            area.lineTo (x, y);
+        }
+        area.closeSubPath();
+        g.setColour (p.display.layer[(size_t) upTo]);
+        g.fillPath (area);
+    }
+}
+
+void Display::mouseUp (const juce::MouseEvent& e)
+{
+    // A tap switches the view. A drag across it does nothing.
+    if (e.getDistanceFromDragStart() < 10)
+        setView (view == View::scope ? View::blend : View::scope);
+}
+
+bool Display::keyPressed (const juce::KeyPress& key)
+{
+    if (ui.keyGoesToHelp (*this, key))
+        return true;
+    if (! (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey))
+        return false;
+    setView (view == View::scope ? View::blend : View::scope);
+    return true;
 }
 
 //==============================================================================
@@ -523,7 +937,7 @@ juce::Rectangle<float> Segmented::itemBox (int index) const
 
 void Segmented::paint (juce::Graphics& g)
 {
-    const auto& p = ui.pal();
+    const auto& p = pal();
     box::inset (g, ui.shadows(), p, box(), radius);
 
     for (int i = 0; i < items.size(); ++i)

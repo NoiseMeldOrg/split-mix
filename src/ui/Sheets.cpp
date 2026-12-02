@@ -194,7 +194,7 @@ public:
             body->refresh();
 
         auto now = signature ? signature() : juce::String();
-        now << (ui.pal().dark ? "d" : "l");
+        now << (ui.pal().dark ? "d" : "l") << (ui.pal().screen() ? "s" : "o");
         if (now != shown)
         {
             shown = now;
@@ -561,6 +561,14 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     note ("A tap on the Noise Meld logo also switches light and dark.", 6.0f);
     endGroup();
 
+    label ("Style");
+    auto& style = page->segmented (inner, { 2.0f, y, 543.0f, 48.0f }, { "Screen", "Soft" });
+    style.setTitle ("Style");
+    style.onChange = [&host] (int i) { host.localSettings().setStyle (i == 1 ? Style::soft : Style::screen); };
+    y += 48.0f;
+    note ("Screen has hard edges and dark screens where the layers glow. Soft has raised tiles with soft shadows. The layout stays the same.", 6.0f);
+    endGroup();
+
     label ("The room hears");
     auto& hears = page->segmented (inner, { 2.0f, y, 543.0f, 48.0f }, { "The amp", "The amp and the clean sound" });
     hears.setTitle ("The room hears");
@@ -609,10 +617,11 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
             drawText (g, ui.fonts().text (14.0f), p.ink, row.text, { 14.0f, row.y, 300.0f, 46.0f }, juce::Justification::centredLeft, true);
     };
 
-    page->onSync = [&ui, &host, &theme, &hears]
+    page->onSync = [&ui, &host, &theme, &style, &hears]
     {
         const auto t = host.localSettings().getTheme();
         theme.setSelected (t == LocalSettings::Theme::light ? 0 : t == LocalSettings::Theme::dark ? 1 : 2);
+        style.setSelected (host.localSettings().getStyle() == Style::soft ? 1 : 0);
         hears.setSelected (ui.params().roomHears.index());
     };
 

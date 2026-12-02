@@ -1,5 +1,7 @@
 #include "Icons.h"
 
+#include "../engine/FilterMap.h"
+
 #include <cmath>
 
 namespace splitmix::ui::icons
@@ -70,7 +72,8 @@ juce::Path roundedSquare (float x, float y, float size, float r)
 
 void clean (juce::Graphics& g, Box b, float v, juce::Colour c)
 {
-    const auto amount = 3.0f + 31.0f * v;
+    // A sine wave that grows with the level. At 0 it is a flat line.
+    const auto amount = 34.0f * v;
     juce::Path p;
     for (int i = 0; i <= 60; ++i)
     {
@@ -220,21 +223,38 @@ void cab (juce::Graphics& g, Box b, int choice, juce::Colour c)
     }
 }
 
-void lowCut (juce::Graphics& g, Box b, float v, juce::Colour c)
+void filter (juce::Graphics& g, Box b, float knob, juce::Colour c)
 {
-    // What is left of the sound from low notes (left) to high notes (right). The cut moves right as the value rises.
+    // What is left of the sound from low notes (left) to high notes (right). The middle is flat,
+    // with a dot. Above it a low cut moves right; below it a high cut moves left.
     const Pen pen (g, b, c);
-    if (v <= 0.001f)
+    const auto side = splitmix::filter::side (knob);
+    if (side == 0)
     {
         pen.stroke (lineBetween (12.0f, 40.0f, 88.0f, 40.0f), 4.5f);
+        juce::Path dot;
+        dot.addEllipse (45.0f, 35.0f, 10.0f, 10.0f);
+        pen.fill (dot);
         return;
     }
-    const auto x = 24.0f + 44.0f * v;
-    pen.dashed (lineBetween (12.0f, 40.0f, x, 40.0f), 2.0f, 3.0f, 6.0f, 0.3f);
+    const auto a = splitmix::filter::amount (knob);
     juce::Path p;
-    p.startNewSubPath (x - 14.0f, 80.0f);
-    p.cubicTo (x - 4.0f, 80.0f, x - 6.0f, 40.0f, x + 10.0f, 40.0f);
-    p.lineTo (88.0f, 40.0f);
+    if (side > 0)
+    {
+        const auto x = 24.0f + 44.0f * a;
+        pen.dashed (lineBetween (12.0f, 40.0f, x, 40.0f), 2.0f, 3.0f, 6.0f, 0.3f);
+        p.startNewSubPath (x - 14.0f, 80.0f);
+        p.cubicTo (x - 4.0f, 80.0f, x - 6.0f, 40.0f, x + 10.0f, 40.0f);
+        p.lineTo (88.0f, 40.0f);
+    }
+    else
+    {
+        const auto x = 76.0f - 44.0f * a;
+        pen.dashed (lineBetween (x, 40.0f, 88.0f, 40.0f), 2.0f, 3.0f, 6.0f, 0.3f);
+        p.startNewSubPath (12.0f, 40.0f);
+        p.lineTo (x - 10.0f, 40.0f);
+        p.cubicTo (x + 6.0f, 40.0f, x + 4.0f, 80.0f, x + 14.0f, 80.0f);
+    }
     pen.stroke (p, 4.5f);
 }
 
@@ -274,7 +294,7 @@ void distance (juce::Graphics& g, Box b, float v, juce::Colour c)
     pen.stroke (lineBetween (x, 55.0f, x, 72.0f), 4.0f);
 }
 
-void logo (juce::Graphics& g, Box b, const Palette& pal)
+void logo (juce::Graphics& g, Box b, const Palette& pal, std::array<float, 3> strength)
 {
     const Pen horn (g, b, pal.amp);
     juce::Path body;
@@ -289,9 +309,10 @@ void logo (juce::Graphics& g, Box b, const Palette& pal)
     horn.stroke (lineBetween (27.0f, 60.0f, 23.0f, 76.0f), 5.0f);
 
     const auto half = pi / 4.2f;
-    Pen (g, b, pal.clean).stroke (rightArc (50.0f, 50.0f, 16.0f, half), 5.5f);
-    Pen (g, b, pal.amp).stroke (rightArc (50.0f, 50.0f, 27.0f, half), 5.5f);
-    Pen (g, b, pal.roomLine).stroke (rightArc (50.0f, 50.0f, 38.0f, half), 5.5f);
+    const auto wave = [&] (int k) { return pal.bg.interpolatedWith (pal.layer (k), clamp01 (strength[(size_t) k])); };
+    Pen (g, b, wave (0)).stroke (rightArc (50.0f, 50.0f, 16.0f, half), 5.5f);
+    Pen (g, b, wave (1)).stroke (rightArc (50.0f, 50.0f, 27.0f, half), 5.5f);
+    Pen (g, b, wave (2)).stroke (rightArc (50.0f, 50.0f, 38.0f, half), 5.5f);
 }
 
 void line (juce::Graphics& g, Box b, Line which, juce::Colour c)

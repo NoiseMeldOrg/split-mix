@@ -19,7 +19,7 @@
 18 | bypass | v1 | Bypass | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
 19 | amp_on | v1 | Amp on | label '' | range 0.000 to 1.000 | steps 2 | default 1.000 (On) | at 0, 0.25, 0.5, 1: Off; Off; On; On
 20 | room_on | v1 | Room on | label '' | range 0.000 to 1.000 | steps 2 | default 1.000 (On) | at 0, 0.25, 0.5, 1: Off; Off; On; On
-21 | amp_low_cut | v1 | Amp low cut | label 'Hz' | range 20.000 to 500.000 | steps 2147483647 | default 20.000 (Off) | at 0, 0.25, 0.5, 1: Off; 45 Hz; 100 Hz; 500 Hz
+21 | amp_filter | v1 | Amp filter | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: High cut 1.0 kHz; High cut 4.8 kHz; Off; Low cut 500 Hz
 22 | amp_drive | v1 | Amp drive | label 'dB' | range -24.000 to 24.000 | steps 2147483647 | default 0.000 (0.0 dB) | at 0, 0.25, 0.5, 1: -24.0 dB; -12.0 dB; 0.0 dB; +24.0 dB
 23 | amp_tone | v1 | Amp tone | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Flat) | at 0, 0.25, 0.5, 1: Dark 100; Dark 50; Flat; Bright 100
 24 | amp_cab | v1 | Amp cab | label '' | range 0.000 to 4.000 | steps 5 | default 2.000 (2x12) | choices Off, 1x12, 2x12, 4x12, Your cab file | at 0, 0.25, 0.5, 1: Off; 1x12; 2x12; Your cab file
@@ -48,3 +48,4 @@
 47 | room_knob_6 | v1 | Room knob 6 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
 48 | room_knob_7 | v1 | Room knob 7 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
 49 | room_knob_8 | v1 | Room knob 8 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+50 | room_filter | v2 | Room filter | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: High cut 1.0 kHz; High cut 4.8 kHz; Off; Low cut 500 Hz

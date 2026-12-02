@@ -102,7 +102,8 @@ The dark screens of the Screen style. In the light theme they are charcoal, not 
 | The layers on the screen | as in the dark theme: Clean `#2CCB98`, Amp `#DF5F2F`, Room `#5C83F2` | the same |
 | Segments: a bar's, a meter's | 6 lit and 2 in the track's color; 5 lit and 2 in the groove's color | the same |
 | Glow | the bright part of a bar, 14 points in its color; a lit switch knob, 8 points; a clip light, 9 points | the same |
-| Value windows | `#0A0B0E`, with the value in `#EF7A4C` (Amp), `#6F92F5` (Room), `#2CCB98` (Input, Clean) or `#E7E8ED`; `#4B4D56` when dim | the same |
+| Value windows | `#2B2E36` (on the Mix screen `#20232A`), with a `#1B1D22` line along the top inside; `#62656F` when dim | `#0A0B0E`, with a black line along the top inside; `#4B4D56` when dim |
+| A value's color | `#EF7A4C` (Amp), `#6F92F5` (Room), `#2CCB98` (Input, Clean) or `#E7E8ED` | the same |
 
 The display across the top:
 

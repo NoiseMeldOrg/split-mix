@@ -1,5 +1,6 @@
 #include "AmpStage.h"
 #include "BuiltInSounds.h"
+#include "FilterMap.h"
 
 #include "NAM/dsp.h"
 
@@ -56,11 +57,8 @@ void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params)
     scratch.assign ((size_t) maxBlock, 0.0f);
 
     const juce::dsp::ProcessSpec spec { hostRate, (juce::uint32) maxBlock, 2 };
-    lowCut.prepare (spec);
-    lowCut.setType (juce::dsp::StateVariableTPTFilterType::highpass);
-    lowCut.setResonance (1.0f / juce::MathConstants<float>::sqrt2);
-    lowCutMix.reset (hostRate, rampSeconds);
-    lowCutMix.setCurrentAndTargetValue (params.lowCutHz > 20.5f ? 1.0f : 0.0f);
+    lowCut.prepare (hostRate, 2, dsp::CutFilter::Type::lowCut);
+    highCut.prepare (hostRate, 2, dsp::CutFilter::Type::highCut);
 
     drive.reset (hostRate, rampSeconds);
     drive.setCurrentAndTargetValue (dsp::dbToGain (params.driveDb) * BuiltInSounds::modelInputScale);
@@ -134,19 +132,8 @@ void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams&
 
     const int channels = activeStereo ? 2 : 1;
 
-    // Low cut, mixed in and out so Off is truly off and never clicks.
-    lowCutMix.setTargetValue (params.lowCutHz > 20.5f ? 1.0f : 0.0f);
-    lowCut.setCutoffFrequency (dsp::safeHz (juce::jmax (20.0f, params.lowCutHz), hostRate));
-    for (int i = 0; i < n; ++i)
-    {
-        const auto mix = lowCutMix.getNextValue();
-        for (int ch = 0; ch < channels; ++ch)
-        {
-            auto* d = io.getWritePointer (ch);
-            const auto filtered = lowCut.processSample (ch, d[i]);
-            d[i] += mix * (filtered - d[i]);
-        }
-    }
+    // The Filter turned up: a low cut before the amp, so the amp stays tight.
+    lowCut.process (io, channels, n, filter::lowCutHz (params.ampFilter), filter::side (params.ampFilter) > 0);
 
     // Drive, then the capture.
     drive.setTargetValue (dsp::dbToGain (params.driveDb) * BuiltInSounds::modelInputScale);
@@ -190,5 +177,8 @@ void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams&
     juce::dsp::ProcessContextReplacing<float> context (block);
     context.isBypassed = ! cabOn;
     cab.process (context);
+
+    // The Filter turned down: a high cut after the amp and its cabinet.
+    highCut.process (io, 2, n, filter::highCutHz (params.ampFilter), filter::side (params.ampFilter) < 0);
 }
 } // namespace splitmix

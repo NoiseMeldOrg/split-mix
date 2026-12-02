@@ -58,7 +58,8 @@ private:
     std::unordered_map<juce::String, Entry> images;
 };
 
-// The box styles of the design, by the names used in `design/mockup/kit.css`.
+// The box styles of the design, by the names used in `design/mockup/kit.css`. Each one draws
+// by the palette's style: soft shadows (Soft), or flat plates with hard edges and lips (Screen).
 namespace box
 {
     // `.tile`: a big raised tile. Pressed, it sinks into the surface.
@@ -75,5 +76,14 @@ namespace box
 
     // An on and off switch: a groove with a round knob.
     void toggle (juce::Graphics&, ShadowCache&, const Palette&, juce::Rectangle<float>, bool on, juce::Colour knobWhenOn);
+
+    // A panel: pressed into the surface (Soft), or a flat raised plate with hard edges (Screen).
+    void panel (juce::Graphics&, ShadowCache&, const Palette&, juce::Rectangle<float>, float radius);
+
+    // A near-black screen set into the body: the display, and the Mix panel in the Screen style.
+    void darkScreen (juce::Graphics&, ShadowCache&, const Palette& outer, juce::Colour fill, juce::Colour edge, juce::Rectangle<float>, float radius);
+
+    // A soft glow of one color around a shape (a lit knob, the bright part of a bar, a clip light).
+    void glow (juce::Graphics&, ShadowCache&, juce::Rectangle<float>, float radius, float blur, juce::Colour);
 }
 } // namespace splitmix::ui

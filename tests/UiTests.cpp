@@ -1,13 +1,14 @@
 // Tests for Split Mix's screen. Run by ctest on every build.
 //
 // The screen is built with no window, and the tests send it touches the way a finger or a
-// mouse would, at places on the 960 by 628 layout. Each check prints PASS or FAIL.
+// mouse would, at places on the 960 by 736 layout. Each check prints PASS or FAIL.
 //
 // With "--shots <folder>", the program also saves pictures of the screen: every sheet,
-// both themes, and the sizes 75%, 100% and 200%. With "--cost", it times the drawing.
+// both themes, both styles, and the sizes 75%, 100% and 200%. With "--cost", it times the drawing.
 
 #include "PluginProcessor.h"
 #include "Parameters.h"
+#include "engine/FilterMap.h"
 #include "ui/Help.h"
 #include "ui/Screen.h"
 
@@ -34,7 +35,8 @@ void check (bool ok, const juce::String& what)
 bool about (float a, float b, float within = 0.51f) { return std::abs (a - b) <= within; }
 
 //==============================================================================
-// Stands in for the plugin window: fake meters, and settings in a file of its own.
+// Stands in for the plugin window: fake meters, a fake feed for the display, and settings in a
+// file of its own.
 struct TestHost final : Host
 {
     explicit TestHost (SplitMixProcessor& p)
@@ -42,6 +44,28 @@ struct TestHost final : Host
     ~TestHost() override { file.deleteFile(); }
 
     std::array<float, 2> takePeaks (bool output) override { return output ? outPeaks : inPeaks; }
+    std::array<float, 3> takeLayerPeaks() override { return layerPeaks; }
+    double sampleRate() const override { return 48000.0; }
+
+    // The display's feed: a sine per layer (the Amp one squared off), and their sum as the output.
+    // `written` grows by `samplesPerTick` on each sound tick, as the audio thread would make it.
+    juce::uint32 readScope (const std::array<float*, 4>& dest, int count) override
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            const auto n = (double) (written - (juce::uint32) (count - i));
+            const auto phase = juce::MathConstants<double>::twoPi * 220.0 * n / 48000.0;
+            const auto c = scope[0] * (float) std::sin (phase);
+            const auto a = scope[1] * (float) (std::tanh (3.0 * std::sin (phase + 0.4)) / std::tanh (3.0));
+            const auto r = scope[2] * (float) std::sin (phase - 1.1);
+            dest[0][i] = c;
+            dest[1][i] = a;
+            dest[2][i] = r;
+            dest[3][i] = c + a + r;
+        }
+        return written;
+    }
+
     int numChannels (bool output) const override { return output ? outChannels : inChannels; }
     float levelMatchDb() const override { return matchDb; }
     double latencyMs() const override { return latency; }
@@ -57,6 +81,10 @@ struct TestHost final : Host
     juce::File file;
     LocalSettings settings;
     std::array<float, 2> inPeaks { 0.126f, 0.126f }, outPeaks { 0.126f, 0.126f };   // -18 dB, as in the mockup
+    std::array<float, 3> layerPeaks { 0.0f, 0.0f, 0.0f };
+    std::array<float, 3> scope { 0.0f, 0.0f, 0.0f };   // the amplitude of each layer's sine on the display
+    juce::uint32 written = 0;
+    static constexpr juce::uint32 samplesPerTick = 1600;   // 48 kHz at 30 updates a second
     int inChannels = 2, outChannels = 2;
     float matchDb = -2.7f;
     double latency = 0.0;
@@ -117,11 +145,33 @@ struct Rig
         screen.tick();
     }
 
+    // One tick of the screen's clock while sound plays: the feed moves on, as the audio thread would move it.
+    void soundTick()
+    {
+        host.written += TestHost::samplesPerTick;
+        screen.tick();
+    }
+
+    // A made-up sound for the pictures: the meters, the bars, the logo and the display all move.
+    void playSound (int ticks = 120)
+    {
+        for (int i = 0; i < ticks; ++i)
+        {
+            // Notes every quarter second, falling away between them.
+            const auto env = 0.25f + 0.75f * std::exp (-(float) (i % 8) / 3.0f);
+            host.scope = { 0.22f * env, 0.20f * env, 0.10f * env };
+            host.layerPeaks = { 0.42f * env, 0.38f * env, 0.2f * env };
+            host.inPeaks = { 0.4f * env, 0.37f * env };
+            host.outPeaks = { 0.45f * env, 0.42f * env };
+            soundTick();
+        }
+    }
+
     std::array<int, 3> levels() { return { juce::roundToInt (value (id::cleanLevel)), juce::roundToInt (value (id::ampLevel)), juce::roundToInt (value (id::roomLevel)) }; }
     bool levelsAre (int c, int a, int r) { const auto l = levels(); return l[0] == c && l[1] == a && l[2] == r; }
     juce::String levelsText() { const auto l = levels(); return juce::String (l[0]) + ", " + juce::String (l[1]) + ", " + juce::String (l[2]); }
 
-    // A touch. Places are on the 960 by 628 layout.
+    // A touch. Places are on the 960 by 736 layout.
     juce::MouseEvent event (Pt at, bool dragged, juce::ModifierKeys withMods) const
     {
         return { juce::Desktop::getInstance().getMainMouseSource(), target->getLocalPoint (&screen, at), withMods,
@@ -196,9 +246,33 @@ struct Rig
     void tapButton (const juce::String& name)
     {
         if (auto* b = screen.getSheets().findButton (name))
+        {
+            showInSheet (*b);
             tap (screen.getLocalPoint (b, b->box().getCentre()));
+        }
         else
             check (false, "the sheet has a button named " + name);
+    }
+
+    // A part further down a sheet is scrolled into the middle of the view first, as a finger would do.
+    void showInSheet (Widget& w)
+    {
+        if (auto* list = w.findParentComponentOfClass<juce::Viewport>(); list != nullptr && list->getViewedComponent() != nullptr)
+        {
+            const auto area = list->getViewedComponent()->getLocalArea (&w, w.box().getSmallestIntegerContainer());
+            const auto view = list->getViewArea();
+            if (! view.reduced (0, 50).contains (area))
+                list->setViewPosition (0, juce::jmax (0, area.getCentreY() - view.getHeight() / 2));
+        }
+    }
+
+    // A part of the screen by the name a screen reader says.
+    Widget* part (const juce::String& title)
+    {
+        for (auto* c : screen.getChildren())
+            if (auto* w = dynamic_cast<Widget*> (c); w != nullptr && w->getTitle() == title)
+                return w;
+        return nullptr;
     }
 
     juce::Image picture (float scale) { return screen.createComponentSnapshot (screen.getLocalBounds(), true, scale); }
@@ -213,12 +287,38 @@ struct Rig
     juce::ModifierKeys mods;
 };
 
-// Places on the layout (design/mockup/built/1-plugin.html).
+// Places on the layout (design/mockup/built/1-plugin.html, measured; see design/README.md).
 constexpr float barX[] { 555.0f, 655.0f, 755.0f };   // the middle of each bar
-constexpr float trackTop = 195.0f, trackHeight = 320.0f;
+constexpr float trackTop = 303.0f, trackHeight = 302.0f;
 float trackY (float level) { return trackTop + (1.0f - level) * trackHeight; }
-const Pt inputTile { 76.0f, 155.0f }, outputTile { 884.0f, 155.0f };
-const Pt driveTile { 270.0f, 232.5f }, cabTile { 426.0f, 232.5f }, sizeTile { 205.0f, 540.5f };
+constexpr float barIconY = 265.0f;                    // the icon above each track
+constexpr float barNameY = 630.0f, barNumberY = 652.0f; // the name under a bar, and its number
+constexpr float msY = 689.0f;                          // the middle of M and S
+float muteX (int k) { return 531.0f + 100.0f * (float) k; }
+float soloX (int k) { return 579.0f + 100.0f * (float) k; }
+
+// The panel tiles: Amp is Filter, Drive, Tone, Cab; Room is Filter, Size, Distance, Tone.
+float tileX (int i) { return 192.0f + 78.0f * (float) i; }
+constexpr float ampTileY = 327.5f, roomTileY = 629.5f;
+const Pt ampFilterTile { tileX (0), ampTileY }, driveTile { tileX (1), ampTileY }, ampToneTile { tileX (2), ampTileY }, cabTile { tileX (3), ampTileY };
+const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTileY }, distanceTile { tileX (2), roomTileY }, roomToneTile { tileX (3), roomTileY };
+
+// In and Out: a fader beside its meter, the fader's name under it.
+const Pt inputTrack { 56.5f, 450.0f }, outputTrack { 864.5f, 450.0f };
+const Pt inputName { 76.0f, 664.0f }, outputName { 884.0f, 664.0f };
+const Pt inMeter { 103.0f, 430.0f }, outMeter { 911.0f, 430.0f };
+constexpr float faderTrackHeight = 357.0f;
+
+// The Amp and Room panels' top rows (y: Amp, Room).
+constexpr float switchX = 438.0f, flipX = 378.0f, nameX = 309.0f, leftX = 175.0f, rightX = 443.0f;
+constexpr float ampRowY = 201.0f, roomRowY = 503.0f, ampPickY = 245.0f, roomPickY = 547.0f;
+const Pt feedButton { 309.0f, 450.0f };
+const Pt matchLabel { 720.0f, 203.0f }, matchSwitch { 780.0f, 203.0f };
+const Pt display { 480.0f, 116.0f };
+const Pt nothing { 300.0f, 730.0f };   // the gap under the panels
+
+// The header (unchanged since phase 3).
+const Pt logo { 46.0f, 34.0f }, help { 810.0f, 34.0f }, gear { 862.0f, 34.0f }, bypass { 914.0f, 34.0f };
 
 //==============================================================================
 void testBars()
@@ -229,19 +329,19 @@ void testBars()
         check (r.levelsAre (70, 60, 35), "the bars start at 70, 60 and 35: " + r.levelsText());
 
         // Only the track takes a touch. The name, the number, the icon and the gaps do nothing.
-        r.tap ({ barX[1], 157.0f });    // the icon above the Amp track
-        r.tap ({ barX[1], 176.0f });    // just under the icon, more than 12 points above the track
-        r.tap ({ 606.0f, 300.0f });     // the gap between Clean and Amp
-        r.tap ({ 504.0f, 300.0f });     // left of the Clean bar
-        r.tap ({ barX[1], 569.0f });    // 2 points above Mute
-        r.tap ({ 655.0f, 593.0f });     // the gap between Mute and Solo
-        r.tap ({ barX[2], 527.0f });    // between the Room bar and its name
+        r.tap ({ barX[1], barIconY });   // the icon above the Amp track
+        r.tap ({ barX[1], 285.0f });     // just under the icon, more than 12 points above the track
+        r.tap ({ 605.0f, 400.0f });      // the gap between Clean and Amp
+        r.tap ({ 504.0f, 400.0f });      // left of the Clean bar
+        r.tap ({ 605.0f, msY });         // between Clean's S and Amp's M
+        r.tap ({ 655.0f, msY });         // the gap between M and S
+        r.tap ({ 705.0f, msY });         // between Amp's S and Room's M
         check (r.levelsAre (70, 60, 35), "taps on the icon, the gaps and around the buttons change no level: " + r.levelsText());
 
-        r.tap ({ barX[1], 538.0f });    // the name "Amp"
+        r.tap ({ barX[1], barNameY });   // the name "Amp"
         check (r.levelsAre (70, 60, 35) && r.screen.getSheets().getKind() == Sheet::layer, "a tap on a bar's name opens its sheet and changes no level");
         r.tapButton ("Done");
-        r.tap ({ barX[1], 557.0f });    // the number under the name
+        r.tap ({ barX[1], barNumberY }); // the number under the name
         check (r.levelsAre (70, 60, 35), "a tap on a bar's number changes no level");
         r.tapButton ("Done");
         check (! r.screen.getSheets().isOpen(), "Done closes the sheet");
@@ -250,7 +350,7 @@ void testBars()
         Rig r;
         r.tap ({ barX[0], trackY (0.25f) });
         check (about (r.value (id::cleanLevel), 25.0f), "a touch on a track sets that bar: Clean " + juce::String (r.value (id::cleanLevel), 1));
-        r.tap ({ barX[2], 186.0f });   // 9 points above the Room track: still its touch zone
+        r.tap ({ barX[2], trackTop - 9.0f });   // 9 points above the Room track: still its touch zone
         check (about (r.value (id::roomLevel), 100.0f), "a touch just above a track sets the bar to the top: Room " + juce::String (r.value (id::roomLevel), 1));
     }
     {
@@ -303,9 +403,9 @@ void testBars()
 
         r.wheel ({ barX[0], trackY (0.5f) }, 0.1f);
         check (r.value (id::cleanLevel) > 70.5f, "the scroll wheel moves a bar: Clean " + juce::String (r.value (id::cleanLevel), 1));
-        r.wheel ({ barX[0], 157.0f }, 0.1f);
+        r.wheel ({ barX[0], barIconY }, 0.1f);
         const auto before = r.value (id::cleanLevel);
-        r.wheel ({ barX[0], 150.0f }, 0.1f);
+        r.wheel ({ barX[0], barIconY - 7.0f }, 0.1f);
         check (about (r.value (id::cleanLevel), before, 0.01f), "the scroll wheel over a bar's icon does nothing");
     }
     {
@@ -340,19 +440,67 @@ void testBars()
         check (r.gestures.balanced() && r.gestures.begins == 5, "a sweep, a bar drag and a tile drag reach the DAW as 5 gestures, each begun and ended once (" + r.gestures.text() + ")");
     }
     {
-        // Mute and Solo.
+        // M (Mute) and S (Solo).
         Rig r;
-        r.tap ({ 529.0f, 593.0f });
-        check (r.value (id::cleanMute) > 0.5f, "Mute under Clean mutes Clean");
-        r.tap ({ 681.0f, 593.0f });
-        check (r.value (id::ampSolo) > 0.5f, "Solo under Amp solos Amp");
-        r.tap ({ 781.0f, 593.0f });
+        r.tap ({ muteX (0), msY });
+        check (r.value (id::cleanMute) > 0.5f, "M under Clean mutes Clean");
+        r.tap ({ soloX (1), msY });
+        check (r.value (id::ampSolo) > 0.5f, "S under Amp solos Amp");
+        r.tap ({ soloX (2), msY });
         check (r.value (id::roomSolo) > 0.5f && r.value (id::ampSolo) > 0.5f, "more than one layer can be soloed");
-        r.tap ({ 529.0f, 593.0f });
-        r.tap ({ 729.0f, 593.0f });
+        r.tap ({ muteX (0), msY });
+        r.tap ({ muteX (2), msY });
         check (r.value (id::cleanMute) < 0.5f && r.value (id::roomMute) > 0.5f, "a second tap takes Mute off again");
-        check (r.levelsAre (70, 60, 35), "Mute and Solo change no level");
+        check (r.levelsAre (70, 60, 35), "M and S change no level");
+
+        // M and S sit 4 points apart; each pair is further from the next one.
+        auto& bars = r.screen.getBars();
+        const auto inPair = bars.solos[0]->getShape().getX() - bars.mutes[0]->getShape().getRight();
+        const auto betweenPairs = bars.mutes[1]->getShape().getX() - bars.solos[0]->getShape().getRight();
+        check (about (inPair, 4.0f, 0.01f) && betweenPairs > inPair + 3.0f && about (bars.mutes[0]->getShape().getHeight(), 44.0f, 0.01f),
+               "M and S are 44 points, 4 apart, and a pair is " + juce::String (betweenPairs, 0) + " points from the next pair");
     }
+}
+
+//==============================================================================
+// The bright part of each bar: its layer's sound right now.
+void testLiveBars()
+{
+    std::cout << "\nThe bright part of the bars\n";
+    Rig r;
+    auto& bars = r.screen.getBars();
+    const auto live = [&bars] () { return juce::String (bars.getLive (0), 2) + ", " + juce::String (bars.getLive (1), 2) + ", " + juce::String (bars.getLive (2), 2); };
+
+    check (bars.getLive (0) <= 0.0f && bars.getLive (1) <= 0.0f && bars.getLive (2) <= 0.0f, "with no sound, no bar has a bright part");
+
+    r.host.layerPeaks = { 0.25f, 0.25f, 0.25f };   // -12 dB
+    r.screen.tick();
+    check (about (bars.getLive (0), 0.8f, 0.02f) && about (bars.getLive (1), 0.8f, 0.02f) && about (bars.getLive (2), 0.8f, 0.02f),
+           "each layer at -12 dB lights its bar to 80% of its level: " + live());
+
+    r.set (id::cleanMute, 1.0f);
+    check (bars.getLive (0) <= 0.0f && bars.getLive (1) > 0.5f, "a muted layer has no bright part, the others keep theirs: " + live());
+    r.set (id::cleanMute, 0.0f);
+
+    r.set (id::ampSolo, 1.0f);
+    check (bars.getLive (0) <= 0.0f && bars.getLive (1) > 0.5f && bars.getLive (2) <= 0.0f, "with Amp soloed, only Amp is lit: " + live());
+    r.set (id::ampSolo, 0.0f);
+
+    r.set (id::roomOn, 0.0f);
+    check (bars.getLive (2) <= 0.0f && bars.getLive (0) > 0.5f, "a switched-off Room has no bright part: " + live());
+    r.set (id::roomOn, 1.0f);
+
+    r.set (id::bypass, 1.0f);
+    check (bars.getLive (0) <= 0.0f && bars.getLive (1) <= 0.0f && bars.getLive (2) <= 0.0f, "while bypassed, no bar is lit: " + live());
+    r.set (id::bypass, 0.0f);
+
+    // It falls like a meter: about 27 dB a second.
+    r.host.layerPeaks = { 0.0f, 0.0f, 0.0f };
+    r.screen.tick();
+    const auto afterOne = bars.getLive (0);
+    for (int i = 0; i < 30; ++i)
+        r.screen.tick();
+    check (afterOne > 0.7f && bars.getLive (0) < afterOne - 0.3f, "when the sound stops, the bright part falls away over a second: " + live());
 }
 
 //==============================================================================
@@ -370,9 +518,6 @@ void testTiles()
 
     r.tap (driveTile);
     check (about (r.value (id::ampDrive), 0.0f, 0.01f) && ! r.screen.getSheets().isOpen(), "one tap on a tile changes nothing");
-
-    r.wheel (inputTile, 0.1f);
-    check (r.value (id::input) > 0.5f, "the scroll wheel moves Input: " + juce::String (r.value (id::input), 1));
 
     // Cab moves one step per tap: 2x12, 4x12, Off, 1x12.
     juce::String steps;
@@ -412,12 +557,12 @@ void testTiles()
     check (juce::roundToInt (r.value (id::ampCab)) == 1, "a tap in the list chooses that cabinet");
     r.tapButton ("Done");
 
-    r.rightClick (outputTile);
-    check (r.screen.getSheets().getKind() == Sheet::tile, "a right click on Output opens its sheet");
-    r.tapButton ("A little less");
-    check (about (r.value (id::output), -0.5f, 0.01f), "minus takes Output down by 0.5 dB: " + juce::String (r.value (id::output), 1));
-    r.tap ({ 60.0f, 400.0f });   // the dark veil beside the sheet
-    check (! r.screen.getSheets().isOpen(), "a tap beside a sheet closes it");
+    // The other tiles of both panels take a drag.
+    r.drag (ampToneTile, ampToneTile + Pt (0.0f, -22.0f));
+    r.drag (distanceTile, distanceTile + Pt (0.0f, -22.0f));
+    r.drag (roomToneTile, roomToneTile + Pt (0.0f, 22.0f));
+    check (r.value (id::ampTone) > 10.0f && r.value (id::roomDistance) > 9.5f && r.value (id::roomTone) < -10.0f,
+           "Amp Tone, Distance and Room Tone each follow a drag");
 
     // A tile of a panel that is off takes no touch.
     r.set (id::roomOn, 0.0f);
@@ -426,32 +571,240 @@ void testTiles()
 }
 
 //==============================================================================
+// The Filter: one knob per panel, like a DJ filter.
+void testFilter()
+{
+    std::cout << "\nThe Filter\n";
+    Rig r;
+    const auto& amp = control (id::ampFilter);
+    const auto& room = control (id::roomFilter);
+    const auto nameOf = [&r] (const char* paramId) { return controlName (control (paramId), r.value (paramId)); };
+    const auto textOf = [&r] (const char* paramId) { return valueText (control (paramId), r.value (paramId)); };
+
+    check (controlName (amp, 0.0f) == "Filter" && valueText (amp, 0.0f) == "Off", "in the middle the Filter tile says Filter, Off");
+    check (controlName (amp, 50.0f) == "Low cut" && valueText (amp, 50.0f).endsWith (" Hz") && ! valueText (amp, 50.0f).contains ("k"),
+           "turned up it says Low cut, in Hz: " + valueText (amp, 50.0f));
+    check (controlName (amp, -50.0f) == "High cut" && valueText (amp, -50.0f).endsWith (" kHz"),
+           "turned down it says High cut, in kHz: " + valueText (amp, -50.0f));
+    check (valueText (amp, 3.0f) == "Off" && valueText (room, -3.0f) == "Off", "close to the middle it is still Off");
+
+    // The text a DAW shows, and text typed into a DAW.
+    auto* p = r.proc.getState().getParameter (id::ampFilter);
+    const auto typed = [p] (const juce::String& t) { return p->convertFrom0to1 (p->getValueForText (t)); };
+    check (p->getName (100) == "Amp filter" && r.proc.getState().getParameter (id::roomFilter)->getName (100) == "Room filter",
+           "a DAW sees Amp filter and Room filter");
+    check (p->getText (p->convertTo0to1 (0.0f), 100) == "Off" && p->getText (p->convertTo0to1 (100.0f), 100) == "Low cut 500 Hz"
+               && p->getText (p->convertTo0to1 (-100.0f), 100) == "High cut 1.0 kHz",
+           "a DAW reads Off, Low cut 500 Hz and High cut 1.0 kHz: " + p->getText (p->convertTo0to1 (-100.0f), 100));
+    check (about (splitmix::filter::lowCutHz (typed ("Low cut 120 Hz")), 120.0f, 1.0f) && about (splitmix::filter::highCutHz (typed ("High cut 5 kHz")), 5000.0f, 20.0f)
+               && about (typed ("Off"), 0.0f, 0.01f),
+           "text typed into a DAW sets the Filter: Low cut 120 Hz, High cut 5 kHz, Off");
+    check (p->getText (p->getValueForText ("Low cut 120 Hz"), 100) == "Low cut 120 Hz", "Low cut 120 Hz comes back as the same words");
+
+    // The tiles.
+    r.drag (ampFilterTile, ampFilterTile + Pt (0.0f, -55.0f));
+    check (nameOf (id::ampFilter) == "Low cut" && r.value (id::ampFilter) > 40.0f, "dragging the Amp Filter up makes it a low cut: " + nameOf (id::ampFilter) + ", " + textOf (id::ampFilter));
+    r.drag (ampFilterTile, ampFilterTile + Pt (0.0f, 110.0f));
+    check (nameOf (id::ampFilter) == "High cut" && r.value (id::ampFilter) < -40.0f, "dragging it down makes it a high cut: " + nameOf (id::ampFilter) + ", " + textOf (id::ampFilter));
+    r.quickTap (ampFilterTile);
+    r.quickTap (ampFilterTile);
+    check (nameOf (id::ampFilter) == "Filter" && textOf (id::ampFilter) == "Off", "a double tap puts it back in the middle: Filter, Off");
+
+    check (! r.screen.getSheets().isOpen() && about (r.value (id::roomFilter), 0.0f, 0.001f), "the Room's Filter starts in the middle");
+    r.drag (roomFilterTile, roomFilterTile + Pt (0.0f, 55.0f));
+    check (nameOf (id::roomFilter) == "High cut", "the Room's Filter, the first of its four tiles, dragged down is a high cut: " + textOf (id::roomFilter));
+    r.drag (roomFilterTile, roomFilterTile + Pt (0.0f, -110.0f));
+    check (nameOf (id::roomFilter) == "Low cut", "dragged up it is a low cut: " + textOf (id::roomFilter));
+    r.quickTap (roomFilterTile);
+    r.quickTap (roomFilterTile);
+    check (nameOf (id::roomFilter) == "Filter" && textOf (id::roomFilter) == "Off", "a double tap resets the Room's Filter");
+
+    r.rightClick (roomFilterTile);
+    check (r.screen.getSheets().getKind() == Sheet::tile, "a right click on the Room's Filter opens its sheet");
+    r.tapButton ("A little more");
+    check (about (r.value (id::roomFilter), 2.0f, 0.01f), "plus moves it one step up");
+    r.tapButton ("Done");
+
+    // Off with its panel, like the others.
+    r.set (id::ampOn, 0.0f);
+    r.drag (ampFilterTile, ampFilterTile + Pt (0.0f, -55.0f));
+    check (about (r.value (id::ampFilter), 0.0f, 0.01f), "with the Amp off, its Filter does nothing");
+}
+
+//==============================================================================
+// Input and Output: a slim fader beside each meter.
+void testFaders()
+{
+    std::cout << "\nInput and Output faders\n";
+    {
+        Rig r;
+        r.tap (inputTrack);
+        r.tap (inputTrack + Pt (0.0f, -150.0f));
+        check (about (r.value (id::input), 0.0f, 0.01f), "a tap on the Input fader never jumps the level: Input " + juce::String (r.value (id::input), 1));
+
+        r.drag (inputTrack, inputTrack + Pt (0.0f, -faderTrackHeight * 0.25f));
+        check (about (r.value (id::input), 12.0f, 0.3f), "a drag up by a quarter of the track moves Input a quarter of its range, from 0 to +12 dB: " + juce::String (r.value (id::input), 1));
+        r.drag (inputTrack + Pt (0.0f, 100.0f), inputTrack + Pt (0.0f, 100.0f - faderTrackHeight * 0.125f));
+        check (about (r.value (id::input), 18.0f, 0.3f), "a second drag starts from where the fader is, wherever the finger lands: " + juce::String (r.value (id::input), 1));
+        check (r.gestures.balanced() && r.gestures.begins == 2, "two drags reach the DAW as 2 gestures, each begun and ended once (" + r.gestures.text() + ")");
+
+        r.drag (inputTrack, inputTrack + Pt (0.0f, faderTrackHeight * 2.0f));
+        check (about (r.value (id::input), -24.0f, 0.01f), "a long drag down stops at the bottom, -24 dB");
+    }
+    {
+        Rig r;
+        r.wheel (inputTrack, 0.1f);
+        check (r.value (id::input) > 0.5f, "the scroll wheel moves Input: " + juce::String (r.value (id::input), 1));
+        r.wheel (outputTrack, -0.1f);
+        check (r.value (id::output) < -0.5f, "and Output: " + juce::String (r.value (id::output), 1));
+
+        r.set (id::output, 0.0f);
+        r.rightClick (outputTrack);
+        check (r.screen.getSheets().getKind() == Sheet::tile, "a right click on the Output fader opens its sheet");
+        r.tapButton ("A little less");
+        check (about (r.value (id::output), -0.5f, 0.01f), "minus takes Output down by 0.5 dB: " + juce::String (r.value (id::output), 1));
+        r.tap ({ 60.0f, 400.0f });   // the dark veil beside the sheet
+        check (! r.screen.getSheets().isOpen(), "a tap beside a sheet closes it");
+
+        r.set (id::input, 0.0f);
+        r.tap (inputName);
+        check (r.screen.getSheets().getKind() == Sheet::tile, "a tap on the name under the Input fader opens its sheet");
+        r.tapButton ("A little less");
+        check (about (r.value (id::input), -0.5f, 0.01f), "and that sheet is the Input's: minus takes it to -0.5 dB");
+        r.tapButton ("Done");
+        r.tap (outputName);
+        r.tapButton ("A little more");
+        check (about (r.value (id::output), 0.0f, 0.01f), "the name under the Output fader opens the Output's sheet");
+        r.tapButton ("Done");
+
+        // A long touch on a fader's track opens nothing, and changes nothing.
+        r.down (inputTrack);
+        r.wait (Tile::holdMs + 150);
+        r.up (inputTrack);
+        check (! r.screen.getSheets().isOpen() && about (r.value (id::input), -0.5f, 0.01f), "a long touch on a fader opens no sheet");
+
+        // Only the track takes a touch, plus 12 points above it.
+        const auto track = r.screen.getFader (false).track() + r.screen.getFader (false).getPosition().toFloat();
+        r.drag ({ inputTrack.x, track.getY() - 20.0f }, { inputTrack.x, track.getY() - 60.0f });
+        check (about (r.value (id::input), -0.5f, 0.01f), "a drag that starts on the fader's icon, above its track, does nothing");
+    }
+}
+
+//==============================================================================
+// The meters: three zones, and a line that holds the peak.
+void testMeters()
+{
+    std::cout << "\nMeters\n";
+    Rig r;
+    auto& in = r.screen.getMeter (false);
+
+    r.host.inPeaks = { 0.5f, 0.5f };   // -6 dB
+    r.screen.tick();
+    check (about (in.getPeakLineDb(), -6.02f, 0.05f) && in.getReading() == decibelText (-6.0f), "the peak line and the number show the loudest moment: " + in.getReading());
+
+    r.host.inPeaks = { 0.01f, 0.01f };   // -40 dB
+    for (int i = 0; i < Meter::holdTicks; ++i)
+        r.screen.tick();
+    check (about (in.getPeakLineDb(), -6.02f, 0.05f), "the peak line holds for 1.4 seconds (" + juce::String (Meter::holdTicks) + " ticks): " + juce::String (in.getPeakLineDb(), 1) + " dB");
+    for (int i = 0; i < 10; ++i)
+        r.screen.tick();
+    check (in.getPeakLineDb() < -14.0f && in.getPeakLineDb() > -18.0f,
+           "then it falls about 30 dB a second: " + juce::String (in.getPeakLineDb(), 1) + " dB a third of a second later");
+    for (int i = 0; i < 60; ++i)
+        r.screen.tick();
+    check (about (in.getPeakLineDb(), -40.0f, 0.1f) && in.getReading() == decibelText (-40.0f), "and it never falls below the level: " + in.getReading());
+
+    r.host.inPeaks = { 1.2f, 0.5f };
+    r.screen.tick();
+    check (in.isClipped() && ! r.screen.getMeter (true).isClipped(), "a level over full scale lights the In clip light, and only that one");
+    r.host.inPeaks = { 0.1f, 0.1f };
+    r.screen.tick();
+    check (in.isClipped(), "the clip light stays on after the level falls");
+    r.tap (inMeter + Pt (0.0f, 20.0f));
+    check (! in.isClipped(), "a tap anywhere on the meter clears it");
+
+    Rig m;
+    m.host.inChannels = 1;
+    m.host.inPeaks = { 0.25f, 0.9f };
+    m.screen.tick();
+    check (about (m.screen.getMeter (false).getPeakLineDb(), -12.04f, 0.05f),
+           "with a mono sound the meter reads one channel only: " + juce::String (m.screen.getMeter (false).getPeakLineDb(), 1) + " dB");
+}
+
+//==============================================================================
+// The display across the top.
+void testDisplay()
+{
+    std::cout << "\nThe display\n";
+    Rig r;
+    auto& d = r.screen.getDisplay();
+
+    check (d.getView() == Display::View::scope, "the display starts on the scope");
+    r.tap (display);
+    check (d.getView() == Display::View::blend, "a tap switches it to the blend");
+    r.tap (display);
+    check (d.getView() == Display::View::scope, "a second tap switches it back");
+    r.drag (display, display + Pt (120.0f, 0.0f));
+    check (d.getView() == Display::View::scope, "a drag across it changes nothing");
+
+    const auto waves = r.screen.getLogoWaves();
+    check (waves[0] < 0.31f && waves[1] < 0.31f && waves[2] < 0.31f, "with no sound, the logo's waves rest at 30%");
+
+    r.host.scope = { 0.2f, 0.2f, 0.1f };
+    for (int i = 0; i < 4; ++i)
+        r.soundTick();
+    const auto peaks = d.getLayerPeaks();
+    check (peaks[0] > 0.15f && peaks[1] > 0.15f && peaks[2] > 0.05f, "the display hears each layer: " + juce::String (peaks[0], 2) + ", " + juce::String (peaks[1], 2) + ", " + juce::String (peaks[2], 2));
+    const auto loud = r.screen.getLogoWaves();
+    check (loud[0] > 0.6f && loud[1] > 0.6f && loud[2] > 0.4f, "and the logo's three waves light up with the three layers: "
+           + juce::String (loud[0], 2) + ", " + juce::String (loud[1], 2) + ", " + juce::String (loud[2], 2));
+
+    r.host.scope = { 0.0f, 0.2f, 0.0f };
+    for (int i = 0; i < 20; ++i)
+        r.soundTick();
+    const auto ampOnly = r.screen.getLogoWaves();
+    check (ampOnly[0] < 0.35f && ampOnly[1] > 0.6f && ampOnly[2] < 0.35f, "with only the amp heard, only the middle wave stays lit");
+
+    // A tick with no new samples (the DAW sends no sound) counts as silence.
+    r.host.scope = { 0.2f, 0.2f, 0.2f };
+    r.screen.tick();
+    const auto still = d.getLayerPeaks();
+    check (still[0] <= 0.0f && still[1] <= 0.0f && still[2] <= 0.0f, "when no new sound arrives, the display hears nothing");
+
+    // Help mode explains it, and a tap does not switch it.
+    r.tap (help);
+    r.tap (display);
+    check (r.screen.getMessage() == helpText ("band") && d.getView() == Display::View::scope, "in Help mode a tap on the display explains it, and does not switch it");
+    r.tap (help);
+}
+
+//==============================================================================
 void testPanelsAndHeader()
 {
     std::cout << "\nPanels and header\n";
     Rig r;
 
-    r.tap ({ 438.0f, 93.0f });
+    r.tap ({ switchX, ampRowY });
     check (r.value (id::ampOn) < 0.5f, "the Amp switch turns the amp off");
     check (r.screen.getMessage().contains ("room now hears the clean sound"), "and a message says what the room hears now");
-    r.tap ({ 438.0f, 93.0f });
-    r.tap ({ 438.0f, 401.0f });
+    r.tap ({ switchX, ampRowY });
+    r.tap ({ switchX, roomRowY });
     check (r.value (id::ampOn) > 0.5f && r.value (id::roomOn) < 0.5f, "the Room switch turns the room off");
-    r.tap ({ 438.0f, 401.0f });
+    r.tap ({ switchX, roomRowY });
 
-    r.tap ({ 378.0f, 93.0f });
-    r.tap ({ 378.0f, 401.0f });
+    r.tap ({ flipX, ampRowY });
+    r.tap ({ flipX, roomRowY });
     check (r.value (id::ampFlip) > 0.5f && r.value (id::roomFlip) > 0.5f, "the two Flip buttons flip the amp and the room");
 
-    r.tap ({ 443.0f, 137.0f });
+    r.tap ({ rightX, ampPickY });
     check (juce::roundToInt (r.value (id::ampModel)) == 1, "the right arrow steps to the next built-in amp");
-    r.tap ({ 175.0f, 137.0f });
-    r.tap ({ 175.0f, 137.0f });
+    r.tap ({ leftX, ampPickY });
+    r.tap ({ leftX, ampPickY });
     check (juce::roundToInt (r.value (id::ampModel)) == 5, "the left arrow steps back, and round to the last one");
-    r.tap ({ 443.0f, 445.0f });
+    r.tap ({ rightX, roomPickY });
     check (juce::roundToInt (r.value (id::roomModel)) == 1, "the right arrow in the Room panel steps to the next room");
 
-    r.tap ({ 309.0f, 137.0f });
+    r.tap ({ nameX, ampPickY });
     check (r.screen.getSheets().getKind() == Sheet::chooseAmp, "a tap on the amp's name opens the list");
     r.tapButton ("British crunch");
     check (juce::roundToInt (r.value (id::ampModel)) == 2, "a tap in the list chooses that amp");
@@ -463,37 +816,37 @@ void testPanelsAndHeader()
     check (r.value (id::ampStereo) > 0.5f, "Stereo in the amp list makes the amp run in stereo");
     r.tapButton ("Done");
 
-    r.tap ({ 309.0f, 445.0f });
+    r.tap ({ nameX, roomPickY });
     check (r.screen.getSheets().getKind() == Sheet::chooseRoom, "a tap on the room's name opens the list");
     r.set (id::roomOn, 0.0f);
     r.tapButton ("Large hall");
     check (juce::roundToInt (r.value (id::roomModel)) == 4 && r.value (id::roomOn) > 0.5f, "a room chosen from the list plays, even if the Room was off");
     r.tapButton ("Done");
 
-    r.tap ({ 309.0f, 348.0f });
+    r.tap (feedButton);
     check (juce::roundToInt (r.value (id::roomHears)) == 1, "the button between the panels adds the clean sound to the room");
-    r.tap ({ 309.0f, 348.0f });
+    r.tap (feedButton);
     check (juce::roundToInt (r.value (id::roomHears)) == 0, "a second tap takes it out again");
     r.set (id::ampOn, 0.0f);
-    r.tap ({ 309.0f, 348.0f });
+    r.tap (feedButton);
     check (juce::roundToInt (r.value (id::roomHears)) == 0 && r.screen.getMessage().contains ("amp is off"), "with the amp off, it only says why");
     r.set (id::ampOn, 1.0f);
 
-    r.tap ({ 720.0f, 95.0f });
+    r.tap (matchLabel);
     check (r.value (id::levelMatch) < 0.5f, "a tap on Level match turns it off");
-    r.tap ({ 780.0f, 95.0f });
+    r.tap (matchSwitch);
     check (r.value (id::levelMatch) > 0.5f, "a tap on its switch turns it on again");
 
-    r.tap ({ 914.0f, 34.0f });
+    r.tap (bypass);
     check (r.value (id::bypass) > 0.5f && r.screen.getMessage().startsWith ("Bypassed"), "the Bypass button bypasses, and a message says so");
-    r.tap ({ 914.0f, 34.0f });
+    r.tap (bypass);
     check (r.value (id::bypass) < 0.5f, "a second tap turns Split Mix on again");
 
     // The logo switches between light and dark.
     check (! r.screen.pal().dark, "the screen starts light");
-    r.tap ({ 46.0f, 34.0f });
+    r.tap (logo);
     check (r.screen.pal().dark && r.host.settings.getTheme() == LocalSettings::Theme::dark, "a tap on the Noise Meld logo switches to dark, and the setting is kept");
-    r.tap ({ 46.0f, 34.0f });
+    r.tap (logo);
     check (! r.screen.pal().dark, "a second tap switches back to light");
 
     // Drawn, but not working until presets, undo and A and B are built.
@@ -502,15 +855,16 @@ void testPanelsAndHeader()
         r.tap (p);
     check (before == r.proc.getState().copyState().toXmlString() && ! r.screen.getSheets().isOpen(), "the name, the preset bar, Undo, Redo, A and B do nothing yet");
 
-    // Meters.
-    r.host.inPeaks = { 1.2f, 0.5f };
-    r.screen.tick();
-    check (r.screen.getMeter (false).isClipped() && ! r.screen.getMeter (true).isClipped(), "a level over full scale lights the In clip light, and only that one");
-    r.host.inPeaks = { 0.1f, 0.1f };
-    r.screen.tick();
-    check (r.screen.getMeter (false).isClipped(), "the clip light stays on after the level falls");
-    r.tap ({ 76.0f, 450.0f });
-    check (! r.screen.getMeter (false).isClipped(), "a tap anywhere on the meter clears it");
+    // The A and B groove is 44 points tall, in line with the other header buttons, so its chip
+    // (38 tall, 3 points in) sits in the middle.
+    if (auto* ab = r.part ("Compare A and B"))
+        check (ab->getShape() == juce::Rectangle<float> (684.0f, 12.0f, 96.0f, 44.0f), "the A and B groove is 44 points tall at the same height as the other header buttons");
+    else
+        check (false, "the screen has the A and B groove");
+
+    // The panels leave 12 points at the bottom, as at the top.
+    const auto lowest = juce::jmax (r.screen.getMeter (false).getShape().getBottom(), r.screen.getBars().mutes[0]->getShape().getBottom());
+    check (lowest <= (float) Screen::height - 12.0f && Screen::height == 736, "the window is 960 by 736, and nothing reaches the 12 points at the bottom");
 }
 
 //==============================================================================
@@ -519,7 +873,7 @@ void testSheetsAndSettings()
     std::cout << "\nSheets and settings\n";
     Rig r;
 
-    r.tap ({ barX[1], 538.0f });
+    r.tap ({ barX[1], barNameY });
     r.tapButton ("A little more: Amp level");
     check (about (r.value (id::ampLevel), 61.0f, 0.01f), "plus in the layer sheet adds 1% to the level");
     r.tapButton ("A little more: Amp pan");
@@ -532,13 +886,15 @@ void testSheetsAndSettings()
            "Reset this layer brings back level, pan and width");
     r.tapButton ("Done");
 
-    r.tap ({ 862.0f, 34.0f });
+    r.tap (gear);
     check (r.screen.getSheets().getKind() == Sheet::settings, "the gear opens the settings");
 
     const auto pick = [&r] (int segment, float fromLeft)
     {
         if (auto* s = r.screen.getSheets().findSegmented (segment))
             r.tap (r.screen.getLocalPoint (s, Pt (s->box().getX() + s->box().getWidth() * fromLeft, s->box().getCentreY())));
+        else
+            check (false, "the settings have choice row " + juce::String (segment));
     };
 
     pick (0, 0.9f);
@@ -553,7 +909,13 @@ void testSheetsAndSettings()
     pick (1, 0.1f);
     check (! r.screen.pal().dark, "Theme: Light makes the screen light");
 
+    check (r.screen.pal().screen() && r.host.settings.getStyle() == Style::screen, "the style starts as Screen");
     pick (2, 0.75f);
+    check (! r.screen.pal().screen() && r.host.settings.getStyle() == Style::soft, "Style: Soft gives the screen the soft look, and the setting is kept");
+    pick (2, 0.25f);
+    check (r.screen.pal().screen() && r.host.settings.getStyle() == Style::screen, "Style: Screen brings the Screen look back");
+
+    pick (3, 0.75f);
     check (juce::roundToInt (r.value (id::roomHears)) == 1, "The room hears: the second choice adds the clean sound");
 
     check (! r.proc.isExtraOutputOn (0) && ! r.proc.isExtraOutputOn (1) && ! r.proc.isExtraOutputOn (2), "the extra outputs start off");
@@ -564,7 +926,7 @@ void testSheetsAndSettings()
     // Only the sizes that fit on the screen are offered.
     r.host.scales = { 0.75f, 1.0f };
     r.host.scale = 1.0f;
-    r.tap ({ 862.0f, 34.0f });
+    r.tap (gear);
     pick (0, 0.9f);
     check (about (r.host.scale, 1.0f, 0.001f), "on a small screen the biggest choice is 100%");
     r.tapButton ("Done");
@@ -601,7 +963,7 @@ void testSheetsAndSettings()
         };
 
         Rig f;
-        f.tap ({ 862.0f, 34.0f });
+        f.tap (gear);
         auto* size = f.screen.getSheets().findSegmented (0);
         auto* theme = f.screen.getSheets().findSegmented (1);
         const auto moved = scrollWithFinger (f, f.screen.getLocalPoint (size, Pt (size->box().getRight() - 40.0f, size->box().getCentreY())), 60);
@@ -610,6 +972,8 @@ void testSheetsAndSettings()
         check (! f.screen.pal().dark, "a finger that lands on Dark and scrolls leaves the theme alone");
         if (auto* sw = f.screen.getSheets().findButton ("Amp on outputs 5 and 6"))
         {
+            f.showInSheet (*sw);
+            check (f.screen.getComponentAt (f.screen.getLocalPoint (sw, sw->box().getCentre())) == sw, "the extra output switch is in view before the finger lands on it");
             scrollWithFinger (f, f.screen.getLocalPoint (sw, sw->box().getCentre()), -40);
             check (! f.proc.isExtraOutputOn (1), "a finger that lands on an extra output switch and scrolls leaves the switch alone");
             f.tapButton ("Amp on outputs 5 and 6");
@@ -617,7 +981,7 @@ void testSheetsAndSettings()
         }
         f.tapButton ("Done");
 
-        f.tap ({ 309.0f, 137.0f });   // the amp list: six rows, five show
+        f.tap ({ nameX, ampPickY });   // the amp list: six rows, five show
         if (auto* row = f.screen.getSheets().findButton ("High gain stack"))
         {
             const auto listMoved = scrollWithFinger (f, f.screen.getLocalPoint (row, row->box().getCentre()), 40);
@@ -642,20 +1006,20 @@ void testHelp()
     Rig r;
     const auto before = r.proc.getState().copyState().toXmlString();
 
-    r.tap ({ 810.0f, 34.0f });
+    r.tap (help);
     check (r.screen.isHelpOn() && r.screen.getMessage() == helpIntro(), "a tap on ? turns Help on and says how it works");
 
     struct Spot { Pt at; const char* key; };
     const Spot spots[] {
-        { { 46.0f, 34.0f }, "nm" }, { { 150.0f, 34.0f }, "wm" }, { { 400.0f, 34.0f }, "preset" }, { { 604.0f, 34.0f }, "undo" },
-        { { 654.0f, 34.0f }, "redo" }, { { 732.0f, 34.0f }, "ab" }, { { 862.0f, 34.0f }, "gear" }, { { 914.0f, 34.0f }, "byp" },
-        { inputTile, "input" }, { { 76.0f, 400.0f }, "inm" }, { outputTile, "output" }, { { 884.0f, 400.0f }, "outm" },
-        { { 438.0f, 93.0f }, "pwr_amp" }, { { 438.0f, 401.0f }, "pwr_room" }, { { 378.0f, 93.0f }, "flip_amp" }, { { 378.0f, 401.0f }, "flip_room" },
-        { { 309.0f, 137.0f }, "name_amp" }, { { 309.0f, 445.0f }, "name_room" }, { { 175.0f, 137.0f }, "step" }, { { 443.0f, 445.0f }, "step" },
-        { { 192.0f, 232.5f }, "lowcut" }, { driveTile, "drive" }, { { 348.0f, 232.5f }, "atone" }, { cabTile, "cab" },
-        { sizeTile, "size" }, { { 309.0f, 540.5f }, "dist" }, { { 413.0f, 540.5f }, "rtone" }, { { 309.0f, 348.0f }, "feed" },
-        { { 720.0f, 95.0f }, "match" }, { { barX[0], 300.0f }, "bar_clean" }, { { barX[1], 150.0f }, "bar_amp" }, { { barX[2], 300.0f }, "bar_room" },
-        { { 529.0f, 593.0f }, "mute" }, { { 681.0f, 593.0f }, "solo" }, { { barX[2], 548.0f }, "lab" } };
+        { logo, "nm" }, { { 150.0f, 34.0f }, "wm" }, { { 400.0f, 34.0f }, "preset" }, { { 604.0f, 34.0f }, "undo" },
+        { { 654.0f, 34.0f }, "redo" }, { { 732.0f, 34.0f }, "ab" }, { gear, "gear" }, { bypass, "byp" }, { display, "band" },
+        { inputTrack, "input" }, { inputName, "lab_io" }, { inMeter, "inm" }, { outputTrack, "output" }, { outputName, "lab_io" }, { outMeter, "outm" },
+        { { switchX, ampRowY }, "pwr_amp" }, { { switchX, roomRowY }, "pwr_room" }, { { flipX, ampRowY }, "flip_amp" }, { { flipX, roomRowY }, "flip_room" },
+        { { nameX, ampPickY }, "name_amp" }, { { nameX, roomPickY }, "name_room" }, { { leftX, ampPickY }, "step" }, { { rightX, roomPickY }, "step" },
+        { ampFilterTile, "afilt" }, { driveTile, "drive" }, { ampToneTile, "atone" }, { cabTile, "cab" },
+        { roomFilterTile, "rfilt" }, { sizeTile, "size" }, { distanceTile, "dist" }, { roomToneTile, "rtone" }, { feedButton, "feed" },
+        { matchLabel, "match" }, { { barX[0], 400.0f }, "bar_clean" }, { { barX[1], barIconY }, "bar_amp" }, { { barX[2], 400.0f }, "bar_room" },
+        { { muteX (0), msY }, "mute" }, { { soloX (1), msY }, "solo" }, { { barX[2], barNameY }, "lab" } };
 
     int explained = 0;
     juce::String missed;
@@ -671,15 +1035,18 @@ void testHelp()
 
     r.drag ({ barX[0], trackY (0.5f) }, { barX[2], trackY (0.5f) });
     r.drag (driveTile, driveTile + Pt (0.0f, -60.0f));
-    r.wheel ({ barX[1], 300.0f }, 0.2f);
+    r.drag (ampFilterTile, ampFilterTile + Pt (0.0f, -60.0f));
+    r.drag (inputTrack, inputTrack + Pt (0.0f, -60.0f));
+    r.wheel ({ barX[1], 400.0f }, 0.2f);
+    r.wheel (outputTrack, 0.2f);
     check (before == r.proc.getState().copyState().toXmlString() && ! r.screen.getSheets().isOpen(), "in Help mode nothing changes, and no sheet opens");
 
-    r.tap ({ 300.0f, 620.0f });
+    r.tap (nothing);
     check (r.screen.getMessage() == helpIntro(), "a tap on nothing shows how Help works again");
 
-    r.tap ({ 810.0f, 34.0f });
+    r.tap (help);
     check (! r.screen.isHelpOn() && r.screen.getMessage().isEmpty(), "a second tap on ? leaves Help");
-    r.tap ({ 529.0f, 593.0f });
+    r.tap ({ muteX (0), msY });
     check (r.value (id::cleanMute) > 0.5f, "and the controls work again");
 }
 
@@ -718,11 +1085,26 @@ void testRules()
     };
 
     audit ("main screen");
-    r.tap ({ barX[0], 538.0f });   audit ("layer sheet");      r.tapButton ("Done");
+    // The parts phase 3b added are among them.
+    const juce::StringArray added { "Input", "Output", "Input: steps, reset and MIDI learn", "Output: steps, reset and MIDI learn",
+                                    "Amp filter", "Room filter", "The display. Tap to switch between the scope and the blend.",
+                                    "Mute Clean", "Solo Room" };
+    juce::String absent;
+    for (const auto& title : added)
+    {
+        auto* w = r.part (title);
+        if (w == nullptr || w->touchArea().getHeight() < 43.99f)
+            absent << title << ", ";
+    }
+    check (absent.isEmpty(), "the faders, their names, the Filter tiles, the display, M and S are on the screen and at least 44 points tall"
+                                 + (absent.isEmpty() ? juce::String() : ": " + absent));
+
+    r.tap ({ barX[0], barNameY }); audit ("layer sheet");      r.tapButton ("Done");
     r.rightClick (driveTile);      audit ("tile sheet");       r.tapButton ("Done");
+    r.tap (inputName);             audit ("Input sheet");      r.tapButton ("Done");
     r.rightClick (cabTile);        audit ("cabinet sheet");    r.tapButton ("Done");
-    r.tap ({ 309.0f, 137.0f });    audit ("amp list");         r.tapButton ("Done");
-    r.tap ({ 862.0f, 34.0f });     audit ("settings sheet");   r.tapButton ("Done");
+    r.tap ({ nameX, ampPickY });   audit ("amp list");         r.tapButton ("Done");
+    r.tap (gear);                  audit ("settings sheet");   r.tapButton ("Done");
 
     // The screen takes the keyboard when the window gets it, and uses no key, so every key goes on to the DAW.
     check (r.screen.getWantsKeyboardFocus() && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey))
@@ -730,16 +1112,25 @@ void testRules()
                && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::tabKey)),
            "the screen itself uses no key: the space bar goes on to the DAW");
     // While a sheet is open, the screen takes the Tab key and sends it into the sheet.
-    r.tap ({ 862.0f, 34.0f });
+    r.tap (gear);
     check (r.screen.keyPressed (juce::KeyPress (juce::KeyPress::tabKey)) && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)),
            "with a sheet open, the Tab key goes to the sheet, not to the controls under it");
     r.tapButton ("Done");
+
+    // The arrow keys move a fader that has keyboard focus (after the user tabs in).
+    {
+        auto& fader = r.screen.getFader (false);
+        const auto before = r.value (id::input);
+        fader.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+        check (r.value (id::input) > before + 0.5f, "the up arrow moves the Input fader: " + juce::String (r.value (id::input), 1));
+    }
 
     // The words on the screen.
     check (decibelText (0.0f) == "0.0 dB" && decibelText (3.3f) == "+3.3 dB" && decibelText (-6.0f) == juce::String::fromUTF8 ("\xe2\x88\x92") + "6.0 dB" && decibelText (-90.0f) == "Silent",
            "level text: 0.0 dB, +3.3 dB, a real minus sign, Silent");
     check (valueText (control (id::roomDistance), 9.0f) == "3.1 m, 9 ms", "Distance shows metres and milliseconds: " + valueText (control (id::roomDistance), 9.0f));
-    check (valueText (control (id::ampLowCut), 20.0f) == "Off" && valueText (control (id::ampLowCut), 123.0f) == "125 Hz", "Low cut shows Off, then Hz");
+    check (valueText (control (id::ampFilter), 0.0f) == "Off" && valueText (control (id::roomFilter), 100.0f) == "500 Hz" && valueText (control (id::ampFilter), -100.0f) == "1.0 kHz",
+           "Filter shows Off, then Hz for a low cut and kHz for a high cut");
     check (valueText (control (id::ampTone), -30.0f) == "Dark 30" && valueText (control (id::ampTone), 0.0f) == "Flat", "Tone shows Dark, Flat or Bright");
     check (valueText (control (id::cleanPan), -20.0f) == "Left 20" && valueText (control (id::cleanWidth), 0.0f) == "Mono", "Pan and Width read in words");
 }
@@ -832,18 +1223,37 @@ void saveShots (const juce::File& folder)
     for (const bool dark : { false, true })
     {
         const juce::String theme (dark ? "dark" : "light");
-        const auto setTheme = [dark] (Rig& r)
+        const auto setTheme = [dark] (Rig& r, Style style = Style::screen)
         {
             r.host.settings.setTheme (dark ? LocalSettings::Theme::dark : LocalSettings::Theme::light);
+            r.host.settings.setStyle (style);
             r.screen.tick();
         };
 
         {
+            // The main screen in the default style, while a made-up sound plays.
             Rig r;
             setTheme (r);
+            r.playSound();
             savePicture (r.picture (0.75f), folder.getChildFile ("main-" + theme + "-075.png"));
             savePicture (r.picture (1.0f),  folder.getChildFile ("main-" + theme + "-100.png"));
             savePicture (r.picture (2.0f),  folder.getChildFile ("main-" + theme + "-200.png"));
+            r.tap (display);
+            r.playSound (8);
+            savePicture (r.picture (1.0f),  folder.getChildFile ("display-blend-" + theme + ".png"));
+        }
+        {
+            // The same in the second style, Soft.
+            Rig r;
+            setTheme (r, Style::soft);
+            r.playSound();
+            savePicture (r.picture (1.0f),  folder.getChildFile ("main-" + theme + "-100-soft.png"));
+        }
+        {
+            // With no sound: the bars are pale, the logo's waves rest, the display is still.
+            Rig r;
+            setTheme (r);
+            savePicture (r.picture (1.0f), folder.getChildFile ("silent-" + theme + ".png"));
         }
         {
             // The looks of a silent bar: muted, silenced by Solo, and switched off. A mono input.
@@ -855,6 +1265,8 @@ void saveShots (const juce::File& folder)
             r.set (id::roomFlip, 1.0f);
             r.set (id::roomPan, -30.0f);
             r.set (id::roomHears, 1.0f);
+            r.set (id::roomFilter, 60.0f);
+            r.playSound (40);
             r.host.outPeaks = { 1.3f, 0.9f };
             r.screen.tick();
             savePicture (r.picture (1.0f), folder.getChildFile ("states-muted-off-clip-mono-" + theme + ".png"));
@@ -867,24 +1279,26 @@ void saveShots (const juce::File& folder)
             r.set (id::ampFlip, 1.0f);
             r.set (id::ampStereo, 1.0f);
             r.set (id::ampDrive, 18.0f);
-            r.set (id::ampLowCut, 180.0f);
+            r.set (id::ampFilter, -40.0f);
             r.set (id::ampTone, 60.0f);
             r.set (id::ampCab, 3.0f);
             r.set (id::input, 12.0f);
             r.set (id::output, -12.0f);
             r.set (id::levelMatch, 0.0f);
+            r.playSound (40);
             savePicture (r.picture (1.0f), folder.getChildFile ("states-solo-room-off-" + theme + ".png"));
         }
         {
             Rig r;
             setTheme (r);
             r.set (id::bypass, 1.0f);
+            r.playSound (40);
             savePicture (r.picture (1.0f), folder.getChildFile ("bypass-" + theme + ".png"));
         }
         {
             Rig r;
             setTheme (r);
-            r.tap ({ 810.0f, 34.0f });
+            r.tap (help);
             r.tap (driveTile);
             savePicture (r.picture (1.0f), folder.getChildFile ("help-" + theme + ".png"));
         }
@@ -899,7 +1313,7 @@ void saveShots (const juce::File& folder)
         {
             Rig r;
             setTheme (r);
-            r.tap ({ barX[1], 538.0f });
+            r.tap ({ barX[1], barNameY });
             savePicture (r.picture (1.0f), folder.getChildFile ("sheet-layer-" + theme + ".png"));
             r.tapButton ("Done");
             r.rightClick (driveTile);
@@ -908,13 +1322,13 @@ void saveShots (const juce::File& folder)
             r.rightClick (cabTile);
             savePicture (r.picture (1.0f), folder.getChildFile ("sheet-cabinet-" + theme + ".png"));
             r.tapButton ("Done");
-            r.tap ({ 309.0f, 137.0f });
+            r.tap ({ nameX, ampPickY });
             savePicture (r.picture (1.0f), folder.getChildFile ("sheet-choose-amp-" + theme + ".png"));
             r.tapButton ("Done");
-            r.tap ({ 309.0f, 445.0f });
+            r.tap ({ nameX, roomPickY });
             savePicture (r.picture (1.0f), folder.getChildFile ("sheet-choose-room-" + theme + ".png"));
             r.tapButton ("Done");
-            r.tap ({ 862.0f, 34.0f });
+            r.tap (gear);
             savePicture (r.picture (1.0f), folder.getChildFile ("sheet-settings-" + theme + ".png"));
         }
         {
@@ -925,7 +1339,7 @@ void saveShots (const juce::File& folder)
             juce::AudioDeviceManager devices;
             r.host.devices = &devices;
             r.host.latency = 0.6;
-            r.tap ({ 862.0f, 34.0f });
+            r.tap (gear);
             savePicture (r.picture (1.0f), folder.getChildFile ("sheet-settings-standalone-" + theme + ".png"));
             r.tapButton ("Done");
             r.host.devices = nullptr;
@@ -934,45 +1348,52 @@ void saveShots (const juce::File& folder)
 }
 
 //==============================================================================
-// How long the screen takes to draw, with the saved shadow pictures and without them.
+// How long the screen takes to draw, with the saved shadow pictures and without them, in each style.
 void measureCost()
 {
-    std::cout << "\nThe cost of the shadows (one full redraw of the screen, software drawing)\n";
-    for (const float scale : { 1.0f, 2.0f, 4.0f })
+    for (const auto style : { Style::screen, Style::soft })
     {
-        Rig r;
-        const auto time = [&r, scale] (int runs)
+        std::cout << "\nThe cost of drawing, " << (style == Style::screen ? "Screen" : "Soft") << " style (one full redraw of the screen, software drawing)\n";
+        for (const float scale : { 1.0f, 2.0f, 4.0f })
         {
-            const auto start = juce::Time::getMillisecondCounterHiRes();
-            for (int i = 0; i < runs; ++i)
-                r.picture (scale);
-            return (juce::Time::getMillisecondCounterHiRes() - start) / (double) runs;
-        };
+            Rig r;
+            r.host.settings.setStyle (style);
+            r.playSound (40);
+            const auto time = [&r, scale] (int runs)
+            {
+                const auto start = juce::Time::getMillisecondCounterHiRes();
+                for (int i = 0; i < runs; ++i)
+                    r.picture (scale);
+                return (juce::Time::getMillisecondCounterHiRes() - start) / (double) runs;
+            };
 
-        const auto first = time (1);
-        const auto reused = time (10);
-        const auto images = r.screen.shadows().getNumImages();
-        const auto megabytes = (double) r.screen.shadows().getBytes() / (1024.0 * 1024.0);
-        r.screen.shadows().reuse = false;
-        const auto everyTime = time (3);
-        r.screen.shadows().reuse = true;
+            const auto first = time (1);
+            const auto reused = time (10);
+            const auto images = r.screen.shadows().getNumImages();
+            const auto megabytes = (double) r.screen.shadows().getBytes() / (1024.0 * 1024.0);
+            r.screen.shadows().reuse = false;
+            const auto everyTime = time (3);
+            r.screen.shadows().reuse = true;
 
-        // The small areas that move while sound plays or a finger drags: one meter, one bar.
-        const auto timeArea = [&r, scale] (juce::Rectangle<int> area)
-        {
-            const auto start = juce::Time::getMillisecondCounterHiRes();
-            for (int i = 0; i < 20; ++i)
-                r.screen.createComponentSnapshot (area, true, scale);
-            return (juce::Time::getMillisecondCounterHiRes() - start) / 20.0;
-        };
-        const auto meter = timeArea (r.screen.getMeter (false).getBounds());
-        const auto bar = timeArea (r.screen.getBars().bars[1]->getBounds());
+            // The small areas that move while sound plays or a finger drags: one meter, one bar, the display.
+            const auto timeArea = [&r, scale] (juce::Rectangle<int> area)
+            {
+                const auto start = juce::Time::getMillisecondCounterHiRes();
+                for (int i = 0; i < 20; ++i)
+                    r.screen.createComponentSnapshot (area, true, scale);
+                return (juce::Time::getMillisecondCounterHiRes() - start) / 20.0;
+            };
+            const auto meter = timeArea (r.screen.getMeter (false).getBounds());
+            const auto bar = timeArea (r.screen.getBars().bars[1]->getBounds());
+            const auto band = timeArea (r.screen.getDisplay().getBounds());
 
-        std::cout << "  " << juce::roundToInt (960.0f * scale) << " x " << juce::roundToInt (628.0f * scale) << " pixels: one meter "
-                  << juce::String (meter, 2) << " ms, one bar " << juce::String (bar, 2) << " ms\n";
-        std::cout << "  " << juce::roundToInt (960.0f * scale) << " x " << juce::roundToInt (628.0f * scale) << " pixels: first draw "
-                  << juce::String (first, 1) << " ms (makes " << images << " shadow pictures, " << juce::String (megabytes, 1) << " MB), later draws " << juce::String (reused, 1)
-                  << " ms each, without saved pictures " << juce::String (everyTime, 1) << " ms each\n";
+            const auto size = juce::String (juce::roundToInt ((float) Screen::width * scale)) + " x " + juce::String (juce::roundToInt ((float) Screen::height * scale));
+            std::cout << "  " << size << " pixels: one meter " << juce::String (meter, 2) << " ms, one bar " << juce::String (bar, 2)
+                      << " ms, the display " << juce::String (band, 2) << " ms\n";
+            std::cout << "  " << size << " pixels: first draw " << juce::String (first, 1) << " ms (makes " << images << " shadow pictures, "
+                      << juce::String (megabytes, 1) << " MB), later draws " << juce::String (reused, 1)
+                      << " ms each, without saved pictures " << juce::String (everyTime, 1) << " ms each\n";
+        }
     }
 }
 } // namespace
@@ -984,7 +1405,12 @@ int main (int argc, char* argv[])
     const juce::StringArray args (argv + 1, argc - 1);
 
     testBars();
+    testLiveBars();
     testTiles();
+    testFilter();
+    testFaders();
+    testMeters();
+    testDisplay();
     testPanelsAndHeader();
     testSheetsAndSettings();
     testHelp();

@@ -76,7 +76,7 @@ private:
 };
 
 //==============================================================================
-Engine::Engine() : worker (std::make_unique<IrWorker> (amp, roomStage)) {}
+Engine::Engine() : worker (std::make_unique<IrWorker> (amp, roomStage)), scope (std::make_unique<ScopeRing>()) {}
 
 Engine::~Engine()
 {
@@ -187,6 +187,26 @@ std::array<float, 2> Engine::takePeaks (bool output) noexcept
 {
     auto& slots = output ? outputPeak : inputPeak;
     return { slots[0].exchange (0.0f, std::memory_order_relaxed), slots[1].exchange (0.0f, std::memory_order_relaxed) };
+}
+
+std::array<float, numLayers> Engine::takeLayerPeaks() noexcept
+{
+    return { layerPeak[0].exchange (0.0f, std::memory_order_relaxed),
+             layerPeak[1].exchange (0.0f, std::memory_order_relaxed),
+             layerPeak[2].exchange (0.0f, std::memory_order_relaxed) };
+}
+
+juce::uint32 Engine::readScope (const std::array<float*, scopeLines>& dest, int count) const noexcept
+{
+    count = juce::jlimit (0, scopeSize, count);
+    const auto end = scopeWritten.load (std::memory_order_acquire);
+    for (int line = 0; line < scopeLines; ++line)
+        for (int i = 0; i < count; ++i)
+        {
+            const auto at = (end - (juce::uint32) (count - i)) & (juce::uint32) (scopeSize - 1);
+            dest[(size_t) line][i] = (*scope)[(size_t) line][at].load (std::memory_order_relaxed);
+        }
+    return end;
 }
 
 std::array<float, numLayers> Engine::barTargets (const EngineParams& p) noexcept
@@ -325,7 +345,11 @@ void Engine::processChunk (const float* const* in, float* const* out,
     // 5. Each layer: Flip, Width, Pan.
     std::array<juce::AudioBuffer<float>*, numLayers> layers { &cleanBuf, &ampBuf, &roomBuf };
     for (int k = 0; k < numLayers; ++k)
+    {
         shapeLayer (*layers[(size_t) k], k, n, params);
+        // The live part of the bar: the layer's own level, before its bar.
+        notePeak (layerPeak[(size_t) k], juce::jmax (layers[(size_t) k]->getMagnitude (0, 0, n), layers[(size_t) k]->getMagnitude (1, 0, n)));
+    }
 
     // 6. The amp's expected gain for each sample, from Drive (with the amp's own Drive ramp)
     //    and the voice's level curve. Level match uses it so a Drive move is matched at once.
@@ -404,11 +428,19 @@ void Engine::processChunk (const float* const* in, float* const* out,
     const auto* dryL = dry.getReadPointer (0);
     const auto* dryR = dry.getReadPointer (1);
     float peakL = 0.0f, peakR = 0.0f;
+    const auto written = scopeWritten.load (std::memory_order_relaxed);
     for (int i = 0; i < n; ++i)
     {
         const auto m = bypassMix.getNextValue();
         const auto l = mixL[i] + m * (dryL[i] - mixL[i]);
         const auto r = mixR[i] + m * (dryR[i] - mixR[i]);
+
+        // The display: each layer as heard (none while bypassed), and what goes out, in mono.
+        const auto at = (written + (juce::uint32) i) & (juce::uint32) (scopeSize - 1);
+        for (int k = 0; k < numLayers; ++k)
+            (*scope)[(size_t) k][at].store ((1.0f - m) * 0.5f * (layers[(size_t) k]->getSample (0, i) + layers[(size_t) k]->getSample (1, i)),
+                                         std::memory_order_relaxed);
+        (*scope)[numLayers][at].store (0.5f * (l + r), std::memory_order_relaxed);
 
         if (numOut == 1)
         {
@@ -432,6 +464,8 @@ void Engine::processChunk (const float* const* in, float* const* out,
             extra[(size_t) k][1][offset + i] = (1.0f - m) * layers[(size_t) k]->getSample (1, i);
         }
     }
+
+    scopeWritten.store (written + (juce::uint32) n, std::memory_order_release);
 
     // The Out meter shows what leaves the plugin.
     notePeak (outputPeak[0], peakL);

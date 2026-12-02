@@ -3,7 +3,9 @@
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_events/juce_events.h>
 
-// Settings on this computer: the theme and the window size. They are the same in every
+#include "Theme.h"
+
+// Settings on this computer: the theme, the style and the window size. They are the same in every
 // project, so they live in a small file in the user's settings folder, not in the DAW project.
 
 namespace splitmix::ui
@@ -21,6 +23,9 @@ public:
 
     Theme getTheme() const;
     void setTheme (Theme);
+
+    Style getStyle() const;            // Screen unless the user chose Soft
+    void setStyle (Style);
 
     float getWindowScale() const;      // 0.75 to 2
     void setWindowScale (float);

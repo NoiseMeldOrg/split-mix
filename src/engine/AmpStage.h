@@ -15,8 +15,9 @@ namespace dsp { template <typename T, int NCHANS, size_t A> class ResamplingCont
 
 namespace splitmix
 {
-// The amp layer's processor: Low cut, Drive, the neural amp capture, Tone and Cab, in the
-// order of the Amp panel. Runs in mono (one capture) or stereo (two captures).
+// The amp layer's processor, in the order of the Amp panel: the Filter's low cut, Drive, the
+// neural amp capture, Tone, Cab, then the Filter's high cut (it tames the fizz the amp makes).
+// Runs in mono (one capture) or stereo (two captures).
 class AmpStage
 {
 public:
@@ -53,8 +54,7 @@ private:
     std::array<std::function<void (float**, float**, int)>, 2> captureCallbacks;
     std::vector<float> scratch;
 
-    juce::dsp::StateVariableTPTFilter<float> lowCut;
-    juce::SmoothedValue<float> lowCutMix;
+    dsp::CutFilter lowCut, highCut;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> drive;
     dsp::Tilt tone;
     juce::dsp::Convolution cab;

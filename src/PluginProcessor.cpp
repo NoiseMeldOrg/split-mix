@@ -61,7 +61,7 @@ SplitMixProcessor::SplitMixProcessor()
     raws.bypass = raw (id::bypass);
     raws.ampOn = raw (id::ampOn);
     raws.roomOn = raw (id::roomOn);
-    raws.lowCut = raw (id::ampLowCut);
+    raws.ampFilter = raw (id::ampFilter);
     raws.drive = raw (id::ampDrive);
     raws.ampTone = raw (id::ampTone);
     raws.cab = raw (id::ampCab);
@@ -74,6 +74,7 @@ SplitMixProcessor::SplitMixProcessor()
     raws.roomFlip = raw (id::roomFlip);
     raws.roomModel = raw (id::roomModel);
     raws.roomHears = raw (id::roomHears);
+    raws.roomFilter = raw (id::roomFilter);
 }
 
 splitmix::EngineParams SplitMixProcessor::readParams() const noexcept
@@ -97,7 +98,7 @@ splitmix::EngineParams SplitMixProcessor::readParams() const noexcept
     e.bypass = on (raws.bypass);
     e.ampOn = on (raws.ampOn);
     e.roomOn = on (raws.roomOn);
-    e.lowCutHz = get (raws.lowCut);
+    e.ampFilter = get (raws.ampFilter);
     e.driveDb = get (raws.drive);
     e.ampTone = get (raws.ampTone) / 100.0f;
     e.cab = index (raws.cab);
@@ -110,6 +111,7 @@ splitmix::EngineParams SplitMixProcessor::readParams() const noexcept
     e.roomFlip = on (raws.roomFlip);
     e.roomVoice = index (raws.roomModel);
     e.roomHearsClean = index (raws.roomHears) == 1;
+    e.roomFilter = get (raws.roomFilter);
     return e;
 }
 

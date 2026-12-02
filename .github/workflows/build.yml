@@ -3,7 +3,9 @@
 # The repo is private until phase 6, so build time is limited. To save it:
 # - Only code changes start a build. Docs, cycles and the design do not.
 # - A newer push stops the older run.
-# - ccache keeps compiled files between runs (Mac and Linux).
+# - ccache keeps compiled files between runs on Mac and Linux, and sccache on Windows.
+# - Windows builds with Ninja, as Mac and Linux do. (Until phase 3b it used the Visual Studio
+#   generator with no cache: 42 minutes to build, 4.5 to configure.)
 
 name: Build
 
@@ -87,6 +89,17 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ninja
 
+      - name: Install Windows tools
+        if: runner.os == 'Windows'
+        run: choco install ninja -y --no-progress
+
+      # Puts the Visual C++ compiler on the path, so Ninja can call it.
+      - name: Set up the Visual C++ tools (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1.13.0
+        with:
+          arch: x64
+
       - name: Keep compiled files between runs
         if: runner.os != 'Windows'
         uses: hendrikmuhs/ccache-action@v1.2.25
@@ -94,14 +107,24 @@ jobs:
           key: ${{ matrix.os }}
           max-size: 1G
 
+      - name: Keep compiled files between runs (Windows)
+        if: runner.os == 'Windows'
+        uses: hendrikmuhs/ccache-action@v1.2.25
+        with:
+          variant: sccache
+          key: ${{ matrix.os }}
+          max-size: 2G
+
       - name: Configure
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            cmake -S . -B "$BUILD_DIR"
-          else
-            cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
-          fi
+        if: runner.os != 'Windows'
+        run: cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      # PowerShell, not bash: Git's bash has a "link" program of its own that could hide the
+      # Visual C++ linker.
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cmake -S . -B "$env:BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
       - name: Build
         run: cmake --build ${{ env.BUILD_DIR }} --config Release --parallel 4

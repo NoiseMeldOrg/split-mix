@@ -7,9 +7,9 @@
 
 #include <map>
 
-// The whole screen of Split Mix, on the mockup's 960 by 628 grid: the header, then In,
-// the Amp panel above the Room panel, Mix and Out, left to right, in the order the sound
-// travels. The window scales this grid from 75% to 200% (see PluginEditor).
+// The whole screen of Split Mix, on the mockup's 960 by 736 grid: the header, the display
+// across the top, then In, the Amp panel above the Room panel, Mix and Out, left to right, in
+// the order the sound travels. The window scales this grid from 75% to 200% (see PluginEditor).
 //
 // The look is locked in `design/mockup/`. Every place and size here was measured in
 // `design/mockup/built/1-plugin.html`. To change the look, change the mockup first.
@@ -26,7 +26,7 @@ public:
     Screen (juce::AudioProcessorValueTreeState&, Host&);
     ~Screen() override;
 
-    static constexpr int width = 960, height = 628;
+    static constexpr int width = 960, height = 736;
 
     //==============================================================================
     const Palette& pal() const override { return *palette; }
@@ -46,7 +46,10 @@ public:
     juce::String getMessage() const;           // the text at the top right now, or nothing
     SheetLayer& getSheets() noexcept { return sheets; }
     Meter& getMeter (bool output) noexcept { return output ? outMeter : inMeter; }
+    Fader& getFader (bool output) noexcept { return output ? outputFader : inputFader; }
     MixBars& getBars() noexcept { return bars; }
+    Display& getDisplay() noexcept { return display; }
+    std::array<float, 3> getLogoWaves() const noexcept { return logoWaves; }
 
     // One step of the screen's clock: meters, values and states. The timer calls it
     // 30 times a second. The tests call it by hand.
@@ -86,14 +89,19 @@ private:
     Fonts fontSet;
     ShadowCache shadowCache;
     MenuLook menuLook;
-    const Palette* palette = &lightPalette();
+    const Palette* palette = &splitmix::ui::palette (Style::screen, false);
     juce::Image noiseMeldLogo;
 
     // Header
     Button logoButton, nameButton, presetBar, undoButton, redoButton, compare, helpButton, settingsButton, bypassButton;
 
+    // The display across the top
+    Display display;
+    std::array<float, 3> logoWaves { 0.3f, 0.3f, 0.3f };   // how strongly each wave of the logo shows
+
     // In and Out
-    Tile inputTile, outputTile;
+    Fader inputFader, outputFader;
+    Button inputName, outputName;
     Meter inMeter, outMeter;
 
     // The Amp and Room panels. Index 0 is the amp, 1 is the room.
@@ -103,7 +111,7 @@ private:
         Button flip, power, previous, name, next;
     };
     std::array<Unit, 2> units;
-    Tile lowCutTile, driveTile, ampToneTile, cabTile, sizeTile, distanceTile, roomToneTile;
+    Tile ampFilterTile, driveTile, ampToneTile, cabTile, roomFilterTile, sizeTile, distanceTile, roomToneTile;
     Button feedButton;
 
     // Mix
@@ -117,7 +125,7 @@ private:
 
     bool helpOn = false;
     Widget* helpTarget = nullptr;
-    juce::String shownSignature, shownMatch;
+    juce::String shownSignature, shownMatch, shownGains;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Screen)
 };

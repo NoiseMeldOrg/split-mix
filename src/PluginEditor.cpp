@@ -89,6 +89,9 @@ void SplitMixEditor::setWindowScale (float s)
 
 //==============================================================================
 std::array<float, 2> SplitMixEditor::takePeaks (bool output) { return splitMix.takePeaks (output); }
+std::array<float, 3> SplitMixEditor::takeLayerPeaks() { return splitMix.takeLayerPeaks(); }
+juce::uint32 SplitMixEditor::readScope (const std::array<float*, 4>& dest, int count) { return splitMix.readScope (dest, count); }
+double SplitMixEditor::sampleRate() const { return splitMix.getScopeRate(); }
 
 int SplitMixEditor::numChannels (bool output) const
 {

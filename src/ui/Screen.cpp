@@ -15,7 +15,8 @@ namespace
 constexpr float messageWidth = 480.0f;
 
 const char* const unitTitles[] { "Amp", "Room" };
-const float unitTop[] { 68.0f, 376.0f };   // the top of the Amp panel and of the Room panel
+const float unitTop[] { 176.0f, 478.0f };   // the top of the Amp panel and of the Room panel
+constexpr float panelTop = 176.0f, panelHeight = 548.0f, unitHeight = 246.0f;
 
 int layerOfUnit (int unit) { return unit == 0 ? ampLayer : roomLayer; }
 }
@@ -149,11 +150,14 @@ Screen::Screen (juce::AudioProcessorValueTreeState& s, Host& h)
       noiseMeldLogo (juce::ImageCache::getFromMemory (SplitMixAssets::noisemeldlogo_png, SplitMixAssets::noisemeldlogo_pngSize)),
       logoButton (*this), nameButton (*this), presetBar (*this), undoButton (*this), redoButton (*this), compare (*this),
       helpButton (*this), settingsButton (*this), bypassButton (*this),
-      inputTile (*this, id::input, 48.0f, -1), outputTile (*this, id::output, 48.0f, -1),
+      display (*this),
+      inputFader (*this, id::input, cleanLayer), outputFader (*this, id::output, -1),
+      inputName (*this), outputName (*this),
       inMeter (*this), outMeter (*this),
       units { Unit (*this), Unit (*this) },
-      lowCutTile (*this, id::ampLowCut, 44.0f, ampLayer), driveTile (*this, id::ampDrive, 44.0f, ampLayer),
+      ampFilterTile (*this, id::ampFilter, 44.0f, ampLayer), driveTile (*this, id::ampDrive, 44.0f, ampLayer),
       ampToneTile (*this, id::ampTone, 44.0f, ampLayer), cabTile (*this, id::ampCab, 44.0f, ampLayer),
+      roomFilterTile (*this, id::roomFilter, 44.0f, roomLayer),
       sizeTile (*this, id::roomSize, 44.0f, roomLayer), distanceTile (*this, id::roomDistance, 44.0f, roomLayer),
       roomToneTile (*this, id::roomTone, 44.0f, roomLayer),
       feedButton (*this), matchButton (*this), bars (*this), sheets (*this)
@@ -197,7 +201,8 @@ void Screen::applyTheme()
     const auto theme = hostRef.localSettings().getTheme();
     const bool dark = theme == LocalSettings::Theme::dark
                       || (theme == LocalSettings::Theme::system && juce::Desktop::getInstance().isDarkModeActive());
-    palette = dark ? &darkPalette() : &lightPalette();
+    // A theme is a set of colors (light or dark) plus a surface style (Screen or Soft).
+    palette = &splitmix::ui::palette (hostRef.localSettings().getStyle(), dark);
     shadowCache.clear();
 
     menuLook.setColour (juce::PopupMenu::backgroundColourId, pal().tile);
@@ -251,7 +256,8 @@ void Screen::build()
     nameButton.onPaint = [this] (juce::Graphics& g, const Button& self)
     {
         const auto b = self.box();
-        icons::logo (g, { b.getX(), b.getY() + 5.0f, 32.0f, 32.0f }, pal());
+        // The logo's three waves move with the three layers.
+        icons::logo (g, { b.getX(), b.getY() + 5.0f, 32.0f, 32.0f }, pal(), logoWaves);
         drawText (g, fontSet.name (22.0f), paramSet.bypass.on() ? pal().muted : pal().ink, "split mix",
                   b.withTrimmedLeft (40.0f).withWidth (140.0f), juce::Justification::centredLeft);
     };
@@ -329,10 +335,39 @@ void Screen::build()
     };
     addAndMakeVisible (bypassButton);
 
-    // In ---------------------------------------------------------------------------
-    inputTile.radius = 20.0f;
-    addAndMakeVisible (inputTile);
+    // The display across the top -----------------------------------------------------
+    addAndMakeVisible (display);
+
+    // In and Out: a fader beside its meter, and the fader's name under it --------------
+    const auto faderName = [this] (Button& b, Fader& f, const char* paramId, int layer)
+    {
+        const auto& info = control (paramId);
+        b.radius = 12.0f;
+        b.helpKey = "lab_io";
+        b.setSlop (0.0f, 3.0f);
+        b.setTitle (juce::String (info.label) + ": steps, reset and MIDI learn");
+        b.onClick = [this, paramId] { openSheet (Sheet::tile, paramId); };
+        b.onPaint = [this, paramId, layer] (juce::Graphics& g, const Button& self)
+        {
+            const auto& p = self.pal();
+            const auto& c = control (paramId);
+            const auto area = self.box();
+            const auto font = fontSet.text (14.0f, 500);
+            const juce::String name (c.label);
+            const auto w = textWidth (font, name);
+            const auto left = area.getCentreX() - (w + 4.0f + 10.0f) * 0.5f;
+            drawText (g, font, p.ink, name, { left, area.getY() + 1.5f, w + 1.0f, 18.0f }, juce::Justification::centredLeft);
+            icons::line (g, { left + w + 4.0f, area.getY() + 5.5f, 10.0f, 10.0f }, icons::Line::down, p.muted);
+            const auto value = valueText (c, apvts.getParameter (paramId)->convertFrom0to1 (apvts.getParameter (paramId)->getValue()));
+            drawValue (g, p, fontSet, value, { area.getX() - 10.0f, area.getY() + 25.5f, area.getWidth() + 20.0f, 15.0f }, layer);
+        };
+        addAndMakeVisible (f);
+        addAndMakeVisible (b);
+    };
+
+    faderName (inputName, inputFader, id::input, cleanLayer);
     inMeter.helpKey = "inm";
+    inMeter.valueLayer = cleanLayer;
     inMeter.setTitle ("Input level meter. Tap to clear the clip light.");
     addAndMakeVisible (inMeter);
 
@@ -421,7 +456,7 @@ void Screen::build()
 
         if (u == 0)
         {
-            for (auto* t : { &lowCutTile, &driveTile, &ampToneTile, &cabTile })
+            for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
             {
                 t->radius = 17.0f;
                 addAndMakeVisible (*t);
@@ -464,7 +499,7 @@ void Screen::build()
         }
         else
         {
-            for (auto* t : { &sizeTile, &distanceTile, &roomToneTile })
+            for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
             {
                 t->radius = 17.0f;
                 addAndMakeVisible (*t);
@@ -474,22 +509,24 @@ void Screen::build()
 
     // Mix --------------------------------------------------------------------------
     matchButton.radius = 16.0f;
+    matchButton.onMixScreen = true;
     matchButton.helpKey = "match";
     matchButton.setSlop (0.0f, 6.0f);
     matchButton.setTitle ("Level match");
     matchButton.onPaint = [this] (juce::Graphics& g, const Button& self)
     {
+        const auto& p = self.pal();
         const auto b = self.box();
         const juce::Rectangle<float> sw (b.getRight() - 54.0f, b.getY() + 1.0f, 54.0f, 30.0f);
-        box::toggle (g, shadowCache, pal(), sw, paramSet.levelMatch.on(), pal().ink);
+        box::toggle (g, shadowCache, p, sw, paramSet.levelMatch.on(), p.ink);
 
         const auto font = fontSet.text (14.0f, 500);
         const juce::String label ("Level match");
         const auto w = textWidth (font, label) + 1.0f;
         const auto labelLeft = sw.getX() - 9.0f - w;
-        drawText (g, font, pal().ink, label, { labelLeft, b.getY(), w, b.getHeight() }, juce::Justification::centredLeft);
+        drawText (g, font, p.ink, label, { labelLeft, b.getY(), w, b.getHeight() }, juce::Justification::centredLeft);
         // The small number shows the gain that Level match adds.
-        drawText (g, fontSet.text (12.0f), pal().muted, shownMatch, { b.getX(), b.getY(), labelLeft - 9.0f - b.getX(), b.getHeight() }, juce::Justification::centredRight);
+        drawText (g, fontSet.text (12.0f), p.muted, shownMatch, { b.getX(), b.getY(), labelLeft - 9.0f - b.getX(), b.getHeight() }, juce::Justification::centredRight);
     };
     matchButton.onClick = [this]
     {
@@ -503,8 +540,7 @@ void Screen::build()
     bars.addTo (*this);
 
     // Out --------------------------------------------------------------------------
-    outputTile.radius = 20.0f;
-    addAndMakeVisible (outputTile);
+    faderName (outputName, outputFader, id::output, -1);
     outMeter.helpKey = "outm";
     outMeter.setTitle ("Output level meter. Tap to clear the clip light.");
     addAndMakeVisible (outMeter);
@@ -527,15 +563,22 @@ void Screen::layout()
     presetBar.place ({ 250.7f, 12.0f, 304.0f, 44.0f });
     undoButton.place ({ 582.0f, 12.0f, 44.0f, 44.0f });
     redoButton.place ({ 632.0f, 12.0f, 44.0f, 44.0f });
-    compare.place ({ 684.0f, 9.0f, 96.0f, 50.0f });
+    compare.place ({ 684.0f, 12.0f, 96.0f, 44.0f });
     helpButton.place ({ 788.0f, 12.0f, 44.0f, 44.0f });
     settingsButton.place ({ 840.0f, 12.0f, 44.0f, 44.0f });
     bypassButton.place ({ 892.0f, 12.0f, 44.0f, 44.0f });
 
-    inputTile.place ({ 38.0f, 117.0f, 76.0f, 76.0f });
-    inMeter.place ({ 37.0f, 243.5f, 78.0f, 348.5f });
-    outputTile.place ({ 846.0f, 117.0f, 76.0f, 76.0f });
-    outMeter.place ({ 845.0f, 243.5f, 78.0f, 348.5f });
+    display.place ({ 24.0f, 68.0f, 912.0f, 96.0f });
+
+    // In and Out, measured in design/mockup/built/1-plugin.html.
+    inputFader.place ({ 34.5f, 225.0f, 44.0f, 411.0f });
+    inMeter.place ({ 88.5f, 225.0f, 29.0f, 411.0f });
+    inMeter.setReadingPlace (76.0f, 694.0f);
+    inputName.place ({ 37.0f, 642.0f, 78.0f, 44.0f });
+    outputFader.place ({ 842.5f, 225.0f, 44.0f, 411.0f });
+    outMeter.place ({ 896.5f, 225.0f, 29.0f, 411.0f });
+    outMeter.setReadingPlace (884.0f, 694.0f);
+    outputName.place ({ 845.0f, 642.0f, 78.0f, 44.0f });
 
     for (int u = 0; u < 2; ++u)
     {
@@ -549,14 +592,14 @@ void Screen::layout()
     }
 
     int i = 0;
-    for (auto* t : { &lowCutTile, &driveTile, &ampToneTile, &cabTile })
-        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[0] + 130.5f, 68.0f, 68.0f });
+    for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
+        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[0] + 117.5f, 68.0f, 68.0f });
     i = 0;
-    for (auto* t : { &sizeTile, &distanceTile, &roomToneTile })
-        t->place ({ 171.0f + 104.0f * (float) i++, unitTop[1] + 130.5f, 68.0f, 68.0f });
+    for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
+        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[1] + 117.5f, 68.0f, 68.0f });
 
-    feedButton.place ({ 140.0f, 330.0f, 338.0f, 36.0f });
-    matchButton.place ({ 600.0f, 79.0f, 207.0f, 32.0f });
+    feedButton.place ({ 140.0f, 432.0f, 338.0f, 36.0f });
+    matchButton.place ({ 600.0f, 187.0f, 207.0f, 32.0f });
     bars.layout();
 
     sheets.setBounds (getLocalBounds());
@@ -582,26 +625,28 @@ void Screen::paint (juce::Graphics& g)
     const auto& p = pal();
     g.fillAll (p.bg);
 
-    // The panels are pressed into the surface.
-    const auto panel = [&] (juce::Rectangle<float> r)
-    {
-        box::inset (g, shadowCache, p, r, 22.0f, 2.0f, 6.0f);
-        g.setColour (p.line);
-        g.drawRoundedRectangle (r.reduced (0.5f), 21.5f, 1.0f);
-    };
-    // As in the mockup, the panels run down to the bottom edge of the window.
-    panel ({ 24.0f, 68.0f, 104.0f, 560.0f });
-    panel ({ 140.0f, unitTop[0], 338.0f, 252.0f });
-    panel ({ 140.0f, unitTop[1], 338.0f, 252.0f });
-    panel ({ 490.0f, 68.0f, 330.0f, 560.0f });
-    panel ({ 832.0f, 68.0f, 104.0f, 560.0f });
+    // The panels: pressed into the surface (Soft), or flat plates with hard edges (Screen).
+    // In the Screen style the Mix panel is a dark screen. 12 points stay free at the bottom.
+    const auto radius = p.screen() ? 18.0f : 22.0f;
+    box::panel (g, shadowCache, p, { 24.0f, panelTop, 104.0f, panelHeight }, radius);
+    box::panel (g, shadowCache, p, { 140.0f, unitTop[0], 338.0f, unitHeight }, radius);
+    box::panel (g, shadowCache, p, { 140.0f, unitTop[1], 338.0f, unitHeight }, radius);
+    if (p.screen())
+        box::darkScreen (g, shadowCache, p, mixScreenPalette (p.dark).bg, mixScreenPalette (p.dark).edge, { 490.0f, panelTop, 330.0f, panelHeight }, radius);
+    else
+        box::panel (g, shadowCache, p, { 490.0f, panelTop, 330.0f, panelHeight }, radius);
+    box::panel (g, shadowCache, p, { 832.0f, panelTop, 104.0f, panelHeight }, radius);
 
-    const auto title = fontSet.text (14.0f, 500);
-    drawText (g, title, p.muted, "In",  { 41.0f, 79.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
-    drawText (g, title, p.muted, "Mix", { 507.0f, 79.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
-    drawText (g, title, p.muted, "Out", { 849.0f, 79.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
+    // The panel names: Unbounded in capitals (Screen), or quiet text (Soft).
+    const auto titleFont = p.screen() ? fontSet.title (12.0f) : fontSet.text (14.0f, 500);
+    const auto titleText = [&] (const char* name) { return p.screen() ? juce::String (name).toUpperCase() : juce::String (name); };
+    const auto titleColour = p.screen() ? p.ink : p.muted;
+    drawText (g, titleFont, titleColour, titleText ("In"),  { 41.0f, 187.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
+    drawText (g, titleFont, titleColour, titleText ("Out"), { 849.0f, 187.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
+    drawText (g, titleFont, p.screen() ? mixScreenPalette (p.dark).ink : p.muted, titleText ("Mix"), { 507.0f, 192.0f, 60.0f, 22.0f }, juce::Justification::centredLeft);
 
     // Each panel's top row: a dot in the panel's color, its name, and what is loaded.
+    const auto unitFont = p.screen() ? fontSet.title (12.0f) : fontSet.text (14.0f, 500);
     for (int u = 0; u < 2; ++u)
     {
         const auto layer = layerOfUnit (u);
@@ -611,9 +656,9 @@ void Screen::paint (juce::Graphics& g)
         g.setColour (on ? p.layer (layer) : p.dim);
         g.fillEllipse (157.0f, y + 7.0f, 8.0f, 8.0f);
 
-        const juce::String name (unitTitles[u]);
-        drawText (g, title, p.ink, name, { 172.0f, y, 80.0f, 22.0f }, juce::Justification::centredLeft);
-        const auto noteLeft = 172.0f + textWidth (title, name) + 8.0f;
+        const auto name = titleText (unitTitles[u]);
+        drawText (g, unitFont, p.ink, name, { 172.0f, y, 80.0f, 22.0f }, juce::Justification::centredLeft);
+        const auto noteLeft = 172.0f + textWidth (unitFont, name) + 8.0f;
         drawText (g, fontSet.text (12.0f), p.muted, unitNote (layer), { noteLeft, y, 347.6f - noteLeft, 22.0f }, juce::Justification::centredLeft, true);
     }
 }
@@ -649,14 +694,40 @@ void Screen::tick()
     inMeter.push (in[0], in[1], hostRef.numChannels (false));
     outMeter.push (out[0], out[1], hostRef.numChannels (true));
 
-    for (auto* t : { &inputTile, &outputTile, &lowCutTile, &driveTile, &ampToneTile, &cabTile, &sizeTile, &distanceTile, &roomToneTile })
+    inputFader.refresh();
+    outputFader.refresh();
+    // The names under the faders show the gain: redraw them when it changes.
+    const auto gains = juce::String (paramSet.input.norm()) + "|" + juce::String (paramSet.output.norm());
+    if (gains != shownGains)
+    {
+        shownGains = gains;
+        inputName.repaint();
+        outputName.repaint();
+    }
+    for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile, &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
         t->refresh();
-    for (auto* t : { &lowCutTile, &driveTile, &ampToneTile, &cabTile })
+    for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
         t->setQuiet (! paramSet.ampOn.on());
-    for (auto* t : { &sizeTile, &distanceTile, &roomToneTile })
+    for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
         t->setQuiet (! paramSet.roomOn.on());
 
     bars.refresh();
+    bars.setLive (hostRef.takeLayerPeaks());
+
+    // The display, and the logo's waves: each goes from 30% to 100% of its color as its layer
+    // is heard louder in the mix.
+    display.update();
+    const auto heard = display.getLayerPeaks();
+    bool wavesMoved = false;
+    for (size_t k = 0; k < 3; ++k)
+    {
+        const auto w = 0.3f + 0.7f * juce::jlimit (0.0f, 1.0f, heard[k] * 3.2f);
+        const auto eased = logoWaves[k] + (w > logoWaves[k] ? 1.0f : 0.25f) * (w - logoWaves[k]);
+        wavesMoved = wavesMoved || std::abs (eased - logoWaves[k]) > 0.01f;
+        logoWaves[k] = eased;
+    }
+    if (wavesMoved)
+        nameButton.repaint();
 
     // The number beside Level match: the gain it adds right now.
     const auto match = paramSet.levelMatch.on() && ! paramSet.bypass.on() ? decibelText (hostRef.levelMatchDb()) : juce::String();

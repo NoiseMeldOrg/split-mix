@@ -1,6 +1,7 @@
 #include "Ui.h"
 
 #include "../Parameters.h"
+#include "../engine/FilterMap.h"
 
 namespace splitmix::ui
 {
@@ -52,9 +53,9 @@ Params::Params (juce::AudioProcessorValueTreeState& s)
       width { Param (s, id::cleanWidth), Param (s, id::ampWidth), Param (s, id::roomWidth) },
       input (s, id::input), output (s, id::output), levelMatch (s, id::levelMatch), bypass (s, id::bypass),
       ampOn (s, id::ampOn), roomOn (s, id::roomOn),
-      lowCut (s, id::ampLowCut), drive (s, id::ampDrive), ampTone (s, id::ampTone), cab (s, id::ampCab),
+      ampFilter (s, id::ampFilter), drive (s, id::ampDrive), ampTone (s, id::ampTone), cab (s, id::ampCab),
       ampFlip (s, id::ampFlip), ampStereo (s, id::ampStereo), ampModel (s, id::ampModel),
-      roomSize (s, id::roomSize), roomDistance (s, id::roomDistance), roomTone (s, id::roomTone),
+      roomFilter (s, id::roomFilter), roomSize (s, id::roomSize), roomDistance (s, id::roomDistance), roomTone (s, id::roomTone),
       roomFlip (s, id::roomFlip), roomModel (s, id::roomModel), roomHears (s, id::roomHears)
 {
 }
@@ -76,13 +77,14 @@ const Control table[] {
     { id::roomWidth,    "Width",    "Room width",    "lab",       K::width,    5.0f },
     { id::input,        "Input",    "Input",         "input",     K::decibels, 0.5f },
     { id::output,       "Output",   "Output",        "output",    K::decibels, 0.5f },
-    { id::ampLowCut,    "Low cut",  "Amp low cut",   "lowcut",    K::lowCut,   0.02f },
+    { id::ampFilter,    "Filter",   "Amp filter",    "afilt",     K::filter,   2.0f },
     { id::ampDrive,     "Drive",    "Amp drive",     "drive",     K::decibels, 0.5f },
     { id::ampTone,      "Tone",     "Amp tone",      "atone",     K::tone,     2.0f },
     { id::ampCab,       "Cab",      "Cabinet",       "cab",       K::cab,      1.0f },
     { id::roomSize,     "Size",     "Room size",     "size",      K::percent,  1.0f },
     { id::roomDistance, "Distance", "Room distance", "dist",      K::distance, 1.0f },
     { id::roomTone,     "Tone",     "Room tone",     "rtone",     K::tone,     2.0f },
+    { id::roomFilter,   "Filter",   "Room filter",   "rfilt",     K::filter,   2.0f },
 };
 
 const juce::String trueMinus = juce::String::fromUTF8 ("\xe2\x88\x92");   // the real minus sign
@@ -138,12 +140,8 @@ juce::String valueText (const Control& c, float v)
             const auto m = (float) ms * 0.343f;
             return (m < 10.0f ? juce::String (m, 1) : juce::String (juce::roundToInt (m))) + " m, " + juce::String (ms) + " ms";
         }
-        case K::lowCut:
-        {
-            if (v <= splitmix::params::lowCutOffHz + 0.01f)
-                return "Off";
-            return juce::String (v < 100.0f ? juce::roundToInt (v) : juce::roundToInt (v / 5.0f) * 5) + " Hz";
-        }
+        case K::filter:
+            return splitmix::filter::side (v) == 0 ? juce::String ("Off") : splitmix::params::filterHzText (v);
         case K::pan:
         {
             const auto n = juce::roundToInt (std::abs (v));
@@ -159,18 +157,50 @@ juce::String valueText (const Control& c, float v)
     return {};
 }
 
+juce::String controlName (const Control& c, float v)
+{
+    if (c.kind != K::filter)
+        return c.label;
+    const auto side = splitmix::filter::side (v);
+    return side == 0 ? juce::String (c.label) : side > 0 ? juce::String ("Low cut") : juce::String ("High cut");
+}
+
 void nudge (Param& p, const Control& c, int direction)
 {
     const auto d = (float) direction;
-    if (c.kind == K::lowCut)
-        p.set (p.norm() + d * c.fine);
-    else if (c.kind == K::cab)
+    if (c.kind == K::cab)
         p.setReal ((float) juce::jlimit (0, 3, p.index() + direction));   // the built-in cabinets; a cab file comes later
     else
         p.setReal (p.real() + d * c.fine);
 }
 
 //==============================================================================
+void drawValue (juce::Graphics& g, const Palette& p, const Fonts& fonts, const juce::String& text, juce::Rectangle<float> line,
+                int layer, ValueTone tone)
+{
+    if (! p.valueWindows)
+    {
+        const bool bold = tone == ValueTone::warn || tone == ValueTone::strong;
+        const auto colour = tone == ValueTone::warn ? p.red : tone == ValueTone::dim ? p.dim : tone == ValueTone::strong ? p.ink : p.muted;
+        drawText (g, fonts.text (12.0f, bold ? 600 : 400), colour, text, line);
+        return;
+    }
+
+    // A small dark window, 19 points tall, as wide as the text plus 9 points each side.
+    const auto font = fonts.text (12.0f, 600);
+    const auto w = textWidth (font, text) + 18.0f;
+    const juce::Rectangle<float> window (line.getCentreX() - w * 0.5f, line.getY() - 2.0f, w, 19.0f);
+    g.setColour (p.windowEdge);   // a 1 point darker line along the top inside
+    g.fillRoundedRectangle (window, 9.5f);
+    g.setColour (p.windowBg);
+    g.fillRoundedRectangle (window.withTrimmedTop (1.0f), 9.0f);
+    const auto colour = tone == ValueTone::warn ? p.red
+                      : tone == ValueTone::dim ? p.windowDim
+                      : (tone == ValueTone::quiet || tone == ValueTone::strong) ? p.muted
+                      : layer < 0 ? p.windowInk : p.windowLayer[(size_t) layer];
+    drawText (g, font, colour, text, window);
+}
+
 float textWidth (const juce::Font& f, const juce::String& s) { return juce::GlyphArrangement::getStringWidth (f, s); }
 
 void drawText (juce::Graphics& g, const juce::Font& f, juce::Colour c, const juce::String& s, juce::Rectangle<float> area,

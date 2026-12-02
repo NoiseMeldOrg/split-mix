@@ -47,12 +47,18 @@ public:
     juce::AudioProcessorValueTreeState& getState() noexcept { return state; }
 
     // The saved state carries this number, so a later version can read an older project.
-    static constexpr int stateVersion = 1;
+    // 2 (phase 3b): "Amp low cut" became "Amp filter". An older project's low cut is dropped,
+    // and its Amp filter starts in the middle (flat).
+    static constexpr int stateVersion = 2;
 
     float getLevelMatchDb() const noexcept { return engine.getLevelMatchDb(); }
 
     // For the meters on the screen: the loudest sample of each channel since the last call.
     std::array<float, 2> takePeaks (bool output) noexcept { return engine.takePeaks (output); }
+    // For the bright part of the mix bars, and the display across the top (phase 3b).
+    std::array<float, 3> takeLayerPeaks() noexcept { return engine.takeLayerPeaks(); }
+    juce::uint32 readScope (const std::array<float*, 4>& dest, int count) const noexcept { return engine.readScope (dest, count); }
+    double getScopeRate() const noexcept { return engine.getSampleRate(); }
 
     // The extra outputs: one switch per layer, in the settings sheet. Off by default, and
     // saved with the project. A switch that is on sends its layer to its own output, when the
@@ -78,7 +84,8 @@ private:
         std::atomic<float>* bypass = nullptr;
         std::atomic<float>* ampOn = nullptr;
         std::atomic<float>* roomOn = nullptr;
-        std::atomic<float>* lowCut = nullptr;
+        std::atomic<float>* ampFilter = nullptr;
+        std::atomic<float>* roomFilter = nullptr;
         std::atomic<float>* drive = nullptr;
         std::atomic<float>* ampTone = nullptr;
         std::atomic<float>* cab = nullptr;

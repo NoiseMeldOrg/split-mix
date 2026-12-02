@@ -48,18 +48,20 @@ private:
 // The texts follow `design/mockup/kit.js`.
 struct Control
 {
-    enum class Kind { percent, decibels, tone, distance, lowCut, pan, width, cab };
+    enum class Kind { percent, decibels, tone, distance, filter, pan, width, cab };
 
     const char* paramId;
     const char* label;      // on the screen, under a tile: "Tone"
     const char* longLabel;  // in a sheet's title: "Amp tone"
     const char* help;       // the key of its help text
     Kind kind;
-    float fine;             // one small step: plain units, or 0 to 1 for lowCut
+    float fine;             // one small step, in plain units
 };
 
 const Control& control (const juce::String& paramId);
 juce::String valueText (const Control&, float realValue);
+// The name under a tile. The Filter's follows its side: Filter, Low cut or High cut.
+juce::String controlName (const Control&, float realValue);
 // One small step up (+1) or down (-1), as the minus and plus buttons of a sheet make.
 void nudge (Param&, const Control&, int direction);
 
@@ -76,8 +78,8 @@ struct Params
 
     std::array<Param, 3> level, mute, solo, pan, width;
     Param input, output, levelMatch, bypass, ampOn, roomOn;
-    Param lowCut, drive, ampTone, cab, ampFlip, ampStereo, ampModel;
-    Param roomSize, roomDistance, roomTone, roomFlip, roomModel, roomHears;
+    Param ampFilter, drive, ampTone, cab, ampFlip, ampStereo, ampModel;
+    Param roomFilter, roomSize, roomDistance, roomTone, roomFlip, roomModel, roomHears;
 
     bool anySolo() const { return solo[0].on() || solo[1].on() || solo[2].on(); }
     // Mute wins over Solo. With any Solo on, only soloed layers are heard.
@@ -100,6 +102,12 @@ public:
 
     // The loudest sample of each channel since the last call, as plain gain.
     virtual std::array<float, 2> takePeaks (bool output) = 0;
+    // The loudest sample of each layer before its bar, since the last call (the bars' bright part).
+    virtual std::array<float, 3> takeLayerPeaks() = 0;
+    // The display's feed: the newest `count` samples of Clean, Amp and Room as heard, and the
+    // output, in mono. Returns how many samples were ever written (see Engine::readScope).
+    virtual juce::uint32 readScope (const std::array<float*, 4>& dest, int count) = 0;
+    virtual double sampleRate() const = 0;
     virtual int numChannels (bool output) const = 0;
     virtual float levelMatchDb() const = 0;
     virtual double latencyMs() const = 0;
@@ -138,6 +146,15 @@ public:
     // Returns true when Help took the key.
     virtual bool keyGoesToHelp (juce::Component& part, const juce::KeyPress&) = 0;
 };
+
+//==============================================================================
+// A value under a control: plain small text (Soft), or in a small dark window in the
+// layer's color (Screen). `line` is the 15 point line the text sits on; the window adds
+// 2 points above and below. layer: cleanLayer, ampLayer, roomLayer, or -1 for the text color.
+// quiet: a silent layer. dim: a control that does nothing now. warn: too hot. strong: "Off" under a bar.
+enum class ValueTone { normal, quiet, dim, warn, strong };
+void drawValue (juce::Graphics&, const Palette&, const Fonts&, const juce::String&, juce::Rectangle<float> line,
+                int layer, ValueTone = ValueTone::normal);
 
 //==============================================================================
 // Text helpers.

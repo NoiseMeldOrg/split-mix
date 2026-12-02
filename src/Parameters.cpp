@@ -1,4 +1,5 @@
 #include "Parameters.h"
+#include "engine/FilterMap.h"
 
 #include <cmath>
 
@@ -14,7 +15,7 @@ using FloatAttr  = juce::AudioParameterFloatAttributes;
 using BoolAttr   = juce::AudioParameterBoolAttributes;
 using ChoiceAttr = juce::AudioParameterChoiceAttributes;
 
-juce::ParameterID pid (const String& id) { return { id, firstVersion }; }
+juce::ParameterID pid (const String& id, int version = firstVersion) { return { id, version }; }
 
 int roundToInt (float x) { return juce::roundToInt (x); }
 
@@ -59,12 +60,13 @@ String distanceText (float ms, int)
     return m + " m, " + String (wholeMs) + " ms";
 }
 
-String lowCutText (float hz, int)
+// The Filter: "Off" in the middle, then "Low cut 110 Hz" above it or "High cut 1.8 kHz" below it.
+String filterText (float v, int)
 {
-    if (hz <= lowCutOffHz + 0.01f)
+    const auto side = filter::side (v);
+    if (side == 0)
         return "Off";
-    const auto shown = hz < 100.0f ? roundToInt (hz) : roundToInt (hz / 5.0f) * 5;
-    return String (shown) + " Hz";
+    return (side > 0 ? "Low cut " : "High cut ") + filterHzText (v);
 }
 
 // Text typed into a DAW, back to a value. Words such as "Off" or "Left 30" work too.
@@ -82,13 +84,33 @@ float signedFromWords (const String& text, const char* negativeWord, const char*
     return n;
 }
 
-// Low cut runs from 20 to 500 Hz on a log scale, like the mockup (20 x 25^v). 20 Hz shows as Off.
-juce::NormalisableRange<float> lowCutRange()
+// Typed text back to the Filter. "Off" or "flat" is the middle. "Low cut 120 Hz" and "High cut 5 kHz"
+// work, and so does a bare frequency: up to 500 Hz is a low cut, 1 kHz and up is a high cut.
+// A bare number with no unit is the knob itself, -100 to +100.
+float filterFromText (const String& raw)
 {
-    return { lowCutOffHz, 500.0f,
-             [] (float, float, float v) { return lowCutOffHz * std::pow (25.0f, v); },
-             [] (float, float, float hz) { return std::log (hz / lowCutOffHz) / std::log (25.0f); },
-             [] (float, float, float hz) { return juce::jlimit (lowCutOffHz, 500.0f, hz); } };
+    const auto t = raw.trim().toLowerCase();
+    if (t.startsWith ("off") || t.startsWith ("flat"))
+        return 0.0f;
+
+    const auto number = std::abs (firstNumber (t));
+    const bool hasHz = t.contains ("hz");
+    const auto hz = t.contains ("khz") || (t.endsWithChar ('k')) ? number * 1000.0f : number;
+
+    if (t.contains ("low"))
+        return filter::fromLowCutHz (hasHz || number > filter::range ? hz : number);
+    if (t.contains ("high"))
+        return filter::fromHighCutHz (hasHz || number > filter::range ? hz : number * 1000.0f);
+    if (hasHz || t.endsWithChar ('k'))
+        return hz <= 750.0f ? filter::fromLowCutHz (hz) : filter::fromHighCutHz (hz);
+    return juce::jlimit (-filter::range, filter::range, firstNumber (t));
+}
+
+std::unique_ptr<Float> filterKnob (const char* id, const char* name, int version)
+{
+    return std::make_unique<Float> (pid (id, version), name, juce::NormalisableRange<float> (-filter::range, filter::range, 0.1f), 0.0f,
+                                    FloatAttr().withStringFromValueFunction (filterText)
+                                               .withValueFromStringFunction (filterFromText));
 }
 
 std::unique_ptr<Float> level (const char* id, const char* name, float def)
@@ -138,6 +160,18 @@ std::unique_ptr<Float> knob (bool amp, int number)
 }
 } // namespace
 
+// The corner frequency alone, as the tile shows it: "110 Hz", "1.8 kHz", "12 kHz".
+String filterHzText (float v)
+{
+    if (filter::side (v) > 0)
+    {
+        const auto hz = filter::lowCutHz (v);
+        return String (hz < 100.0f ? roundToInt (hz) : roundToInt (hz / 5.0f) * 5) + " Hz";
+    }
+    const auto hz = filter::highCutHz (v);
+    return hz >= 9950.0f ? String (roundToInt (hz / 1000.0f)) + " kHz" : String (hz / 1000.0f, 1) + " kHz";
+}
+
 String knobId (bool amp, int number) { return String (amp ? "amp" : "room") + "_knob_" + String (number); }
 
 juce::StringArray cabChoices()       { return { "Off", "1x12", "2x12", "4x12", "Your cab file" }; }
@@ -179,13 +213,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add (toggle (id::ampOn,  "Amp on",  true),
                 toggle (id::roomOn, "Room on", true));
 
-    layout.add (std::make_unique<Float> (pid (id::ampLowCut), "Amp low cut", lowCutRange(), lowCutOffHz,
-                                         FloatAttr().withLabel ("Hz").withStringFromValueFunction (lowCutText)
-                                                    .withValueFromStringFunction ([] (const String& t)
-                                                    {
-                                                        return t.trim().startsWithIgnoreCase ("Off") ? lowCutOffHz
-                                                                                                     : juce::jlimit (lowCutOffHz, 500.0f, firstNumber (t));
-                                                    })));
+    // Was "Amp low cut" until phase 3b: the one exception to the rules in Parameters.h.
+    layout.add (filterKnob (id::ampFilter, "Amp filter", firstVersion));
 
     layout.add (decibels (id::ampDrive, "Amp drive", -24.0f, 24.0f),
                 tone (id::ampTone, "Amp tone"));
@@ -224,6 +253,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     for (int n = 1; n <= knobsPerSlot; ++n)
         layout.add (knob (false, n));
 
+    // Phase 3b. New parameters go here, at the end, with a higher version hint.
+    layout.add (filterKnob (id::roomFilter, "Room filter", phase3bVersion));
+
     return layout;
 }
 
@@ -236,7 +268,7 @@ juce::StringArray allIdsInOrder()
                             id::cleanWidth, id::ampWidth, id::roomWidth,
                             id::input, id::output, id::levelMatch, id::bypass,
                             id::ampOn, id::roomOn,
-                            id::ampLowCut, id::ampDrive, id::ampTone, id::ampCab, id::ampFlip, id::ampStereo, id::ampModel,
+                            id::ampFilter, id::ampDrive, id::ampTone, id::ampCab, id::ampFlip, id::ampStereo, id::ampModel,
                             id::roomSize, id::roomDistance, id::roomTone, id::roomFlip, id::roomModel, id::roomHears };
 
     for (int n = 1; n <= knobsPerSlot; ++n)
@@ -245,6 +277,7 @@ juce::StringArray allIdsInOrder()
     for (int n = 1; n <= knobsPerSlot; ++n)
         ids.add (knobId (false, n));
 
+    ids.add (id::roomFilter);
     return ids;
 }
 } // namespace splitmix::params

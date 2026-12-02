@@ -8,7 +8,7 @@
 class SplitMixProcessor;
 
 // The plugin's window. It holds the screen (src/ui/Screen.h), which is laid out once on a
-// 960 by 628 grid, and scales it from 75% to 200%. The size is a setting on this computer.
+// 960 by 736 grid, and scales it from 75% to 200%. The size is a setting on this computer.
 class SplitMixEditor final : public juce::AudioProcessorEditor,
                              private splitmix::ui::Host,
                              private juce::ChangeListener
@@ -29,6 +29,9 @@ public:
 private:
     // What the screen needs from the plugin and from this computer.
     std::array<float, 2> takePeaks (bool output) override;
+    std::array<float, 3> takeLayerPeaks() override;
+    juce::uint32 readScope (const std::array<float*, 4>& dest, int count) override;
+    double sampleRate() const override;
     int numChannels (bool output) const override;
     float levelMatchDb() const override;
     double latencyMs() const override;

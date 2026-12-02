@@ -9,7 +9,7 @@
 namespace splitmix
 {
 // The room layer's processor: Distance (a delay before the room), the room itself (a
-// convolution with a recording of a room's sound) and Tone. Always stereo.
+// convolution with a recording of a room's sound), Tone, then the Filter. Always stereo.
 class RoomStage
 {
 public:
@@ -36,5 +36,6 @@ private:
     juce::dsp::Convolution room;
     dsp::IrMailbox roomBox;
     dsp::Tilt tone;
+    dsp::CutFilter lowCut, highCut;
 };
 } // namespace splitmix

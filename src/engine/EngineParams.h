@@ -25,7 +25,7 @@ struct EngineParams
     bool ampOn = true;
     bool roomOn = true;
 
-    float lowCutHz = 20.0f;     // 20 means Off
+    float ampFilter = 0.0f;     // the Filter knob, -100 (high cut) to +100 (low cut); see FilterMap.h
     float driveDb = 0.0f;
     float ampTone = 0.0f;       // -1 (dark) to 1 (bright)
     int cab = 2;                // 0 Off, 1 1x12, 2 2x12, 3 4x12, 4 your cab file (Off until phase 4)
@@ -38,6 +38,7 @@ struct EngineParams
     float roomTone = 0.0f;      // -1 to 1
     bool roomFlip = false;
     int roomVoice = 0;          // built-in room choice, 0 to 5
+    float roomFilter = 0.0f;    // the Room's Filter knob, -100 to +100
     bool roomHearsClean = false;
 };
 } // namespace splitmix

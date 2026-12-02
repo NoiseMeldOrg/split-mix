@@ -45,6 +45,7 @@
 44 | room_on | v1
 45 | clean_level | v1
 46 | clean_width | v1
-47 | amp_low_cut | v1
-48 | room_pan | v1
+47 | room_pan | v1
+48 | amp_filter | v1
 49 | level_match | v1
+50 | room_filter | v2

@@ -3,6 +3,7 @@
 // Each check prints PASS or FAIL with the numbers it saw. The program fails if any check fails.
 
 #include "engine/Engine.h"
+#include "engine/FilterMap.h"
 #include "StateReader.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -529,7 +530,8 @@ void testOddRates()
     {
         Engine e;
         EngineParams p;
-        p.lowCutHz = 400.0f;
+        p.ampFilter = 80.0f;
+        p.roomFilter = -80.0f;
         e.prepare (rate, 2, 2, p);
         const auto in = pinkNoise (juce::jmax (4096, (int) (rate * 0.5)), -12.0f);
         const auto out = run (e, in, p, 333);
@@ -565,7 +567,8 @@ void testNoAllocationWhilePlaying()
             p.ampFlip = (index / 20) % 2 == 1;
             p.bypass = (index / 70) % 3 == 2;
             p.ampOn = (index / 90) % 4 != 3;
-            p.lowCutHz = 20.0f + (float) ((index % 50) * 4);
+            p.ampFilter = (float) ((index % 50) * 4 - 100);
+            p.roomFilter = -p.ampFilter;
 
             const float* ins[] { in.l.data() + pos, in.r.data() + pos };
             float* outs[] { r.main.l.data() + pos, r.main.r.data() + pos };
@@ -594,6 +597,160 @@ void testNoAllocationWhilePlaying()
         check (finite, "the output stays finite while every setting changes");
     }
 }
+//==============================================================================
+// Phase 3b: the Filter.
+
+// The level of a band of a signal: low (below `hz`) or high (above it), through a steep pair of filters.
+double bandDb (const Signal& s, double rate, float hz, bool low, int from)
+{
+    using Coefs = juce::dsp::IIR::ArrayCoefficients<float>;
+    const auto c = low ? Coefs::makeLowPass (rate, hz, 0.707f) : Coefs::makeHighPass (rate, hz, 0.707f);
+    std::array<splitmix::dsp::Biquad, 4> f;
+    for (auto& b : f) b.setCoefficients (c);
+    double p = 0;
+    for (int i = 0; i < s.size(); ++i)
+    {
+        auto l = s.l[(size_t) i], r = s.r[(size_t) i];
+        l = f[1].processSample (f[0].processSample (l));
+        r = f[3].processSample (f[2].processSample (r));
+        if (i >= from) p += 0.5 * ((double) l * l + (double) r * r);
+    }
+    return 10.0 * std::log10 (p / (s.size() - from) + 1.0e-30);
+}
+
+// The Filter knob's mapping: the middle is flat, up is a low cut, down is a high cut.
+void testFilterMap()
+{
+    using namespace splitmix::filter;
+    check (side (0.0f) == 0 && side (3.9f) == 0 && side (-3.9f) == 0, "the middle of the Filter (within 4 of 0) is flat");
+    check (std::abs (lowCutHz (100.0f) - 500.0f) < 0.5f && std::abs (lowCutHz (4.0f) - 20.0f) < 0.5f, "up runs the low cut from 20 to 500 Hz");
+    check (std::abs (highCutHz (-100.0f) - 1000.0f) < 1.0f && std::abs (highCutHz (-4.0f) - 20000.0f) < 1.0f, "down runs the high cut from 20 kHz to 1 kHz");
+    check (std::abs (fromLowCutHz (lowCutHz (57.0f)) - 57.0f) < 0.01f && std::abs (fromHighCutHz (highCutHz (-31.0f)) + 31.0f) < 0.01f,
+           "a frequency typed into a DAW goes back to the same knob setting");
+}
+
+// One layer alone through the engine, with its Filter at `knob`.
+Render filtered (int layer, float knob, const Signal& in, double rate)
+{
+    Engine e;
+    EngineParams p;
+    p.level = { 0.0f, 0.0f, 0.0f };
+    p.level[(size_t) layer] = 1.0f;
+    p.levelMatch = false;
+    (layer == splitmix::amp ? p.ampFilter : p.roomFilter) = knob;
+    e.prepare (rate, 2, 2, p);
+    return run (e, in, p);
+}
+
+void testFilter (double rate)
+{
+    const auto in = pinkNoise ((int) (rate * 3), -18.0f);
+    const int from = (int) (rate * 1.0);
+    const juce::String at = " (" + juce::String (rate) + " Hz)";
+
+    for (auto layer : { (int) splitmix::amp, (int) splitmix::room })
+    {
+        const juce::String name = layer == splitmix::amp ? "Amp" : "Room";
+        const auto flat = filtered (layer, 0.0f, in, rate);
+        const auto nearlyFlat = filtered (layer, 3.0f, in, rate);
+        const auto lowCut = filtered (layer, 100.0f, in, rate);
+        const auto highCut = filtered (layer, -100.0f, in, rate);
+
+        bool same = true;
+        for (int i = 0; i < in.size(); ++i)
+            same = same && juce::exactlyEqual (flat.main.l[(size_t) i], nearlyFlat.main.l[(size_t) i])
+                        && juce::exactlyEqual (flat.main.r[(size_t) i], nearlyFlat.main.r[(size_t) i]);
+        check (same, name + " Filter near the middle changes nothing at all" + at);
+
+        const auto lowDrop = bandDb (flat.main, rate, 120.0f, true, from) - bandDb (lowCut.main, rate, 120.0f, true, from);
+        const auto highKeep = bandDb (flat.main, rate, 4000.0f, false, from) - bandDb (lowCut.main, rate, 4000.0f, false, from);
+        check (lowDrop > 10.0 && std::abs (highKeep) < 1.5, name + " Filter up cuts the lows by " + juce::String (lowDrop, 1)
+               + " dB and leaves the highs (" + juce::String (highKeep, 2) + " dB)" + at);
+
+        const auto highDrop = bandDb (flat.main, rate, 6000.0f, false, from) - bandDb (highCut.main, rate, 6000.0f, false, from);
+        const auto lowKeep = bandDb (flat.main, rate, 120.0f, true, from) - bandDb (highCut.main, rate, 120.0f, true, from);
+        check (highDrop > 15.0 && std::abs (lowKeep) < 1.5, name + " Filter down cuts the highs by " + juce::String (highDrop, 1)
+               + " dB and leaves the lows (" + juce::String (lowKeep, 2) + " dB)" + at);
+    }
+}
+
+// The cut glides and mixes in and out: a sweep through the middle and back never clicks.
+void testFilterNoClick()
+{
+    const double rate = 48000.0;
+    splitmix::dsp::CutFilter low, high;
+    low.prepare (rate, 1, splitmix::dsp::CutFilter::Type::lowCut);
+    high.prepare (rate, 1, splitmix::dsp::CutFilter::Type::highCut);
+
+    const int n = (int) rate * 4, block = 64;
+    juce::AudioBuffer<float> buf (1, block);
+    float last = 0.0f, worstJump = 0.0f, inputJump = 0.0f, prevIn = 0.0f;
+    for (int pos = 0; pos < n; pos += block)
+    {
+        // The knob swings from full high cut to full low cut and back, twice, in steps of one block.
+        const auto t = (float) pos / (float) n;
+        const auto knob = 100.0f * std::sin (t * 4.0f * juce::MathConstants<float>::pi);
+        for (int i = 0; i < block; ++i)
+        {
+            const auto x = 0.25f * std::sin (2.0f * juce::MathConstants<float>::pi * 300.0f * (float) (pos + i) / (float) rate);
+            inputJump = std::max (inputJump, std::abs (x - prevIn));
+            prevIn = x;
+            buf.setSample (0, i, x);
+        }
+        low.process (buf, 1, block, splitmix::filter::lowCutHz (knob), splitmix::filter::side (knob) > 0);
+        high.process (buf, 1, block, splitmix::filter::highCutHz (knob), splitmix::filter::side (knob) < 0);
+        for (int i = 0; i < block; ++i)
+        {
+            const auto y = buf.getSample (0, i);
+            if (pos + i > 0) worstJump = std::max (worstJump, std::abs (y - last));
+            last = y;
+        }
+    }
+    check (worstJump < 1.5f * inputJump, "the Filter swept through the middle and back never clicks (largest step "
+                                         + juce::String (worstJump, 4) + ", the sine's own " + juce::String (inputJump, 4) + ")");
+}
+
+// The levels for the bars, and the feed of the display.
+void testLayerPeaksAndScope()
+{
+    const double rate = 48000.0;
+    Engine e;
+    EngineParams p;
+    e.prepare (rate, 2, 2, p);
+    const auto in = pinkNoise ((int) rate, -18.0f);
+    const auto out = run (e, in, p);
+
+    const auto peaks = e.takeLayerPeaks();
+    check (peaks[0] > 0.01f && peaks[1] > 0.001f && peaks[2] > 0.0001f, "each layer reports its level for its bar ("
+           + juce::String (peaks[0], 3) + ", " + juce::String (peaks[1], 3) + ", " + juce::String (peaks[2], 4) + ")");
+    const auto again = e.takeLayerPeaks();
+    check (juce::exactlyEqual (again[0], 0.0f) && juce::exactlyEqual (again[1], 0.0f) && juce::exactlyEqual (again[2], 0.0f), "a layer's level starts again from 0 once it is taken");
+
+    const int count = 1024;
+    std::array<std::vector<float>, Engine::scopeLines> lines;
+    std::array<float*, Engine::scopeLines> dest {};
+    for (int k = 0; k < Engine::scopeLines; ++k) { lines[(size_t) k].assign ((size_t) count, 0.0f); dest[(size_t) k] = lines[(size_t) k].data(); }
+    const auto written = e.readScope (dest, count);
+    check (written == (juce::uint32) in.size(), "the display knows how many samples were written (" + juce::String ((int) written) + ")");
+
+    float worstOut = 0.0f, worstSum = 0.0f;
+    for (int i = 0; i < count; ++i)
+    {
+        const auto at = (size_t) (in.size() - count + i);
+        const auto mono = 0.5f * (out.main.l[at] + out.main.r[at]);
+        worstOut = std::max (worstOut, std::abs (lines[3][(size_t) i] - mono));
+        worstSum = std::max (worstSum, std::abs (lines[0][(size_t) i] + lines[1][(size_t) i] + lines[2][(size_t) i] - lines[3][(size_t) i]));
+    }
+    check (worstOut < 1.0e-6f, "the display's output line is the sound that goes out, in mono");
+    check (worstSum < 1.0e-4f, "the three layers on the display add up to the output (" + juce::String (worstSum, 7) + ")");
+
+    // Switched off, the amp's level falls to nothing.
+    p.ampOn = false;
+    run (e, pinkNoise ((int) (rate * 0.2), -18.0f, 3), p);
+    e.takeLayerPeaks();
+    run (e, pinkNoise ((int) (rate * 0.1), -18.0f, 4), p);
+    check (juce::exactlyEqual (e.takeLayerPeaks()[1], 0.0f), "a switched-off amp shows no level on its bar");
+}
 } // namespace
 
 int main()
@@ -613,6 +770,11 @@ int main()
     testMono();
     testStateNumbers();
     testOddRates();
+    testFilterMap();
+    for (auto rate : { 48000.0, 44100.0 })
+        testFilter (rate);
+    testFilterNoClick();
+    testLayerPeaksAndScope();
     testNoAllocationWhilePlaying();
 
     std::cout << "\nSUMMARY engine: " << checks << " checks, " << failures << " FAIL\n";

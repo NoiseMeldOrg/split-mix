@@ -1,4 +1,5 @@
 #include "RoomStage.h"
+#include "FilterMap.h"
 
 #include <cmath>
 
@@ -53,6 +54,8 @@ void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params)
     room.prepare (spec);
 
     tone.prepare (hostRate);
+    lowCut.prepare (hostRate, 2, dsp::CutFilter::Type::lowCut);
+    highCut.prepare (hostRate, 2, dsp::CutFilter::Type::highCut);
 }
 
 void RoomStage::takeNewRoom() noexcept
@@ -89,5 +92,9 @@ void RoomStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams
     room.process (juce::dsp::ProcessContextReplacing<float> (block));
 
     tone.process (io, 2, n, params.roomTone);
+
+    // The Filter, after the room: up is a low cut, down is a high cut, the middle is flat.
+    lowCut.process (io, 2, n, filter::lowCutHz (params.roomFilter), filter::side (params.roomFilter) > 0);
+    highCut.process (io, 2, n, filter::highCutHz (params.roomFilter), filter::side (params.roomFilter) < 0);
 }
 } // namespace splitmix

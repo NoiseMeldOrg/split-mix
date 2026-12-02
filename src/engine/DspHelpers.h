@@ -86,6 +86,75 @@ private:
     std::array<Biquad, 2> low, high;
 };
 
+// One half of the Filter knob (phase 3b): a 12 dB per octave cut with no resonance (a state
+// variable filter, Q 0.707). A high pass for a low cut, or a low pass for a high cut.
+// Its corner glides on a log scale, so a turn of the knob never zips. When the knob is in the
+// middle or on the other side, the cut is mixed out over 30 ms: flat is truly flat, and a move
+// through the middle never clicks. The filter keeps running, so it is warm when it mixes back in.
+class CutFilter
+{
+public:
+    enum class Type { lowCut, highCut };
+
+    // Message thread, audio stopped. Allocates (the filter's state per channel).
+    void prepare (double rate, int maxChannels, Type t)
+    {
+        sampleRate = rate;
+        type = t;
+        svf.prepare ({ rate, 512, (juce::uint32) maxChannels });
+        svf.setType (t == Type::lowCut ? juce::dsp::StateVariableTPTFilterType::highpass
+                                       : juce::dsp::StateVariableTPTFilterType::lowpass);
+        svf.setResonance (1.0f / juce::MathConstants<float>::sqrt2);
+        corner.reset (rate, 0.05);
+        corner.setCurrentAndTargetValue (safeHz (restHz(), rate));   // 20 kHz is too high for a low sample rate
+        svf.setCutoffFrequency (corner.getCurrentValue());
+        mix.reset (rate, 0.03);
+        mix.setCurrentAndTargetValue (0.0f);
+        svf.reset();
+    }
+
+    // Audio thread. hz: the corner the knob asks for. active: false in the middle or on the other side.
+    void process (juce::AudioBuffer<float>& io, int channels, int n, float hz, bool active) noexcept
+    {
+        corner.setTargetValue (safeHz (active ? hz : restHz(), sampleRate));
+        mix.setTargetValue (active ? 1.0f : 0.0f);
+
+        // Fully mixed out and resting: the sound passes untouched, and the filter still hears it.
+        const bool still = ! corner.isSmoothing() && ! mix.isSmoothing();
+        if (still)
+            svf.setCutoffFrequency (corner.getCurrentValue());
+
+        for (int i = 0; i < n; ++i)
+        {
+            if (! still && (i & 3) == 0)
+                svf.setCutoffFrequency (corner.getNextValue());
+            else if (! still)
+                corner.getNextValue();
+
+            const auto m = mix.getNextValue();
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                auto* d = io.getWritePointer (ch);
+                const auto filtered = svf.processSample (ch, d[i]);
+                d[i] += m * (filtered - d[i]);
+            }
+        }
+    }
+
+    float getCornerHz() const noexcept { return corner.getCurrentValue(); }
+    float getMix() const noexcept { return mix.getCurrentValue(); }
+
+private:
+    // Where the corner rests while the cut is mixed out: at the end of its range, where it does least.
+    float restHz() const noexcept { return type == Type::lowCut ? 20.0f : 20000.0f; }
+
+    double sampleRate = 48000.0;
+    Type type = Type::lowCut;
+    juce::dsp::StateVariableTPTFilter<float> svf;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> corner;
+    juce::SmoothedValue<float> mix;
+};
+
 // Simple K-weighting (ITU-R BS.1770 style): a high shelf and a high-pass. Good enough to
 // compare loudness between the input and the layers; not a full LUFS meter.
 struct KWeighting

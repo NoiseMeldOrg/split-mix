@@ -17,6 +17,7 @@ MixBar::MixBar (Ui& u, MixBars& g, int k) : Widget (u), group (g), layer (k)
 {
     margin = 32.0f;
     radius = 24.0f;
+    onMixScreen = true;
     helpKey = barHelp[k];
     setTitle (juce::String (layerNames[k]) + " level");   // the name a screen reader says
     setWantsKeyboardFocus (true);
@@ -37,15 +38,29 @@ bool MixBar::hitTest (int x, int y)
 
 void MixBar::paint (juce::Graphics& g)
 {
-    const auto& p = ui.pal();
+    const auto& p = pal();
     const auto b = box();
     const auto& colours = p.bar[(size_t) layer];
     const auto v = juce::jlimit (0.0f, 1.0f, level);
-
-    box::tile (g, ui.shadows(), p, b, radius, pressed);
-
     const auto t = track();
-    box::inset (g, ui.shadows(), p, t, 16.0f, 3.0f, 7.0f);
+
+    if (p.screen())
+    {
+        // On the Mix panel's screen: a dark key and a darker track, each with the screen's edge color.
+        g.setColour (p.edge);
+        g.fillRoundedRectangle (b, radius);
+        g.setColour (p.barKey);
+        g.fillRoundedRectangle (b.reduced (1.0f), radius - 1.0f);
+        g.setColour (p.edge);
+        g.fillRoundedRectangle (t, 16.0f);
+        g.setColour (p.barTrack);
+        g.fillRoundedRectangle (t.reduced (1.0f), 15.0f);
+    }
+    else
+    {
+        box::tile (g, ui.shadows(), p, b, radius, pressed);
+        box::inset (g, ui.shadows(), p, t, 16.0f, 3.0f, 7.0f);
+    }
 
     {
         juce::Path clip;
@@ -73,18 +88,39 @@ void MixBar::paint (juce::Graphics& g)
         }
         else if (h > 0.0f)
         {
-            if (look == Look::muted)
-                g.setColour (colours.muted);
-            else
-                g.setGradientFill ({ colours.bottom, fill.getX(), fill.getBottom(), colours.top, fill.getX(), fill.getY(), false });
+            // The pale part: the level you set. Gray while the layer is silent in the mix.
+            g.setColour (look == Look::muted ? p.muteFill : colours.set);
             g.fillRoundedRectangle (fill, 14.0f);
+
+            juce::Path fillShape;
+            fillShape.addRoundedRectangle (fill, 14.0f);
+            juce::Graphics::ScopedSaveState inFill (g);
+            g.reduceClipRegion (fillShape);
+
+            // The bright part: the layer's sound right now, as a share of the level.
+            const auto lit = fill.withTop (fill.getBottom() - juce::jlimit (0.0f, 1.0f, live) * fill.getHeight());
+            if (look == Look::playing && lit.getHeight() > 0.5f)
+            {
+                if (p.screen())
+                    box::glow (g, ui.shadows(), lit, 0.0f, 14.0f, colours.bottom);   // it glows in its color
+                g.setGradientFill ({ colours.bottom, lit.getX(), lit.getBottom(), colours.top, lit.getX(), lit.getY(), false });
+                g.fillRect (lit);
+            }
+
+            // The Screen style's bar is in pieces, like a row of lamps: 6 lit, 2 dark.
+            if (p.screen())
+            {
+                g.setColour (p.segmentGap);
+                for (auto y = fill.getBottom() - 8.0f; y > fill.getY() - 2.0f; y -= 8.0f)
+                    g.fillRect (fill.getX(), y, fill.getWidth(), 2.0f);
+            }
 
             g.setColour (colours.line);
             g.fillRoundedRectangle ({ fill.getX() + 10.0f, fill.getY() + 6.0f, fill.getWidth() - 20.0f, 3.0f }, 1.5f);
         }
     }
 
-    const auto iconColour = look == Look::off ? p.dim : look == Look::muted ? colours.muted : p.layer (layer);
+    const auto iconColour = look == Look::off ? p.dim : look == Look::muted ? colours.set : p.layer (layer);
     const juce::Rectangle<float> iconBox (b.getCentreX() - 26.0f, b.getY() + 10.0f, 52.0f, 52.0f);
     if (layer == cleanLayer)      icons::clean (g, iconBox, v, iconColour);
     else if (layer == ampLayer)   icons::amp (g, iconBox, v, iconColour);
@@ -146,6 +182,7 @@ MixBars::MixBars (Ui& u)
 
         // The name under the bar is a button: it opens the sheet for that layer.
         names[i] = std::make_unique<Button> (ui);
+        names[i]->onMixScreen = true;
         names[i]->radius = 12.0f;
         names[i]->helpKey = "lab";
         names[i]->setSlop (0.0f, 3.0f);
@@ -153,31 +190,33 @@ MixBars::MixBars (Ui& u)
         names[i]->onClick = [this, k] { ui.openSheet (Sheet::layer, juce::String (k)); };
         names[i]->onPaint = [this, k] (juce::Graphics& g, const Button& b)
         {
-            const auto& p = ui.pal();
+            const auto& p = b.pal();
             auto& params = ui.params();
             const auto area = b.box();
             const auto font = ui.fonts().text (14.0f, 500);
             const juce::String name (layerNames[k]);
 
-            // The name with a small arrow, then the value under it.
+            // The name with a small arrow, then the value under it (in a value window in the Screen style).
             const auto w = textWidth (font, name);
             const auto left = area.getCentreX() - (w + 4.0f + 10.0f) * 0.5f;
-            const auto top = area.getY() + 2.25f;
+            const auto top = area.getY() + 1.75f;
             drawText (g, font, p.ink, name, { left, top, w + 1.0f, 17.5f }, juce::Justification::centredLeft);
             icons::line (g, { left + w + 4.0f, top + 3.75f, 10.0f, 10.0f }, icons::Line::down, p.muted);
 
             const bool off = ! params.panelOn (k);
+            const bool silent = params.bypass.on() || ! params.audible (k);
             auto value = percentText (params.level[(size_t) k].norm());
             const auto pan = params.pan[(size_t) k].real();
             if (juce::roundToInt (pan) != 0)
                 value << ", " << valueText (control (id::cleanPan), pan);
-            drawText (g, ui.fonts().text (12.0f, off ? 600 : 400), off ? p.ink : p.muted, off ? juce::String ("Off") : value,
-                      { area.getX() - 10.0f, top + 18.5f, area.getWidth() + 20.0f, 15.0f });
+            drawValue (g, p, ui.fonts(), off ? juce::String ("Off") : value, { area.getX() - 10.0f, area.getY() + 25.3f, area.getWidth() + 20.0f, 15.0f },
+                       k, off ? ValueTone::strong : silent ? ValueTone::quiet : ValueTone::normal);
         };
 
         const auto toggleButton = [this, k] (bool isSolo)
         {
             auto b = std::make_unique<Button> (ui);
+            b->onMixScreen = true;
             b->radius = 22.0f;
             b->helpKey = isSolo ? "solo" : "mute";
             b->setTitle (juce::String (isSolo ? "Solo " : "Mute ") + layerNames[k]);
@@ -189,10 +228,10 @@ MixBars::MixBars (Ui& u)
             };
             b->onPaint = [this, k, isSolo] (juce::Graphics& g, const Button& self)
             {
-                const auto& p = ui.pal();
+                const auto& p = self.pal();
                 auto& params = ui.params();
-                const auto font = ui.fonts().text (12.0f, 500);
-                const juce::String text (isSolo ? "Solo" : "Mute");
+                const auto font = ui.fonts().text (14.0f, 600);
+                const juce::String text (isSolo ? "S" : "M");
                 const bool on = (isSolo ? params.solo : params.mute)[(size_t) k].on();
                 if (! on)
                     look::raisedText (g, ui, self, text, font, p.muted);
@@ -225,10 +264,11 @@ void MixBars::layout()
     {
         const auto i = (size_t) k;
         const auto x = 506.0f + 100.0f * (float) k;
-        bars[i]->place ({ x + 3.0f, 121.0f, 92.0f, 404.0f });
-        names[i]->place ({ x, 529.0f, 98.0f, 38.0f });
-        mutes[i]->place ({ x, 571.0f, 46.0f, 44.0f });
-        solos[i]->place ({ x + 52.0f, 571.0f, 46.0f, 44.0f });
+        bars[i]->place ({ x + 3.0f, 229.0f, 92.0f, 386.0f });
+        names[i]->place ({ x, 619.0f, 98.0f, 44.0f });
+        // M and S sit 4 points apart, so a pair reads as one; the pairs are 8 apart.
+        mutes[i]->place ({ x + 3.0f, 667.0f, 44.0f, 44.0f });
+        solos[i]->place ({ x + 51.0f, 667.0f, 44.0f, 44.0f });
     }
 }
 
@@ -256,7 +296,9 @@ void MixBars::refresh()
     // The names and the buttons are small. Redraw them when anything they show has changed.
     juce::String now;
     for (size_t k = 0; k < 3; ++k)
-        now << level[k].norm() << "|" << params.pan[k].real() << "|" << (int) params.mute[k].on() << (int) params.solo[k].on() << (int) params.panelOn ((int) k);
+        now << level[k].norm() << "|" << params.pan[k].real() << "|" << (int) params.mute[k].on() << (int) params.solo[k].on() << (int) params.panelOn ((int) k)
+            << (int) params.audible ((int) k);
+    now << (int) bypassed;
     static const juce::Identifier shownKey ("shown");
     for (size_t k = 0; k < 3; ++k)
     {
@@ -266,6 +308,29 @@ void MixBars::refresh()
             names[k]->repaint();
             mutes[k]->repaint();
             solos[k]->repaint();
+        }
+    }
+}
+
+void MixBars::setLive (std::array<float, 3> peaks)
+{
+    auto& params = ui.params();
+    for (int k = 0; k < 3; ++k)
+    {
+        const auto i = (size_t) k;
+        // Like a meter: up at once, down about 27 dB a second.
+        const auto now = juce::Decibels::gainToDecibels (peaks[i], -100.0f);
+        liveDb[i] = juce::jmax (now, liveDb[i] - 0.9f, -100.0f);
+
+        // Nothing while the layer is silent in the mix: muted, soloed out, off or bypassed.
+        const bool heard = params.panelOn (k) && params.audible (k) && ! params.bypass.on();
+        const auto v = heard ? juce::jlimit (0.0f, 1.0f, (liveDb[i] + 60.0f) / 60.0f) : 0.0f;
+
+        auto& bar = *bars[i];
+        if (std::abs (v - bar.live) > 0.004f)
+        {
+            bar.live = v;
+            bar.repaint (bar.track().expanded (16.0f).getSmallestIntegerContainer());   // the track, and the glow
         }
     }
 }

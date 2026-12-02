@@ -3,7 +3,8 @@
 #include "Icons.h"
 #include "Ui.h"
 
-// The parts the screen is made of: buttons, control tiles, meters and segmented choices.
+// The parts the screen is made of: buttons, control tiles, faders, meters, the display and
+// segmented choices.
 // Sizes and behavior follow `design/mockup/kit.css` and `design/mockup/kit.js`.
 
 namespace splitmix::ui
@@ -29,6 +30,11 @@ public:
 
     juce::String helpKey;
     float radius = 0.0f;
+
+    // The colors for this part. In the Screen style the Mix panel is a dark screen, and the
+    // parts on it (the bars, their names, M and S, Level match) use its colors.
+    const Palette& pal() const;
+    bool onMixScreen = false;
 
     // The invisible area around a small control that still takes a touch.
     void setSlop (float x, float y) { slopX = x; slopY = y; }
@@ -133,33 +139,118 @@ private:
     juce::Time lastTap;
 };
 
-// Draws the icon of a control at a value.
-void drawControlIcon (juce::Graphics&, juce::Rectangle<float>, const Control&, float norm, int choice, juce::Colour);
+// Draws the icon of a control at a value (norm: 0 to 1; real: in plain units).
+void drawControlIcon (juce::Graphics&, juce::Rectangle<float>, const Control&, float norm, float real, int choice, juce::Colour);
+
+//==============================================================================
+// Input or Output: a slim fader beside its meter (phase 3b). Only the track takes a touch,
+// plus 12 points above it. Unlike a mix bar, a touch never jumps the level: the fader moves
+// with the finger from where it is, so a tap can never make the sound suddenly loud.
+// A right click opens its sheet; so does the name under it (a Button the screen makes).
+class Fader final : public Widget
+{
+public:
+    // `colourLayer`: cleanLayer for Input (green), -1 for Output (the text color).
+    Fader (Ui&, const juce::String& paramId, int colourLayer);
+
+    juce::Rectangle<float> track() const;     // in this part's own coordinates
+    bool hitTest (int x, int y) override;
+    bool helpContains (juce::Point<float> local) const override { return box().contains (local); }
+
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+private:
+    void showBubble();
+
+    const Control& info;
+    Param param;
+    int colourLayer;
+    float shown = -1.0f;
+    bool pressed = false;
+    float startY = 0.0f, startValue = 0.0f;
+};
 
 //==============================================================================
 // A level meter with a clip light: one bar for a mono sound, two for stereo.
-// A tap anywhere on it clears the clip light.
+// Green, then yellow from -12 dB, then red from -3 dB, on a scale of -60 to +6 dB. A line
+// holds the loudest moment for 1.4 seconds, then falls 30 dB a second; the number under the
+// column shows it. A tap anywhere on the meter clears the clip light.
 class Meter final : public Widget
 {
 public:
     explicit Meter (Ui&);
 
+    static constexpr float yellowDb = -12.0f, redDb = -3.0f;
+    static constexpr int holdTicks = 42;      // 1.4 s at 30 updates a second
+
     // New peak levels as plain gain (1 = full scale), from the screen's timer.
     void push (float left, float right, int numChannels);
     bool isClipped() const noexcept { return clipped; }
     void clearClip();
+    float getPeakLineDb() const noexcept { return juce::jmax (peak[0], channels > 1 ? peak[1] : -100.0f); }
+    const juce::String& getReading() const noexcept { return reading; }
+
+    // Where the held peak's number sits, centred on `centreX`, its 15 point line at `lineY`
+    // (both in the parent's coordinates). Call after place().
+    void setReadingPlace (float centreX, float lineY);
+    int valueLayer = -1;    // the color of its number in a value window: cleanLayer for In
 
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
 
 private:
-    std::array<float, 2> db { -100.0f, -100.0f };
-    float held = -100.0f;
-    int holdTicks = 0;
+    juce::Rectangle<float> readingArea() const;
+
+    std::array<float, 2> db { -100.0f, -100.0f }, peak { -100.0f, -100.0f };
+    std::array<int, 2> hold { 0, 0 };
     int channels = 2;
     bool clipped = false;
     juce::String reading;
+    juce::Point<float> readingAt;   // in the parent's coordinates
+};
+
+//==============================================================================
+// The display across the top (phase 3b). Scope: each layer's wave as it is heard in the mix,
+// in its color, and the sound going out. Blend: the last 8 seconds of the output, split into
+// the three layers. A tap switches.
+class Display final : public Widget
+{
+public:
+    explicit Display (Ui&);
+
+    enum class View { scope, blend };
+    View getView() const noexcept { return view; }
+    void setView (View);
+
+    static constexpr int feedSamples = 2048;   // read from the engine on each update
+    static constexpr int historySize = 240;    // 8 seconds at 30 updates a second
+
+    // From the screen's timer: reads the engine's feed and keeps the blend history.
+    void update();
+    // The loudest sample of each layer, as heard, in the newest update (for the logo's waves).
+    std::array<float, 3> getLayerPeaks() const noexcept { return newestPeaks; }
+
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+private:
+    void paintScope (juce::Graphics&, juce::Rectangle<float>);
+    void paintBlend (juce::Graphics&, juce::Rectangle<float>);
+
+    View view = View::scope;
+    std::array<std::vector<float>, 4> lines;
+    juce::uint32 lastWritten = 0;
+    bool haveRead = false, showingSound = false;
+    std::array<float, 3> newestPeaks {};
+    std::vector<std::array<float, 3>> history;   // RMS of Clean, Amp, Room as heard, oldest first
 };
 
 //==============================================================================

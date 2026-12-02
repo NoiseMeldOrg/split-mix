@@ -224,8 +224,56 @@ void ShadowCache::drawInner (juce::Graphics& g, juce::Rectangle<float> b, float 
 //==============================================================================
 namespace box
 {
+namespace
+{
+// Screen: a flat shape with a 1 pt edge all round and a 1 pt light line along its top
+// (CSS: inset 0 1px 0 edgeHi, inset 0 0 0 1px edge).
+void edged (juce::Graphics& g, juce::Rectangle<float> b, float radius, juce::Colour fill, juce::Colour edge, juce::Colour top)
+{
+    const auto r = juce::jmin (radius, b.getHeight() * 0.5f, b.getWidth() * 0.5f);
+    g.setColour (top);
+    g.fillRoundedRectangle (b, r);
+    g.setColour (edge);
+    g.fillRoundedRectangle (b.withTrimmedTop (1.0f), r);
+    g.setColour (fill);
+    g.fillRoundedRectangle (b.reduced (1.0f), juce::jmax (0.0f, r - 1.0f));
+}
+
+// Screen: a key that sits on a 2 pt lip. Pressed, it sinks onto the lip.
+void key (juce::Graphics& g, const Palette& p, juce::Rectangle<float> b, float radius, bool pressed)
+{
+    if (pressed)
+    {
+        const auto k = b.translated (0.0f, 2.0f);
+        g.setColour (p.edge);
+        g.fillRoundedRectangle (k, radius);
+        g.setColour (p.tile);
+        g.fillRoundedRectangle (k.reduced (1.0f), juce::jmax (0.0f, radius - 1.0f));
+        return;
+    }
+    g.setColour (p.lip);
+    g.fillRoundedRectangle (b.translated (0.0f, 2.0f), radius);
+    edged (g, b, radius, p.tile, p.edge, p.edgeHi);
+}
+
+// Screen: a groove pressed into the panel: a 1 pt edge, and a second dark line along the top.
+void groove (juce::Graphics& g, const Palette& p, juce::Rectangle<float> b, float radius)
+{
+    const auto r = juce::jmin (radius, b.getHeight() * 0.5f, b.getWidth() * 0.5f);
+    g.setColour (p.edge);
+    g.fillRoundedRectangle (b, r);
+    g.setColour (p.well);
+    g.fillRoundedRectangle ({ b.getX() + 1.0f, b.getY() + 2.0f, b.getWidth() - 2.0f, b.getHeight() - 3.0f }, juce::jmax (0.0f, r - 1.0f));
+}
+} // namespace
+
 void tile (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangle<float> b, float radius, bool pressed)
 {
+    if (p.screen())
+    {
+        key (g, p, b, radius, pressed);
+        return;
+    }
     if (! pressed)
         c.drawOuter (g, b, radius, { { 7.0f, 7.0f, 16.0f, p.lo }, { -7.0f, -7.0f, 16.0f, p.hi } });
     g.setColour (p.tile);
@@ -236,6 +284,11 @@ void tile (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangle<
 
 void raised (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangle<float> b, float radius, bool pressed)
 {
+    if (p.screen())
+    {
+        key (g, p, b, radius, pressed);
+        return;
+    }
     if (! pressed)
         c.drawOuter (g, b, radius, { { 3.0f, 3.0f, 8.0f, p.lo }, { -3.0f, -3.0f, 8.0f, p.hi } });
     g.setColour (p.tile);
@@ -246,6 +299,11 @@ void raised (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangl
 
 void chip (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangle<float> b, float radius)
 {
+    if (p.screen())
+    {
+        key (g, p, b, radius, false);
+        return;
+    }
     c.drawOuter (g, b, radius, { { 2.0f, 2.0f, 6.0f, p.lo }, { -2.0f, -2.0f, 6.0f, p.hi } });
     g.setColour (p.tile);
     g.fillRoundedRectangle (b, radius);
@@ -253,13 +311,71 @@ void chip (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangle<
 
 void inset (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangle<float> b, float radius, float depth, float blur)
 {
+    if (p.screen())
+    {
+        groove (g, p, b, radius);
+        return;
+    }
     c.drawInner (g, b, radius, { { depth, depth, blur, p.ilo }, { -depth, -depth, blur, p.ihi } });
+}
+
+void panel (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangle<float> b, float radius)
+{
+    if (p.screen())
+    {
+        edged (g, b, radius, p.panel, p.edge, p.edgeHi);
+        return;
+    }
+    // Soft: the panel is pressed into the surface, with a faint line round it.
+    c.drawInner (g, b, radius, { { 2.0f, 2.0f, 6.0f, p.ilo }, { -2.0f, -2.0f, 6.0f, p.ihi } });
+    g.setColour (p.line);
+    g.drawRoundedRectangle (b.reduced (0.5f), radius - 0.5f, 1.0f);
+}
+
+void darkScreen (juce::Graphics& g, ShadowCache& c, const Palette& outer, juce::Colour fill, juce::Colour edge, juce::Rectangle<float> b, float radius)
+{
+    if (outer.screen())
+    {
+        // A dark screen set into the body: a 1 pt light line under it, a dark edge, and a 2 pt
+        // dark line along the top inside (CSS: inset 0 2px 0 edge, inset 0 0 0 1px edge, 0 1px 0 hi).
+        g.setColour (outer.edgeHi);
+        g.fillRoundedRectangle (b.translated (0.0f, 1.0f), radius);
+        g.setColour (edge);
+        g.fillRoundedRectangle (b, radius);
+        g.setColour (fill);
+        g.fillRoundedRectangle ({ b.getX() + 1.0f, b.getY() + 2.0f, b.getWidth() - 2.0f, b.getHeight() - 3.0f }, juce::jmax (0.0f, radius - 1.0f));
+        return;
+    }
+    // Soft: a dark screen pressed deep into the surface.
+    g.setColour (fill);
+    g.fillRoundedRectangle (b, radius);
+    c.drawInner (g, b, radius, { { 3.0f, 3.0f, 10.0f, juce::Colour::fromFloatRGBA (0.0f, 0.0f, 0.0f, 0.7f) },
+                                 { -2.0f, -2.0f, 6.0f, juce::Colour::fromFloatRGBA (1.0f, 1.0f, 1.0f, 0.07f) } });
+}
+
+void glow (juce::Graphics& g, ShadowCache& c, juce::Rectangle<float> b, float radius, float blur, juce::Colour colour)
+{
+    c.drawOuter (g, b, radius, { { 0.0f, 0.0f, blur, colour } });
 }
 
 void toggle (juce::Graphics& g, ShadowCache& c, const Palette& p, juce::Rectangle<float> b, bool on, juce::Colour knobWhenOn)
 {
     inset (g, c, p, b, b.getHeight() * 0.5f, 2.0f, 4.0f);
     const juce::Rectangle<float> knob (b.getX() + (on ? 27.0f : 3.0f), b.getY() + 3.0f, 24.0f, 24.0f);
+    if (p.screen())
+    {
+        if (on)
+        {
+            glow (g, c, knob, 12.0f, 8.0f, knobWhenOn);   // a lit knob glows in its color
+            g.setColour (knobWhenOn);
+            g.fillEllipse (knob);
+        }
+        else
+        {
+            edged (g, knob, 12.0f, p.tile, p.edge, p.edgeHi);
+        }
+        return;
+    }
     c.drawOuter (g, knob, 12.0f, { { 2.0f, 2.0f, 5.0f, p.lo } });
     g.setColour (on ? knobWhenOn : p.tile);
     g.fillEllipse (knob);

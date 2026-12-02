@@ -13,11 +13,17 @@
 //   with an old hint can land in the middle and shift the others.
 // - getNumPrograms() stays 1. With more, the VST3 adds a "Program" parameter to this list.
 // - A choice list never loses or reorders an item. A new item goes at the end.
+//
+// ONE EXCEPTION, made before any release (phase 3b, 2026-12-02, Michael's yes): "Amp low cut"
+// (amp_low_cut) became "Amp filter" (amp_filter), in the same place, with a new range. No version
+// had shipped, so no saved automation used it. The rules above hold for everything after it.
 
 namespace splitmix::params
 {
 // Version hint for every parameter made in phase 1. A parameter added later gets a higher number.
 inline constexpr int firstVersion = 1;
+// Version hint for the parameters added in phase 3b (Room filter).
+inline constexpr int phase3bVersion = 2;
 
 namespace id
 {
@@ -42,7 +48,7 @@ namespace id
     inline constexpr const char* bypass       = "bypass";
     inline constexpr const char* ampOn        = "amp_on";
     inline constexpr const char* roomOn       = "room_on";
-    inline constexpr const char* ampLowCut    = "amp_low_cut";
+    inline constexpr const char* ampFilter    = "amp_filter";
     inline constexpr const char* ampDrive     = "amp_drive";
     inline constexpr const char* ampTone      = "amp_tone";
     inline constexpr const char* ampCab       = "amp_cab";
@@ -55,6 +61,7 @@ namespace id
     inline constexpr const char* roomFlip     = "room_flip";
     inline constexpr const char* roomModel    = "room_model";
     inline constexpr const char* roomHears    = "room_hears";
+    inline constexpr const char* roomFilter   = "room_filter";   // phase 3b, at the end
     // amp_knob_1 to amp_knob_8 and room_knob_1 to room_knob_8 come from knobId().
 }
 
@@ -69,8 +76,8 @@ juce::StringArray ampModelChoices();  // the six built-in amps
 juce::StringArray roomModelChoices(); // the six built-in rooms
 juce::StringArray roomHearsChoices(); // Amp, Amp and clean
 
-// Low cut: the bottom of the range means Off.
-inline constexpr float lowCutOffHz = 20.0f;
+// The Filter's corner frequency as the tile shows it ("110 Hz", "1.8 kHz"). The knob runs from -100 to +100.
+juce::String filterHzText (float knob);
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 

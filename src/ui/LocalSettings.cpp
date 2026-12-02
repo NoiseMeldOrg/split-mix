@@ -44,6 +44,19 @@ void LocalSettings::setTheme (Theme t)
     sendSynchronousChangeMessage();   // always called on the message thread
 }
 
+Style LocalSettings::getStyle() const
+{
+    return file->getValue ("style", "screen") == "soft" ? Style::soft : Style::screen;
+}
+
+void LocalSettings::setStyle (Style s)
+{
+    if (s == getStyle())
+        return;
+    file->setValue ("style", s == Style::soft ? "soft" : "screen");
+    sendSynchronousChangeMessage();   // always called on the message thread
+}
+
 float LocalSettings::getWindowScale() const
 {
     return juce::jlimit (0.75f, 2.0f, (float) file->getDoubleValue ("windowScale", 1.0));
