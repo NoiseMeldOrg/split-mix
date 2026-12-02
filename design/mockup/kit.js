@@ -3,6 +3,18 @@ const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const f1=n=>n.toFixed(1);
 const sv=inner=>`<svg viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 const NM='__NM_LOGO__';
+/* The window at 100%. The display across the top adds 108 to the 628 of phase 3. */
+const WIN_W=960, WIN_H=736;
+
+/* The Filter, one knob like a DJ filter. The middle (a small dead zone) is flat.
+   Above it, a low cut from 20 to 500 Hz. Below it, a high cut from 20 kHz down to 1 kHz. */
+const F_DEAD=0.04;
+const fSide=v=>{const t=(v-0.5)*2; return Math.abs(t)<F_DEAD?0:t>0?1:-1;};
+const fAmt=v=>clamp((Math.abs((v-0.5)*2)-F_DEAD)/(1-F_DEAD));
+const filtText=v=>{ const s=fSide(v); if(!s) return 'Off'; const a=fAmt(v);
+  if(s>0){ const hz=20*Math.pow(25,a); return (hz<100?Math.round(hz):Math.round(hz/5)*5)+' Hz'; }
+  const hz=20000*Math.pow(1/20,a); return hz>=9950?Math.round(hz/1000)+' kHz':(hz/1000).toFixed(1)+' kHz'; };
+const filtName=v=>{const s=fSide(v); return !s?'Filter':s>0?'Low cut':'High cut';};
 
 /* Icons. Each one redraws from its value, 0 to 1, and keeps changing over the whole range. */
 const IC={
@@ -66,11 +78,16 @@ const IC={
     if(n===4) s+=`<path d="M30 50 L38 36 L46 62 L54 40 L62 58 L70 50" stroke="${col}" stroke-width="4"/>`;
     return sv(s);
   },
-  lowcut(v,col='var(--ink)'){
-    /* What is left of the sound from low notes (left) to high notes (right). The cut moves right as the value rises. */
-    if(v<=0.001) return sv(`<line x1="12" y1="40" x2="88" y2="40" stroke="${col}" stroke-width="4.5"/>`);
-    const x=24+44*v;
-    return sv(`<line x1="12" y1="40" x2="${f1(x)}" y2="40" stroke="${col}" stroke-width="2" opacity=".3" stroke-dasharray="3 6"/><path d="M${f1(x-14)} 80 C ${f1(x-4)} 80, ${f1(x-6)} 40, ${f1(x+10)} 40 L 88 40" stroke="${col}" stroke-width="4.5"/>`);
+  filt(v,col='var(--ink)'){
+    /* What is left of the sound from low notes (left) to high notes (right).
+       The middle is flat. Above it a low cut moves right; below it a high cut moves left. */
+    const s=fSide(v);
+    if(!s) return sv(`<line x1="12" y1="40" x2="88" y2="40" stroke="${col}" stroke-width="4.5"/><circle cx="50" cy="40" r="5" fill="${col}"/>`);
+    const a=fAmt(v);
+    if(s>0){ const x=24+44*a;
+      return sv(`<line x1="12" y1="40" x2="${f1(x)}" y2="40" stroke="${col}" stroke-width="2" opacity=".3" stroke-dasharray="3 6"/><path d="M${f1(x-14)} 80 C ${f1(x-4)} 80, ${f1(x-6)} 40, ${f1(x+10)} 40 L 88 40" stroke="${col}" stroke-width="4.5"/>`); }
+    const x=76-44*a;
+    return sv(`<line x1="${f1(x)}" y1="40" x2="88" y2="40" stroke="${col}" stroke-width="2" opacity=".3" stroke-dasharray="3 6"/><path d="M12 40 L ${f1(x-10)} 40 C ${f1(x+6)} 40, ${f1(x+4)} 80, ${f1(x+14)} 80" stroke="${col}" stroke-width="4.5"/>`);
   },
   decay(v,col='var(--ink)'){
     /* The room's tail. It takes longer to fall as the value rises. */
@@ -123,25 +140,25 @@ const fmtDb=d=>d<-80?'Silent':(d>0.05?'+':'')+(Math.abs(d)<0.05?'0.0':d.toFixed(
 const inDb=v=>-24+48*v, outDbOf=v=>-24+36*v;
 const toneText=v=>{const n=Math.round((v-0.5)*200); return n===0?'Flat':n>0?'Bright '+n:'Dark '+(-n);};
 const distText=v=>{const ms=Math.round(v*60), m=ms*0.343; return (m<10?m.toFixed(1):Math.round(m))+' m, '+ms+' ms';};
-const cutText=v=>{ if(v<=0.001) return 'Off'; const hz=20*Math.pow(25,v); return (hz<100?Math.round(hz):Math.round(hz/5)*5)+' Hz'; };
 const panText=v=>{const n=Math.round(Math.abs(v)*100); return n===0?'Center':(v<0?'Left ':'Right ')+n;};
 const widText=v=>{const n=Math.round(v*100); return n===0?'Mono':n+'%';};
 const builtin=(k,i)=>({src:'builtin',i,name:B[k][i].name,note:B[k][i].note,lat:0,on:true,state:'loaded'});
 
 /* Every tile: its label, its icon, its value text, its default and one small step. */
 const T={
-  input:{label:'Input',icon:v=>IC.inp(v),text:v=>fmtDb(inDb(v)),def:.5,fine:0.5/48},
+  input:{label:'Input',icon:v=>IC.inp(v,'var(--clean)'),text:v=>fmtDb(inDb(v)),def:.5,fine:0.5/48},
   output:{label:'Output',icon:v=>IC.out(v),text:v=>fmtDb(outDbOf(v)),def:2/3,fine:0.5/36},
-  lowcut:{label:'Low cut',aria:'Amp low cut',icon:v=>IC.lowcut(v,'var(--amp)'),text:cutText,def:0,fine:.02},
+  afilt:{label:'Filter',name:filtName,aria:'Amp filter',icon:v=>IC.filt(v,'var(--amp)'),text:filtText,def:.5,fine:.01},
   drive:{label:'Drive',aria:'Amp drive',icon:v=>IC.drive(v,'var(--amp)'),text:v=>fmtDb(inDb(v)),def:.5,fine:0.5/48},
   atone:{label:'Tone',aria:'Amp tone',icon:v=>IC.tilt(v,'var(--amp)'),text:toneText,def:.5,fine:.01},
   cab:{label:'Cab',aria:'Cabinet',steps:4,icon:v=>IC.cab(Math.round(v*3),'var(--amp)'),text:v=>CABS[Math.round(v*3)][0],def:2/3,fine:1/3},
   size:{label:'Size',aria:'Room size',icon:v=>IC.decay(v,'var(--room-line)'),text:fmtPct,def:.5,fine:.01},
   dist:{label:'Distance',aria:'Room distance',icon:v=>IC.dist(v,'var(--room-line)'),text:distText,def:.15,fine:1/60},
-  rtone:{label:'Tone',aria:'Room tone',icon:v=>IC.tilt(v,'var(--room-line)'),text:toneText,def:.5,fine:.01}
+  rtone:{label:'Tone',aria:'Room tone',icon:v=>IC.tilt(v,'var(--room-line)'),text:toneText,def:.5,fine:.01},
+  rfilt:{label:'Filter',name:filtName,aria:'Room filter',icon:v=>IC.filt(v,'var(--room-line)'),text:filtText,def:.5,fine:.01}
 };
 const DEF={clean:.7,amp:.6,room:.35};
-const UNIT={amp:{title:'Amp',tiles:['lowcut','drive','atone','cab'],pick:'Choose an amp',what:'amp'},room:{title:'Room',tiles:['size','dist','rtone'],pick:'Choose a room',what:'room'}};
+const UNIT={amp:{title:'Amp',tiles:['afilt','drive','atone','cab'],pick:'Choose an amp',what:'amp'},room:{title:'Room',tiles:['rfilt','size','dist','rtone'],pick:'Choose a room',what:'room'}};
 const ALLKEYS=KEYS.concat(Object.keys(T),['pan_clean','pan_amp','pan_room','wid_clean','wid_amp','wid_room']);
 
 /* What each thing does, in one or two plain sentences. Help mode shows these. */
@@ -157,8 +174,9 @@ const H={
   byp:'Bypass. Off lets the sound pass through unchanged. It stays in time, and it does not click.',
   input:'Input trims the level of the whole plugin, before the sound splits three ways. Level match never changes it.',
   output:'Output is the last volume, after Level match.',
-  inm:'The level coming in, after Input. It shows one bar for a mono sound and two for stereo. The light turns red when the level is too hot. Tap the meter to clear it.',
-  outm:'The level going out. The light turns red when the level is too hot. Tap the meter to clear it.',
+  inm:'The level coming in, after Input. Green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number shows it. One bar for a mono sound, two for stereo. The light stays red after a clip: tap the meter to clear it.',
+  outm:'The level going out. Green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number shows it. The light stays red after a clip: tap the meter to clear it.',
+  band:'The display. Scope shows the wave of each layer and, in white, the sound going out. Blend shows the last 8 seconds, split into the three layers. Tap to switch.',
   pwr_amp:'Turns the amp off or on. With the amp off, the room hears the clean sound.',
   pwr_room:'Turns the room off or on.',
   flip_amp:'Flip turns the amp sound upside down. Try it when the blend with Clean sounds thin or hollow.',
@@ -167,18 +185,19 @@ const H={
   name_room:'The room. Tap to choose a built-in room, your own reverb plugin or a room file.',
   step:'Steps to the next built-in sound.',
   open:"Opens the plugin's own window.",
-  lowcut:'Low cut removes the bass before the amp. The amp stays tight, and the Clean layer carries the low end.',
+  afilt:'Filter. Turn it up to cut the lows before the amp, so the amp stays tight. Turn it down to cut the highs after the amp, to tame its fizz. The middle is off.',
   drive:'Drive sets how hard the sound hits the amp. More gives more crunch. The clean sound does not change.',
   atone:'Tone makes the amp layer darker or brighter.',
   cab:'Cab is the speaker cabinet after the amp. Tap to step. Press and hold to load your own cab file.',
   size:'Size sets how long the room rings.',
   dist:'Distance moves the microphone away from the amp.',
   rtone:'Tone makes the room layer darker or brighter.',
+  rfilt:'Filter. Turn it up to cut the lows of the room, or down to cut its highs. The middle is off.',
   feed:'What the room hears. It hears the amp before the Amp bar (pre-fader). Tap to add the clean sound.',
   match:'Level match keeps the mix as loud as the input while you move the bars and the amp controls. The number shows what it adds.',
-  bar_clean:'How much clean synth is in the mix. Touch to set. Slide sideways across the bars to set all three.',
-  bar_amp:'How much amp is in the mix. Touch to set. Slide sideways across the bars to set all three.',
-  bar_room:'How much room is in the mix. Touch to set. Slide sideways across the bars to set all three.',
+  bar_clean:'How much clean synth is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
+  bar_amp:'How much amp is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
+  bar_room:'How much room is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
   mute:'Mute takes this layer out of the mix. The layer keeps running, so the room still hears a muted amp.',
   solo:'Solo plays only this layer, at its real level in the mix. You can solo more than one.',
   lab:'Tap for exact steps, pan, width, reset and MIDI learn for this layer.'
@@ -192,7 +211,7 @@ function initState(){
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',chIn:2,chOut:2,
     slots:{amp:builtin('amp',0),room:builtin('room',0)},ampStereo:false,cabFile:null,cabFromFile:false,cabKeep:null,
     presets:FACTORY.map(p=>({name:p[0],own:p[1]})),preset:0,dirty:{},
-    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,
+    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'soft',view:'scope',
     midi:{},learn:null,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
     scan:false,q:''};
   Object.keys(T).forEach(k=>S[k]=T[k].def);
@@ -202,8 +221,10 @@ function initState(){
 const SOUND=['lv','pan','wid','mute','solo','flip','match','feed','ampStereo','slots','cabFile','cabFromFile','cabKeep'].concat(Object.keys(T));
 
 const tileText=(k,S)=>k==='cab'&&S.cabFromFile?'File':T[k].text(S[k]);
-const ctlTpl=(k,live)=>`<div class="ctl" data-k="${k}"><div class="tile" data-help="${k}" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].aria||T[k].label}"><div class="ic"></div><div class="bub"></div></div><div class="lab">${T[k].label}<small></small></div></div>`;
+const ctlTpl=(k,live)=>`<div class="ctl" data-k="${k}"><div class="tile" data-help="${k}" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].aria||T[k].label}"><div class="ic"></div><div class="bub"></div></div><div class="lab"><span class="ln">${T[k].label}</span><small></small></div></div>`;
 function paintCtl(c,S,note){const k=c.dataset.k, t=note||tileText(k,S);
+  /* The Filter's name follows its side: Filter in the middle, Low cut above it, High cut below it. */
+  if(T[k].name) c.querySelector('.ln').textContent=T[k].name(S[k]);
   c.querySelector('.ic').innerHTML=k==='cab'&&S.cabFromFile?IC.cab(4,'var(--amp)'):T[k].icon(S[k]);
   c.querySelector('small').textContent=t; c.querySelector('.tile').setAttribute('aria-valuetext',t);}
 
@@ -228,6 +249,122 @@ function paintUnit(u,S){const k=u.dataset.s, s=S.slots[k], ok=s.state==='loaded'
     paintCtl(c,S,inPlugin?'In plugin':null); c.classList.toggle('dis',inPlugin);});
 }
 
+/* ---------- A made-up sound ----------
+   No audio plays in these pages. This stand-in drives the meters, the live part of the bars,
+   the logo's waves and the display, so the look can be judged while "sound" moves. */
+const PAT=[1,0,0,.6,0,0,.8,0,.9,0,0,.5,0,.7,0,0,1,0,.6,0,0,.8,0,0,.9,0,0,0,0,0,0,0], STEP=0.15;
+function env(t){ const n=Math.floor(t/STEP); let v=0;
+  for(let j=0;j<12;j++){ const i=n-j, vel=PAT[((i%32)+32)%32]; if(!vel) continue;
+    const d=t-i*STEP, a=d<0.008?d/0.008:Math.exp(-(d-0.008)/0.30); if(vel*a>v) v=vel*a; }
+  return v; }
+const dbOf=a=>20*Math.log10(Math.max(a,1e-5));
+const cw=(p,t)=>0.62*Math.sin(2*Math.PI*p)+0.26*Math.sin(4*Math.PI*p+0.6+0.5*Math.sin(t*0.9))+0.12*Math.sin(6*Math.PI*p+t*0.6);
+const aw=(p,t,k)=>Math.tanh(k*cw(p,t))/Math.tanh(k);
+const rw=(p,t)=>0.5*cw(p-0.11-0.03*Math.sin(t*0.7),t-0.2)+0.33*cw(p-0.29+0.04*Math.sin(t*0.5),t-0.5)+0.22*cw(p-0.47,t-0.9);
+/* How much a Filter takes away from a layer's level, roughly. */
+const fCut=v=>fSide(v)?0.55*fAmt(v):0;
+
+function newSound(){ return {er:0,pIn:0.02,pFull:0.02,g:1,lc:0,la:0,lr:0,k:3,
+  m:{in:[-90,-90],out:[-90,-90]},pk:{in:[-90,-90],out:[-90,-90]},pt:{in:[0,0],out:[0,0]},
+  live:{clean:0,amp:0,room:0},hist:[]}; }
+
+function tickSound(S,st,t,dt){
+  const on=k=>k==='clean'||(S.slots[k].on&&S.slots[k].state==='loaded');
+  const anySolo=S.solo.clean||S.solo.amp||S.solo.room;
+  const aud=k=>on(k)&&!S.mute[k]&&(!anySolo||S.solo[k])?1:0;
+  const inG=Math.pow(10,inDb(S.input)/20), drG=Math.pow(10,inDb(S.drive)/20), outG=Math.pow(10,outDbOf(S.output)/20);
+  const e=0.42*env(t)*inG;
+  const ea=on('amp')?0.5*Math.tanh(3*e*drG)*(1-fCut(S.afilt)):0;
+  const src=on('amp')?ea+(S.feed?e:0):e;
+  const tgt=on('room')?0.8*src*(1-fCut(S.rfilt)):0, rel=0.25+1.6*S.size;
+  st.er+=(tgt-st.er)*Math.min(1,dt/(tgt>st.er?0.03:rel));
+  st.k=2+8*clamp(S.drive*1.2);
+  /* Level match looks at the whole mix and holds still for Mute and Solo. */
+  const full=Math.pow(e*S.lv.clean,2)+Math.pow(ea*S.lv.amp,2)+Math.pow(st.er*S.lv.room,2);
+  const kk=Math.min(1,dt/1.5); st.pIn+=(e*e-st.pIn)*kk; st.pFull+=(full-st.pFull)*kk;
+  const g=S.bypass?1:(S.match?clamp(Math.sqrt(st.pIn/Math.max(st.pFull,1e-7)),0.2,6):1)*outG;
+  st.g+=(g-st.g)*Math.min(1,dt/0.08);
+  if(S.bypass){ st.lc=e; st.la=0; st.lr=0; }
+  else { st.lc=e*S.lv.clean*aud('clean')*st.g; st.la=ea*S.lv.amp*aud('amp')*st.g; st.lr=st.er*S.lv.room*aud('room')*st.g; }
+  const o=Math.sqrt(st.lc*st.lc+st.la*st.la+st.lr*st.lr);
+  const fall=(m,x)=>Math.max(x,m-26*dt);
+  /* The peak line holds for 1.4 seconds, then falls 30 dB a second. */
+  const hold=(key,i)=>{ const m=st.m[key], pk=st.pk[key], tt=st.pt[key];
+    if(m[i]>=pk[i]){pk[i]=m[i]; tt[i]=t;} else if(t-tt[i]>1.4) pk[i]=Math.max(m[i],pk[i]-30*dt); };
+  for(let i=0;i<2;i++){
+    st.m.in[i]=fall(st.m.in[i],dbOf(e)-(i?0.9:0)); st.m.out[i]=fall(st.m.out[i],dbOf(o)-(i?0.7:0));
+    hold('in',i); hold('out',i); }
+  /* Each bar's live part: the layer's own level, before its bar. Nothing while it is silent in the mix. */
+  const lv={clean:e/(0.42*Math.max(inG,.05)), amp:ea/0.45, room:st.er/0.36};
+  KEYS.forEach(k=>{ const x=S.bypass||!aud(k)?0:clamp(lv[k]); st.live[k]+=(x-st.live[k])*Math.min(1,dt/(x>st.live[k]?0.02:0.12)); });
+  st.hist.push({c:st.lc,a:st.la,r:st.lr,j:0.8+0.2*Math.sin(t*37.1)}); if(st.hist.length>520) st.hist.shift();
+}
+/* A still page shows nine seconds of made-up sound, always the same nine. */
+function warmSound(S,snd){ snd.st=newSound(); for(let i=0;i<520;i++) tickSound(S,snd.st,1+i/60,1/60); snd.t=1+520/60; }
+
+/* The display's colors come from the style and the theme, in kit.css. */
+function bandColors(root){ const cs=getComputedStyle(root), g=n=>cs.getPropertyValue(n).trim();
+  return {grid:g('--scr-grid'),clean:g('--scr-clean'),amp:g('--scr-amp'),room:g('--scr-room'),out:g('--scr-out'),clip:g('--lamp'),glow:g('--scr-glow')==='1'}; }
+
+function drawScope(snd,t){
+  const cv=snd.cv, x=snd.ctx, W=cv.width, Hh=cv.height, d=snd.dpr, mid=Hh/2, A=(Hh/2-6*d), st=snd.st, CY=3.5, col=snd.col;
+  const sh=v=>Math.sign(v)*Math.min(1,1.9*Math.pow(Math.abs(v),0.6)); /* quiet sound still shows */
+  x.clearRect(0,0,W,Hh); x.lineWidth=1*d; x.strokeStyle=col.grid; x.beginPath();
+  for(let i=1;i<24;i++){ const gx=Math.round(W*i/24)+.5; x.moveTo(gx,0); x.lineTo(gx,Hh); } x.stroke();
+  const tr=[['room',st.lr,p=>rw(p,t)],['amp',st.la,p=>aw(p,t,st.k)],['clean',st.lc,p=>cw(p,t)]];
+  if(col.glow) x.globalCompositeOperation='lighter';
+  x.lineJoin='round';
+  tr.forEach(([k,l,f])=>{ if(l<0.002) return; x.beginPath();
+    for(let px=0;px<=W;px+=3){ const y=mid-A*sh(l*f(px/W*CY)); px?x.lineTo(px,y):x.moveTo(px,y); }
+    x.strokeStyle=col[k]; x.lineWidth=2.6*d; x.shadowColor=col[k]; x.shadowBlur=col.glow?7*d:0; x.stroke(); });
+  x.globalCompositeOperation='source-over'; x.shadowBlur=0; x.beginPath();
+  for(let px=0;px<=W;px+=3){ const p=px/W*CY, y=mid-A*sh((st.lc*cw(p,t)+st.la*aw(p,t,st.k)+st.lr*rw(p,t))*0.8); px?x.lineTo(px,y):x.moveTo(px,y); }
+  x.strokeStyle=col.out; x.lineWidth=1.3*d; x.stroke();
+}
+function drawHist(snd){
+  const cv=snd.cv, x=snd.ctx, W=cv.width, Hh=cv.height, d=snd.dpr, mid=Hh/2, A=(Hh/2-7*d), h=snd.st.hist, n=h.length, cw2=2*d, GAIN=1.5, col=snd.col;
+  x.clearRect(0,0,W,Hh);
+  x.setLineDash([5*d,5*d]); x.strokeStyle=col.clip; x.lineWidth=1*d; x.beginPath();
+  x.moveTo(0,mid-A); x.lineTo(W,mid-A); x.moveTo(0,mid+A); x.lineTo(W,mid+A); x.stroke(); x.setLineDash([]);
+  const cols=Math.min(n,Math.ceil(W/cw2));
+  [['room',o=>o.c+o.a+o.r],['amp',o=>o.c+o.a],['clean',o=>o.c]].forEach(([k,f])=>{
+    x.fillStyle=col[k]; x.beginPath();
+    for(let i=0;i<cols;i++){ const o=h[n-1-i], y=A*clamp(GAIN*f(o)*o.j), px=W-i*cw2; i?x.lineTo(px,mid-y):x.moveTo(px,mid-y); }
+    for(let i=cols-1;i>=0;i--){ const o=h[n-1-i], y=A*clamp(GAIN*f(o)*o.j), px=W-i*cw2; x.lineTo(px,mid+y); }
+    x.closePath(); x.fill(); });
+}
+
+function showSound(root,S,snd){
+  const st=snd.st;
+  /* Meters: green, yellow from -12 dB, red from -3 dB, on a scale of -60 to +6 dB. */
+  ['in','out'].forEach(key=>{ const box=root.querySelector('.io.'+key); let top=-90;
+    box.querySelectorAll('.groove').forEach((g,i)=>{ const m=st.m[key][i], pk=st.pk[key][i];
+      const hh=clamp((m+60)/66)*100, ph=clamp((pk+60)/66)*100;
+      g.querySelector('.fill').style.clipPath=`inset(${(100-hh).toFixed(1)}% 0 0 0)`;
+      const line=g.querySelector('.pk'); line.style.display=pk<-58?'none':'block';
+      line.style.bottom=`calc(${ph.toFixed(1)}% - 1px)`; line.dataset.z=pk>-3?'r':pk>-12?'y':'g';
+      if(pk>top) top=pk; });
+    if(top>0) S.clip[key]=true; box.classList.toggle('clipd',!!S.clip[key]);
+    const r=box.querySelector('.read'), txt=fmtDb(Math.round(top*2)/2); if(r.textContent!==txt) r.textContent=txt; });
+  root.querySelectorAll('.barc').forEach(b=>{ b.querySelector('.live').style.height=(st.live[b.dataset.k]*100).toFixed(1)+'%'; });
+  /* The logo's three waves pulse with the three layers. */
+  [...root.querySelectorAll('.wm svg path')].filter(p=>p.getAttribute('stroke')).forEach((p,i)=>{
+    p.style.opacity=(0.3+0.7*clamp([st.lc,st.la,st.lr][i]*3.2)).toFixed(2); });
+  if(snd.col) S.view==='hist'?drawHist(snd):drawScope(snd,snd.t);
+}
+
+/* Copies with live:true keep the made-up sound running, while they are on screen. */
+const LIVE=[]; let liveLast=0, liveOn=false;
+function startLive(root,S,snd){
+  const c={root,S,snd,vis:true}; warmSound(S,snd); LIVE.push(c);
+  if('IntersectionObserver' in window) new IntersectionObserver(es=>{ c.vis=es[0].isIntersecting; }).observe(root);
+  if(liveOn) return; liveOn=true; liveLast=performance.now();
+  const frame=now=>{ const dt=Math.min(0.05,Math.max(0.001,(now-liveLast)/1000)); liveLast=now;
+    LIVE.forEach(c=>{ if(!c.vis) return; c.snd.t+=dt; tickSound(c.S,c.snd.st,c.snd.t,dt); showSound(c.root,c.S,c.snd); });
+    requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+}
+
 function plugin(el,opt={}){
   const S=initState();
   if(opt.state){const st=opt.state; Object.keys(st).forEach(k=>{
@@ -236,11 +373,12 @@ function plugin(el,opt={}){
     else if(k==='links') Object.keys(st.links).forEach(j=>{S.links[j]=st.links[j].concat(Array(8).fill(null)).slice(0,8);});
     else S[k]=st[k]; });}
   if(S.slots.amp.src==='plugin'&&!(opt.state&&'cab' in opt.state)){ S.cabKeep={cab:S.cab,file:S.cabFromFile}; S.cab=0; S.cabFromFile=false; }
+  if(opt.style) S.style=opt.style;
   const live=!!opt.interactive;
 
-  const vm=(n,key)=>`<button class="vm" data-help="${key}" aria-label="Level meter. Tap to clear the clip light."><i class="clip"></i><div class="pair">${'<div class="groove"><div class="fill"></div></div>'.repeat(n)}</div></button>`;
-  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">Mute</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">Solo</button></div></div>`;
-  el.innerHTML=`<div class="pl th-${S.theme}">
+  const vm=(n,key)=>`<button class="vm" data-help="${key}" aria-label="Level meter. Tap to clear the clip light."><i class="clip"></i><div class="pair">${'<div class="groove"><div class="fill"></div><i class="pk"></i></div>'.repeat(n)}</div></button>`;
+  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">Mute</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">Solo</button></div></div>`;
+  el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
   <header class="hd">
     <div class="left"><button class="nm raised" data-help="nm" aria-label="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
     <div class="preset inset" data-help="preset"><button class="chev prev" aria-label="Previous preset">${UI.left}</button><button class="pname" aria-label="Open the preset list"><i class="ed"></i><span></span>${UI.down}</button><button class="chev next" aria-label="Next preset">${UI.right}</button></div>
@@ -252,6 +390,7 @@ function plugin(el,opt={}){
       <button class="ib raised bypb" data-help="byp" aria-label="Bypass">${UI.power}</button>
     </div>
   </header>
+  <div class="band" data-help="band" role="button" aria-label="The display. Tap to switch between the scope and the blend."><canvas></canvas><span class="bl"></span></div>
   <main class="grid">
     <section class="panel io in"><h3>In</h3>${ctlTpl('input',live)}${vm(S.chIn,'inm')}<div class="read"></div></section>
     <div class="rigcol">${unitTpl('amp',live)}<button class="feed raised" data-help="feed" aria-label="Choose what the room hears"><span class="ft"></span><span class="pre"></span></button>${unitTpl('room',live)}</div>
@@ -312,13 +451,9 @@ function plugin(el,opt={}){
     else if(t==='wid') S.wid[lay(k)]=clamp(v,0,1.5);
     else { v=clamp(v); if(T[k].steps){const n=T[k].steps-1; v=Math.round(v*n)/n;} S[k]=v; if(k==='cab') S.cabFromFile=false; }
     dirty(); }
-  const meter=(sel,d,n)=>{ const h=clamp((d+60)/66)*100, key=sel.slice(1), box=$(sel);
-    box.querySelectorAll('.fill').forEach((f,j)=>{const hh=Math.max(0,h-(j?1.4:0)); f.style.clipPath=`inset(${(100-hh).toFixed(1)}% 0 0 0 round 4px)`;});
-    if(d>0) S.clip[key]=true; box.classList.toggle('clipd',S.clip[key]);
-    box.querySelector('.read').textContent=fmtDb(d); };
 
   function paint(){
-    root.className='pl th-'+S.theme+(S.bypass?' bypd':'')+(S.help?' helping':'');
+    root.className='pl th-'+S.theme+' st-'+S.style+(S.bypass?' bypd':'')+(S.help?' helping':'');
     $$('.io .ctl').forEach(c=>paintCtl(c,S));
     $$('.unit').forEach(u=>paintUnit(u,S));
     $$('.barc').forEach(c=>{const k=c.dataset.k, v=S.lv[k], off=k!=='clean'&&!slotOn(k);
@@ -333,7 +468,7 @@ function plugin(el,opt={}){
     const L=levels();
     $('.match .sw').classList.toggle('on',S.match); $('.match').setAttribute('aria-checked',S.match);
     $('.match .mg').textContent=S.match&&L.gain!=null?fmtDb(L.gain):'';
-    meter('.in',L.inLevel); meter('.out',L.out);
+    $('.band .bl').textContent=S.view==='hist'?'Blend, last 8 seconds':'Scope';
     const fd=$('.feed'), roomOn=slotOn('room');
     fd.classList.toggle('dis',!roomOn);
     fd.querySelector('.ft').innerHTML=UI.into+'<span>'+(!roomOn?'The room is off':!slotOn('amp')?'Room hears the clean sound':S.feed?'Room hears the amp and the clean sound':'Room hears the amp')+'</span>';
@@ -344,7 +479,15 @@ function plugin(el,opt={}){
     $$('.ab button').forEach(b=>b.classList.toggle('on',b.dataset.ab===S.ab));
     $('.helpb').classList.toggle('lit',S.help);
     $('.bypb').classList.toggle('on',!S.bypass); $('.bypb').setAttribute('aria-pressed',S.bypass);
+    /* The meters, the live part of the bars, the logo and the display follow the made-up sound. */
+    snd.col=bandColors(root);
+    if(!opt.live) warmSound(S,snd);
+    showSound(root,S,snd);
   }
+  const snd={st:newSound(),t:1,cv:$('.band canvas')};
+  snd.ctx=snd.cv.getContext('2d'); snd.dpr=Math.min(2,window.devicePixelRatio||1);
+  snd.cv.width=(WIN_W-48)*snd.dpr; snd.cv.height=96*snd.dpr;
+  if(opt.live) startLive(root,S,snd);
 
   let tt; const tEl=$('.toast');
   function toast(m){ if(S.help) return; tEl.textContent=m; tEl.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>tEl.classList.remove('show'),5000);}
@@ -616,6 +759,7 @@ function plugin(el,opt={}){
   $('.feed').onclick=()=>{ if(!slotOn('room')) return; if(!slotOn('amp')){toast('The amp is off, so the room hears the clean sound.'); return;} mark(); S.feed=S.feed?0:1; dirty(); paint();};
   $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; S.themeMode=S.theme; paint();};
   $('.wm').onclick=about;
+  $('.band').onclick=()=>{S.view=S.view==='hist'?'scope':'hist'; paint();};
   $('.match').onclick=()=>{mark(); S.match=!S.match; dirty(); paint(); toast(S.match?'Level match is on. The mix stays as loud as the input.':'Level match is off. Higher bars and more Drive make a louder mix.');};
   $('.prev').onclick=()=>{S.preset=(S.preset+S.presets.length-1)%S.presets.length; paint();};
   $('.next').onclick=()=>{S.preset=(S.preset+1)%S.presets.length; paint();};
@@ -645,7 +789,7 @@ function mount(box,opt={}){
   box.classList.add('stage');
   const sc=document.createElement('div'); sc.className='scaler'; box.appendChild(sc);
   const api=plugin(sc,opt);
-  const fit=()=>{const s=opt.scale||Math.min(1,box.clientWidth/960); sc.style.transform=`scale(${s})`; box.style.height=(628*s)+'px';};
+  const fit=()=>{const s=opt.scale||Math.min(1,box.clientWidth/WIN_W); sc.style.transform=`scale(${s})`; box.style.height=(WIN_H*s)+'px';};
   fit(); if(!opt.scale) new ResizeObserver(fit).observe(box);
   return api;
 }
@@ -665,9 +809,9 @@ function sheetDemo(box,open,opt={}){
   const api=plugin(sc,Object.assign({interactive:true},opt)); open(api); return api;
 }
 /* The states of a mix bar, for the design pages: playing, muted and switched off. */
-function barDemo(box,theme){
-  const one=(k,v,cls,name,val)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
-  box.innerHTML=`<div class="pl demo th-${theme||'light'}"><div class="bars">${one('amp',.6,'','Playing','60%')}${one('amp',.6,'muted','Muted','60%')}${one('amp',.6,'poff','Switched off','Off')}</div></div>`;
+function barDemo(box,theme,style){
+  const one=(k,v,cls,name,val,live)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"><i class="live" style="height:${live*100}%"></i><i class="seg"></i></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
+  box.innerHTML=`<div class="pl demo th-${theme||'light'} st-${style||'soft'}"><div class="bars">${one('amp',.6,'','Playing','60%',.7)}${one('amp',.6,'','Silent','60%',0)}${one('amp',.6,'muted','Muted','60%',0)}${one('amp',.6,'poff','Switched off','Off',0)}</div></div>`;
 }
 window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
 })();

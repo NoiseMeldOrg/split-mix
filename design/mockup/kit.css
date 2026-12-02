@@ -9,11 +9,13 @@
   --ihi:rgba(255,255,255,.9); --ilo:rgba(104,111,130,.32);
   --line:rgba(42,44,52,.07); --tick:rgba(42,44,52,.38); --offline:rgba(42,44,52,.4);
   --red:#B4262C; --lamp:#E5484D;
-  --amp:#DF5F2F; --room:#2F5FDF; --room-line:#2F5FDF; --clean:#343741; --solo:#FFD42A;
-  /* bar fills: top of the fill, bottom of the fill, muted, and the line on top */
-  --clean-a:#6C6F7A; --clean-b:#343741; --clean-m:#A9ACB6; --clean-top:#FFFFFF;
-  --amp-a:#EB9877;   --amp-b:#DF5F2F;   --amp-m:#EDB9A3;   --amp-top:#FFFFFF;
-  --room-a:#7C99EA;  --room-b:#2F5FDF;  --room-m:#AFC0F1;  --room-top:#FFFFFF;
+  --amp:#DF5F2F; --room:#2F5FDF; --room-line:#2F5FDF; --clean:#0E9470; --solo:#FFD42A;
+  /* bar fills. a and b: the top and the bottom of the live part (the sound right now).
+     m: the level you set. top: the line on top of the level. mute: a muted or bypassed bar. */
+  --clean-a:#63C6AA; --clean-b:#0E9470; --clean-m:#A9D9CB; --clean-top:#0E9470;
+  --amp-a:#EB9877;   --amp-b:#DF5F2F;   --amp-m:#EDB9A3;   --amp-top:#DF5F2F;
+  --room-a:#7C99EA;  --room-b:#2F5FDF;  --room-m:#AFC0F1;  --room-top:#2F5FDF;
+  --mute-fill:#CBCED5;
 }
 .th-dark{
   --bg:#1B1C20; --tile:#25262C; --sheet:#25262C; --veil:rgba(0,0,0,.5);
@@ -22,16 +24,20 @@
   --ihi:rgba(255,255,255,.05); --ilo:rgba(0,0,0,.6);
   --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.34); --offline:rgba(255,255,255,.36);
   --red:#FF7A7F; --lamp:#E5484D;
-  --amp:#DF5F2F; --room:#2F5FDF; --room-line:#5C83F2; --clean:#DADCE3; --solo:#FFD42A;
-  --clean-a:#8F929C; --clean-b:#DADCE3; --clean-m:#5A5C65; --clean-top:#1B1C20;
+  --amp:#DF5F2F; --room:#2F5FDF; --room-line:#5C83F2; --clean:#2CCB98; --solo:#FFD42A;
+  --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
   --amp-a:#A14B29;   --amp-b:#DF5F2F;   --amp-m:#6B3824;   --amp-top:#FFFFFF;
   --room-a:#4161BE;  --room-b:#5C83F2;  --room-m:#33457D;  --room-top:#FFFFFF;
+  --mute-fill:#3A3C44;
 }
 
 .pl{
   font-family:'Outfit',ui-rounded,'SF Pro Rounded',-apple-system,system-ui,sans-serif; font-size:14px;
-  width:960px; height:628px; position:relative; border-radius:26px; overflow:hidden;
+  width:960px; height:736px; position:relative; border-radius:26px; overflow:hidden;
   background:var(--bg); color:var(--ink);
+  /* The display across the top. In the soft style it is a dark screen pressed into the surface. */
+  --scr-bg:#101114; --scr-grid:rgba(255,255,255,.055); --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2;
+  --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:1;
   user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent;
   transition:background-color .35s, color .35s;
 }
@@ -109,7 +115,12 @@
 .vm .pair{ flex:1; min-height:0; display:flex; gap:5px; }
 .vm .groove{ width:9px; border-radius:5px; position:relative; overflow:hidden;
   box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
-.vm .fill{ position:absolute; inset:0; background:linear-gradient(to top, var(--clean-b) 0%, var(--clean-b) 74%, var(--amp) 93%); transition:clip-path .2s; }
+.vm .fill{ position:absolute; inset:0; border-radius:inherit;
+  /* Green, then yellow from -12 dB, then red from -3 dB, on the scale of -60 to +6 dB. */
+  background:linear-gradient(to top, var(--clean) 0, var(--clean) 72.7%, var(--solo) 72.7%, var(--solo) 86.4%, var(--lamp) 86.4%); }
+/* The line that holds the loudest moment: 1.4 seconds, then it falls 30 dB a second. Red in the red zone. */
+.vm .groove .pk{ position:absolute; left:0; right:0; height:2px; background:var(--ink); z-index:2; display:none; }
+.vm .groove .pk[data-z="r"]{ background:var(--lamp); }
 .io .read{ text-align:center; margin-top:8px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .io.clipd .read{ color:var(--red); font-weight:600; }
 
@@ -170,11 +181,17 @@
   background:repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 2px), var(--tick) calc(25% - 2px), var(--tick) 25%) right 0 top 0 / 10px 100% no-repeat; }
 /* Only this zone takes touches: the track, plus 12 above and below it. The name, the number and the icon do nothing. */
 .bt .hit{ position:absolute; left:0; right:0; top:62px; bottom:0; cursor:ns-resize; touch-action:none; z-index:2; border-radius:0 0 24px 24px; }
-.bt .fill{ position:absolute; left:0; right:0; bottom:0; border-radius:14px; box-sizing:border-box; transition:height .06s linear; }
-.bt .fill::after{ content:''; position:absolute; left:10px; right:10px; top:6px; height:3px; border-radius:2px; }
-.barc[data-k="clean"] .fill{ background:linear-gradient(to top, var(--clean-b), var(--clean-a)); } .barc[data-k="clean"] .fill::after{ background:var(--clean-top); }
-.barc[data-k="amp"] .fill{ background:linear-gradient(to top, var(--amp-b), var(--amp-a)); }     .barc[data-k="amp"] .fill::after{ background:var(--amp-top); }
-.barc[data-k="room"] .fill{ background:linear-gradient(to top, var(--room-b), var(--room-a)); }  .barc[data-k="room"] .fill::after{ background:var(--room-top); }
+.bt .fill{ position:absolute; left:0; right:0; bottom:0; border-radius:14px; box-sizing:border-box; transition:height .06s linear; overflow:hidden; }
+.bt .fill::after{ content:''; position:absolute; left:10px; right:10px; top:6px; height:3px; border-radius:2px; z-index:3; }
+/* The pale part is the level you set. The bright part is the sound of that layer right now, as a share of the level. */
+.barc[data-k="clean"] .fill{ background:var(--clean-m); } .barc[data-k="clean"] .fill::after{ background:var(--clean-top); }
+.barc[data-k="amp"] .fill{ background:var(--amp-m); }     .barc[data-k="amp"] .fill::after{ background:var(--amp-top); }
+.barc[data-k="room"] .fill{ background:var(--room-m); }   .barc[data-k="room"] .fill::after{ background:var(--room-top); }
+.bt .fill .live{ position:absolute; left:0; right:0; bottom:0; height:0; display:block; }
+.barc[data-k="clean"] .live{ background:linear-gradient(to top, var(--clean-b), var(--clean-a)); }
+.barc[data-k="amp"] .live{ background:linear-gradient(to top, var(--amp-b), var(--amp-a)); }
+.barc[data-k="room"] .live{ background:linear-gradient(to top, var(--room-b), var(--room-a)); }
+.bt .fill .seg{ display:none; }
 .bt .ic{ position:absolute; top:10px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
 .bt .ic svg{ width:52px; height:52px; overflow:visible; }
 .bt .bub{ top:-6px; }
@@ -182,14 +199,13 @@
 .barc .lab span{ display:flex; align-items:center; justify-content:center; gap:4px; }
 .barc .lab svg{ width:10px; height:10px; color:var(--muted); }
 .barc .lab{ width:98px; height:38px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; }
-/* Muted, or silenced by another layer's Solo: the layer's color at half strength. The level and its top line stay. */
-.barc.muted[data-k="clean"] .fill{ background:var(--clean-m); }
-.barc.muted[data-k="amp"] .fill{ background:var(--amp-m); }
-.barc.muted[data-k="room"] .fill{ background:var(--room-m); }
+/* Muted, silenced by another layer's Solo, or bypassed: gray at the same height, with no live part. The top line stays. */
+.barc.muted .fill{ background:var(--mute-fill)!important; }
+.barc.muted .fill .live{ display:none; }
 .barc.muted .bt .ic{ --clean:var(--clean-m); --amp:var(--amp-m); --room-line:var(--room-m); }
 /* The amp or the room is switched off: no fill, only a dashed outline at the level. */
 .barc.poff .fill{ background:none!important; border:2px dashed var(--offline); }
-.barc.poff .fill::after{ display:none; }
+.barc.poff .fill::after, .barc.poff .fill .live, .barc.poff .fill .seg{ display:none; }
 .barc.poff .bt .ic{ --amp:var(--dimc); --room-line:var(--dimc); }
 .barc.poff .lab small{ color:var(--ink); font-weight:600; }
 .ms{ display:flex; gap:6px; }
@@ -250,6 +266,101 @@
 .toast{ position:absolute; left:50%; top:12px; transform:translate(-50%,-10px); opacity:0; pointer-events:none; max-width:560px;
   background:var(--ink); color:var(--bg); font-size:12px; font-weight:500; padding:13px 18px; border-radius:22px; transition:opacity .2s, transform .2s; z-index:30; text-align:center; line-height:1.3; }
 .toast.show{ opacity:1; transform:translate(-50%,0); }
+
+/* The display across the top: a scope, or the blend of the last 8 seconds. A tap switches. */
+.band{ margin:0 24px 12px; height:96px; border-radius:18px; background:var(--scr-bg); position:relative; overflow:hidden; cursor:pointer;
+  box-shadow:inset 3px 3px 10px rgba(0,0,0,.7), inset -2px -2px 6px rgba(255,255,255,.07); }
+.band canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+.band .bl{ position:absolute; left:14px; top:8px; font-size:12px; color:var(--scr-label); pointer-events:none; }
+
+/* ---------- Candidate A: Flat ----------
+   Flat surfaces, thin edges, strong type. No soft shadows. A colored line on top of each panel says what it is. */
+.st-flat.th-light{ --bg:#E6E8EC; --tile:#FFFFFF; --panel:#F4F5F7; --well:#E1E3E8; --edge:#D0D3DA; --sheet:#F4F5F7;
+  --scr-bg:#FFFFFF; --scr-grid:#ECEEF1; --scr-clean:#0E9470; --scr-amp:#DF5F2F; --scr-room:#2F5FDF; --scr-out:#2A2C34; --scr-label:#5F636F; --scr-glow:0; }
+.st-flat.th-dark{ --bg:#121316; --tile:#24262C; --panel:#1A1B1F; --well:#0E0F12; --edge:#2E3038; --sheet:#1A1B1F;
+  --scr-bg:#0E0F12; --scr-grid:#1C1D22; --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2; --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:0; }
+.st-flat .raised, .st-flat .tile, .st-flat .rowp.sel, .st-flat .seg button.on, .st-flat .ab button.on{ background:var(--tile)!important; box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .raised:active, .st-flat .tile.press{ background:var(--well)!important; box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .inset, .st-flat .vm .groove, .st-flat .bt .track, .st-flat .sw, .st-flat .clip{ background:var(--well); box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .clipd .clip{ background:var(--lamp); box-shadow:none; }
+.st-flat .panel{ background:var(--panel); border-color:transparent; border-radius:16px; box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .panel.in{ box-shadow:inset 0 3px 0 var(--clean), inset 0 0 0 1px var(--edge); }
+.st-flat .unit.amp{ box-shadow:inset 0 3px 0 var(--amp), inset 0 0 0 1px var(--edge); }
+.st-flat .unit.room{ box-shadow:inset 0 3px 0 var(--room-line), inset 0 0 0 1px var(--edge); }
+.st-flat .unit.quiet{ box-shadow:inset 0 3px 0 var(--dimc), inset 0 0 0 1px var(--edge); }
+.st-flat .panel.mix, .st-flat .panel.out{ box-shadow:inset 0 3px 0 var(--ink), inset 0 0 0 1px var(--edge); }
+.st-flat .panel h3{ font-size:12px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:var(--ink); }
+.st-flat .unit h3 .dot{ display:none; }
+.st-flat .ctl .lab, .st-flat .barc .lab{ font-weight:600!important; }
+.st-flat .ctl .lab small, .st-flat .barc .lab small, .st-flat .io .read{ font-weight:500; color:var(--ink); }
+.st-flat .ctl.dis .lab small{ color:var(--dimc); }
+.st-flat .unit .ctl .tile{ border-radius:12px; }
+.st-flat .ctl .tile{ border-radius:14px; }
+.st-flat .bt{ border-radius:16px; }
+.st-flat .bt .track{ border-radius:10px; }
+.st-flat .bt .fill{ border-radius:8px; }
+.st-flat .barc[data-k="clean"] .live{ background:var(--clean-b); }
+.st-flat .barc[data-k="amp"] .live{ background:var(--amp-b); }
+.st-flat .barc[data-k="room"] .live{ background:var(--room-b); }
+.st-flat .sw i{ box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .sw.on i{ box-shadow:none; }
+.st-flat .band{ border-radius:16px; box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .sheet{ box-shadow:0 0 0 1px var(--edge), 0 18px 44px rgba(0,0,0,.24); }
+
+/* ---------- Candidate B: Screen ----------
+   A darker body with hard edges, and keys that sit on a lip. The Mix panel and the display are dark screens
+   in both themes, where the three layers glow in their colors. Values sit in small dark windows. */
+.st-screen{ --scr-bg:#0A0B0E; --scr-grid:#16171C; --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2; --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:1; }
+.st-screen.th-light{ --bg:#CDD0D6; --tile:#EEF0F3; --panel:#DCDEE3; --well:#C2C5CC; --edge:#A3A7B1; --edge-hi:#F7F8FA; --lip:#9599A4; --sheet:#E4E6EA; }
+.st-screen.th-dark{ --bg:#0E0F12; --tile:#2A2C33; --panel:#17181C; --well:#0A0B0D; --edge:#050607; --edge-hi:#2B2D34; --lip:#050607; --sheet:#1D1E23; }
+.st-screen .raised, .st-screen .tile, .st-screen .rowp.sel, .st-screen .seg button.on, .st-screen .ab button.on{
+  background:var(--tile)!important; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge), 0 2px 0 var(--lip); }
+.st-screen .raised:active, .st-screen .ctl .tile.press{ box-shadow:inset 0 0 0 1px var(--edge); transform:translateY(2px); }
+.st-screen .inset, .st-screen .vm .groove, .st-screen .sw, .st-screen .clip{ background:var(--well); box-shadow:inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge); }
+.st-screen .clipd .clip{ background:var(--lamp); box-shadow:0 0 9px var(--lamp); }
+.st-screen .panel{ background:var(--panel); border-color:transparent; border-radius:18px; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
+.st-screen .panel h3{ font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:400; font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink); }
+.st-screen .sw i{ box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
+.st-screen .sw.on i{ box-shadow:0 0 8px var(--amp); }
+.st-screen .unit.room .pwr.on i{ box-shadow:0 0 8px var(--room-line); }
+/* The Mix panel is a dark screen, in both themes */
+.st-screen .mix{ --bg:#0A0B0E; --tile:#1C1D22; --well:#050608; --edge:#000000; --edge-hi:#26282E; --lip:#000000;
+  --ink:#E7E8ED; --muted:#8A8D98; --dimc:#4B4D56; --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.3); --offline:rgba(255,255,255,.36);
+  --clean:#2CCB98; --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
+  --amp-a:#A14B29; --amp-b:#DF5F2F; --amp-m:#6B3824; --amp-top:#FFFFFF;
+  --room-line:#5C83F2; --room-a:#4161BE; --room-b:#5C83F2; --room-m:#33457D; --room-top:#FFFFFF; --mute-fill:#2B2D33;
+  background:var(--bg); color:var(--ink); }
+.st-screen.th-light .mix{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #F7F8FA; }
+.st-screen.th-dark .mix{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #2B2D34; }
+.st-screen .bt{ background:#131418!important; box-shadow:inset 0 0 0 1px #000; }
+.st-screen .bt .track{ background:#050608; box-shadow:inset 0 0 0 1px #000; }
+.st-screen .barc[data-k="clean"] .live{ box-shadow:0 0 14px var(--clean-b); }
+.st-screen .barc[data-k="amp"] .live{ box-shadow:0 0 14px var(--amp-b); }
+.st-screen .barc[data-k="room"] .live{ box-shadow:0 0 14px var(--room-b); }
+.st-screen .bt .fill .seg{ display:block; position:absolute; inset:0; z-index:2;
+  background:repeating-linear-gradient(to top, transparent 0, transparent 6px, #050608 6px, #050608 8px); }
+/* The In and Out meters in pieces, like a row of small lamps */
+.st-screen .vm .groove{ width:12px; }
+.st-screen .vm .groove::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
+  background:repeating-linear-gradient(to top, transparent 0, transparent 5px, var(--well) 5px, var(--well) 7px); }
+/* Values in small dark windows, in the layer's color */
+.st-screen .ctl .lab small, .st-screen .barc .lab small, .st-screen .io .read{
+  display:block; width:fit-content; margin:4px auto 0; padding:2px 9px; border-radius:10px;
+  background:#0A0B0E; color:#E7E8ED; font-weight:600; box-shadow:inset 0 1px 0 #000; }
+.st-screen .io .read{ margin-top:8px; }
+.st-screen .unit.amp .ctl .lab small{ color:#EF7A4C; }
+.st-screen .unit.room .ctl .lab small{ color:#6F92F5; }
+.st-screen .in .ctl .lab small, .st-screen .in .read, .st-screen .barc[data-k="clean"] .lab small{ color:#2CCB98; }
+.st-screen .barc[data-k="amp"] .lab small{ color:#EF7A4C; }
+.st-screen .barc[data-k="room"] .lab small{ color:#6F92F5; }
+.st-screen .ctl.dis .lab small, .st-screen .unit.quiet .ctl .lab small{ color:#4B4D56; }
+.st-screen .barc.muted .lab small, .st-screen .barc.poff .lab small{ color:#8A8D98; }
+.st-screen .io.clipd .read{ color:#FF7A7F; }
+.st-screen .barc .lab{ height:44px; }
+.st-screen .band{ border-radius:18px; }
+.st-screen.th-light .band{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #F7F8FA; }
+.st-screen.th-dark .band{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #2B2D34; }
+.st-screen .sheet{ box-shadow:inset 0 1px 0 var(--edge-hi), 0 0 0 1px var(--edge), 0 18px 44px rgba(0,0,0,.4); }
 
 /* A crop of one sheet, or one panel alone, for the design pages */
 .pl.demo{ width:auto; height:auto; border-radius:18px; padding:12px; }

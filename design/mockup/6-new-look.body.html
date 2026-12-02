@@ -1,0 +1,38 @@
+<style>
+/* This page is wider than the others, so two copies fit side by side on a big screen. */
+body{ max-width:1960px!important; }
+.pick{ font-family:var(--font-sans); color:var(--foreground); }
+.pick h2{ font-size:17px; font-weight:600; margin:26px 0 4px; }
+.pick h2:first-child{ margin-top:2px; }
+.pick .lede{ font-size:14px; color:var(--muted-foreground); margin:0 0 14px; max-width:78ch; line-height:1.5; }
+.pick .lede b{ color:var(--foreground); font-weight:600; }
+.duo{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,720px),1fr)); gap:20px; align-items:start; }
+.duo p{ margin:8px 2px 0; font-size:12.5px; color:var(--muted-foreground); }
+</style>
+<div class="pick">
+  <h2>Two looks for Split Mix. Pick one.</h2>
+  <p class="lede">Both have the same layout, icons and colors. Only the surfaces differ. <b>Flat</b> has flat surfaces, thin edges, strong type and a colored line on each panel. <b>Screen</b> has a darker body with hard edges, and keys that sit on a lip. Its Mix panel and the display are dark screens where the layers glow. The soft look of today stays as a choice in Settings.</p>
+  <p class="lede">New in both: the <b>Filter</b> tile in the Amp and in the Room (drag it up for a low cut, down for a high cut). <b>Green</b> for Input and Clean. <b>Meters</b> that go green, yellow and red, with a line that holds the peak. <b>Bars</b> where the pale part is the level you set and the bright part is the sound right now. The logo's three <b>waves</b> move with the layers. The <b>display</b> across the top: tap it to switch between the scope and the blend.</p>
+  <p class="lede">Every copy works. No sound plays: the signal is made up.</p>
+
+  <h2>Flat</h2>
+  <div class="duo"><div><div id="fl"></div><p>Flat, light</p></div><div><div id="fd"></div><p>Flat, dark</p></div></div>
+
+  <h2>Screen</h2>
+  <div class="duo"><div><div id="sl"></div><p>Screen, light</p></div><div><div id="sd"></div><p>Screen, dark</p></div></div>
+
+  <h2>Today: soft</h2>
+  <p class="lede">For comparison. This stays as the second choice in Settings.</p>
+  <div class="duo"><div><div id="ol"></div><p>Soft, light</p></div><div><div id="od"></div><p>Soft, dark</p></div></div>
+</div>
+<script>
+(function(){
+  const m=(id,style,theme,extra)=>TM.mount(document.getElementById(id),Object.assign({interactive:true,live:true,style,state:{theme}},extra||{}));
+  m('fl','flat','light');
+  m('fd','flat','dark',{state:{theme:'dark',view:'hist'}});
+  m('sl','screen','light');
+  m('sd','screen','dark',{state:{theme:'dark',view:'hist'}});
+  m('ol','soft','light');
+  m('od','soft','dark');
+})();
+</script>

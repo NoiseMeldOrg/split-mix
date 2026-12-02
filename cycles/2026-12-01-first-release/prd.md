@@ -336,7 +336,8 @@ This phase changes these locked details. The mockup changes first, and this list
 - The Room panel has Filter, Size, Distance and Tone.
 - The parameters a DAW sees: "Amp low cut" becomes "Amp filter", and "Room filter" is new.
 - The style. Today it is soft raised tiles, in the spirit of Baby Audio's Crystalline. Michael does not want Split Mix to look like those plugins.
-- The colors of the meters, and perhaps of Input and Clean.
+- The colors of the meters, and of Input and Clean (green, Michael's choice on 2026-12-02).
+- The window: 960 by 736 at 100%, with the display across the top (Michael's choice on 2026-12-02).
 
 ### What gets built
 
@@ -347,18 +348,18 @@ This phase changes these locked details. The mockup changes first, and this list
 - A new default look, chosen by Michael from two candidates in the mockup. The layout and the icons stay.
 - Themes as a set of colors plus a surface style, so that another look is a small job later. The soft look of phase 3 stays as a second choice.
 - The three waves of the logo move with the three layers.
+- A display across the top of the window: a scope with one wave per layer and the output, and the blend history of the last 8 seconds. A tap switches the view. The window grows by 108 points (added by Michael on 2026-12-02).
 - A faster Windows build on GitHub.
 
 ### What phase 3b does NOT include
 
 - The user's own plugins and files (phase 4).
 - Presets, undo, redo, A and B, and MIDI learn (phase 5).
-- A display across the top of the window (scope, blend history). It would make the window taller.
 - More than two looks.
 
 ### Done when
 
-Michael has picked the new look in the mockup, and the plugin matches it in light and dark at 100%. The Filter in each panel cuts highs when turned down and lows when turned up, and does nothing in the middle: Michael hears it in Bitwig. The In and Out meters go green, yellow and red and hold their peak, and each mix bar shows its layer's level while sound plays. A DAW shows "Amp filter" and "Room filter". The Windows build on GitHub takes about 25 minutes or less.
+Michael has picked the new look in the mockup, and the plugin matches it in light and dark at 100%. The Filter in each panel cuts highs when turned down and lows when turned up, and does nothing in the middle: Michael hears it in Bitwig. The In and Out meters go green, yellow and red and hold their peak, and each mix bar shows its layer's level while sound plays. The display across the top shows the three layers while sound plays, and a tap switches between the scope and the blend history. A DAW shows "Amp filter" and "Room filter". The Windows build on GitHub takes about 25 minutes or less.
 
 ---
 

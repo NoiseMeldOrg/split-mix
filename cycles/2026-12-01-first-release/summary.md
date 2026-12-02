@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 3 done (pass with nice-to-haves, 2 rounds). Michael said go on 2026-12-02, and added phase 3b before phase 4. Phase 3b is next: not started.
-**Next step:** In a fresh session in this repo, say "review the newest cycle and start phase 3b". Its first step is the mockup: two candidates for the new look, for Michael to pick.
+**Status:** Phase 3b in progress (started 2026-12-02). The plan is settled with Michael. Step 1, the mockup with two candidate looks, is being built.
+**Next step:** Michael picks Flat or Screen in `design/mockup/built/6-new-look.html`. Then the pick is locked in the mockup, and the plugin code starts (parameters, engine, screen, Windows build).
 
 ## Goal
 
@@ -14,7 +14,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
 3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
-   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - not started (added 2026-12-02, comes before phase 4)
+   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - in progress (added 2026-12-02, comes before phase 4)
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
@@ -81,6 +81,10 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-02 (phase 3 gate): Michael does not want Split Mix to look like Baby Audio's plugins, such as Crystalline. The soft raised look of phase 3 is close to them. Phase 3b shows him two candidates for a new default look in the mockup, and he picks.
 - 2026-12-02 (phase 3 gate): Keys in a DAW on the Mac stay as they are: in VST3 and CLAP the plugin takes no key, so the space bar is always safe, and Tab and the arrow keys do nothing there (Michael left the choice to the agent).
 - 2026-12-02 (phase 3 gate): The Windows build time on GitHub gets fixed in phase 3b (Michael left the choice to the agent).
+- 2026-12-02 (phase 3b plan): The Filter in the Amp: turned up, a low cut before the amp (20 to 500 Hz); turned down, a high cut after the amp (20 kHz down to 1 kHz). In the Room, the whole Filter sits after the room. No switch, no resonance. Michael checks the high cut range by ear in Bitwig.
+- 2026-12-02 (phase 3b plan): Input and the Clean layer are green (`#0E9470` light, `#2CCB98` dark). This replaces "Clean has no color" (a gray bar cannot glow, and three layers read better as three colors. The green leans blue, so it stays apart from the Amp orange for a color-blind eye).
+- 2026-12-02 (phase 3b plan): A theme is a set of colors plus a surface style. The layout and the icons never change. The new look is the default, and the soft look of phase 3 stays as a second choice in Settings.
+- 2026-12-02 (phase 3b plan): The display across the top comes in phase 3b, not later: a scope with one wave per layer and the output, and the blend history of the last 8 seconds. A tap switches the view. The window grows from 960 by 628 to 960 by 736 at 100% (Michael's choice, against the agent's proposal to wait).
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
@@ -116,7 +120,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
-- **For phase 3b, to settle with Michael in its plan** (its brief lists them): where each half of the Filter sits and its high cut range; green for Input and Clean or not; what a theme is (proposed: colors plus a surface style, the layout never changes); the display across the top (proposed: not now). The idea notes are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git yet.
+- The idea notes for phase 3b are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git. Leave it untracked unless Michael says otherwise.
 - Phase 3 review, finding 15, still open: a tap that stops a list still gliding after a flick also sets off the control under the finger. Small. For the agent in phase 3b, with the other touch work.
 - The screen has not been seen in a DAW window. Restart Bitwig once, then open Split Mix: the window, the space bar after a click in it, and a change of window size in Settings. Reaper too.
 - The microphone question comes back each time the standalone app opens its sound device, in this unsigned build. Check that the signed app of phase 6 asks only once.

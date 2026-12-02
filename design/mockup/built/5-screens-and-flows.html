@@ -14,11 +14,13 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
   --ihi:rgba(255,255,255,.9); --ilo:rgba(104,111,130,.32);
   --line:rgba(42,44,52,.07); --tick:rgba(42,44,52,.38); --offline:rgba(42,44,52,.4);
   --red:#B4262C; --lamp:#E5484D;
-  --amp:#DF5F2F; --room:#2F5FDF; --room-line:#2F5FDF; --clean:#343741; --solo:#FFD42A;
-  /* bar fills: top of the fill, bottom of the fill, muted, and the line on top */
-  --clean-a:#6C6F7A; --clean-b:#343741; --clean-m:#A9ACB6; --clean-top:#FFFFFF;
-  --amp-a:#EB9877;   --amp-b:#DF5F2F;   --amp-m:#EDB9A3;   --amp-top:#FFFFFF;
-  --room-a:#7C99EA;  --room-b:#2F5FDF;  --room-m:#AFC0F1;  --room-top:#FFFFFF;
+  --amp:#DF5F2F; --room:#2F5FDF; --room-line:#2F5FDF; --clean:#0E9470; --solo:#FFD42A;
+  /* bar fills. a and b: the top and the bottom of the live part (the sound right now).
+     m: the level you set. top: the line on top of the level. mute: a muted or bypassed bar. */
+  --clean-a:#63C6AA; --clean-b:#0E9470; --clean-m:#A9D9CB; --clean-top:#0E9470;
+  --amp-a:#EB9877;   --amp-b:#DF5F2F;   --amp-m:#EDB9A3;   --amp-top:#DF5F2F;
+  --room-a:#7C99EA;  --room-b:#2F5FDF;  --room-m:#AFC0F1;  --room-top:#2F5FDF;
+  --mute-fill:#CBCED5;
 }
 .th-dark{
   --bg:#1B1C20; --tile:#25262C; --sheet:#25262C; --veil:rgba(0,0,0,.5);
@@ -27,16 +29,20 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
   --ihi:rgba(255,255,255,.05); --ilo:rgba(0,0,0,.6);
   --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.34); --offline:rgba(255,255,255,.36);
   --red:#FF7A7F; --lamp:#E5484D;
-  --amp:#DF5F2F; --room:#2F5FDF; --room-line:#5C83F2; --clean:#DADCE3; --solo:#FFD42A;
-  --clean-a:#8F929C; --clean-b:#DADCE3; --clean-m:#5A5C65; --clean-top:#1B1C20;
+  --amp:#DF5F2F; --room:#2F5FDF; --room-line:#5C83F2; --clean:#2CCB98; --solo:#FFD42A;
+  --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
   --amp-a:#A14B29;   --amp-b:#DF5F2F;   --amp-m:#6B3824;   --amp-top:#FFFFFF;
   --room-a:#4161BE;  --room-b:#5C83F2;  --room-m:#33457D;  --room-top:#FFFFFF;
+  --mute-fill:#3A3C44;
 }
 
 .pl{
   font-family:'Outfit',ui-rounded,'SF Pro Rounded',-apple-system,system-ui,sans-serif; font-size:14px;
-  width:960px; height:628px; position:relative; border-radius:26px; overflow:hidden;
+  width:960px; height:736px; position:relative; border-radius:26px; overflow:hidden;
   background:var(--bg); color:var(--ink);
+  /* The display across the top. In the soft style it is a dark screen pressed into the surface. */
+  --scr-bg:#101114; --scr-grid:rgba(255,255,255,.055); --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2;
+  --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:1;
   user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent;
   transition:background-color .35s, color .35s;
 }
@@ -114,7 +120,12 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .vm .pair{ flex:1; min-height:0; display:flex; gap:5px; }
 .vm .groove{ width:9px; border-radius:5px; position:relative; overflow:hidden;
   box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
-.vm .fill{ position:absolute; inset:0; background:linear-gradient(to top, var(--clean-b) 0%, var(--clean-b) 74%, var(--amp) 93%); transition:clip-path .2s; }
+.vm .fill{ position:absolute; inset:0; border-radius:inherit;
+  /* Green, then yellow from -12 dB, then red from -3 dB, on the scale of -60 to +6 dB. */
+  background:linear-gradient(to top, var(--clean) 0, var(--clean) 72.7%, var(--solo) 72.7%, var(--solo) 86.4%, var(--lamp) 86.4%); }
+/* The line that holds the loudest moment: 1.4 seconds, then it falls 30 dB a second. Red in the red zone. */
+.vm .groove .pk{ position:absolute; left:0; right:0; height:2px; background:var(--ink); z-index:2; display:none; }
+.vm .groove .pk[data-z="r"]{ background:var(--lamp); }
 .io .read{ text-align:center; margin-top:8px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .io.clipd .read{ color:var(--red); font-weight:600; }
 
@@ -175,11 +186,17 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
   background:repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 2px), var(--tick) calc(25% - 2px), var(--tick) 25%) right 0 top 0 / 10px 100% no-repeat; }
 /* Only this zone takes touches: the track, plus 12 above and below it. The name, the number and the icon do nothing. */
 .bt .hit{ position:absolute; left:0; right:0; top:62px; bottom:0; cursor:ns-resize; touch-action:none; z-index:2; border-radius:0 0 24px 24px; }
-.bt .fill{ position:absolute; left:0; right:0; bottom:0; border-radius:14px; box-sizing:border-box; transition:height .06s linear; }
-.bt .fill::after{ content:''; position:absolute; left:10px; right:10px; top:6px; height:3px; border-radius:2px; }
-.barc[data-k="clean"] .fill{ background:linear-gradient(to top, var(--clean-b), var(--clean-a)); } .barc[data-k="clean"] .fill::after{ background:var(--clean-top); }
-.barc[data-k="amp"] .fill{ background:linear-gradient(to top, var(--amp-b), var(--amp-a)); }     .barc[data-k="amp"] .fill::after{ background:var(--amp-top); }
-.barc[data-k="room"] .fill{ background:linear-gradient(to top, var(--room-b), var(--room-a)); }  .barc[data-k="room"] .fill::after{ background:var(--room-top); }
+.bt .fill{ position:absolute; left:0; right:0; bottom:0; border-radius:14px; box-sizing:border-box; transition:height .06s linear; overflow:hidden; }
+.bt .fill::after{ content:''; position:absolute; left:10px; right:10px; top:6px; height:3px; border-radius:2px; z-index:3; }
+/* The pale part is the level you set. The bright part is the sound of that layer right now, as a share of the level. */
+.barc[data-k="clean"] .fill{ background:var(--clean-m); } .barc[data-k="clean"] .fill::after{ background:var(--clean-top); }
+.barc[data-k="amp"] .fill{ background:var(--amp-m); }     .barc[data-k="amp"] .fill::after{ background:var(--amp-top); }
+.barc[data-k="room"] .fill{ background:var(--room-m); }   .barc[data-k="room"] .fill::after{ background:var(--room-top); }
+.bt .fill .live{ position:absolute; left:0; right:0; bottom:0; height:0; display:block; }
+.barc[data-k="clean"] .live{ background:linear-gradient(to top, var(--clean-b), var(--clean-a)); }
+.barc[data-k="amp"] .live{ background:linear-gradient(to top, var(--amp-b), var(--amp-a)); }
+.barc[data-k="room"] .live{ background:linear-gradient(to top, var(--room-b), var(--room-a)); }
+.bt .fill .seg{ display:none; }
 .bt .ic{ position:absolute; top:10px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
 .bt .ic svg{ width:52px; height:52px; overflow:visible; }
 .bt .bub{ top:-6px; }
@@ -187,14 +204,13 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .barc .lab span{ display:flex; align-items:center; justify-content:center; gap:4px; }
 .barc .lab svg{ width:10px; height:10px; color:var(--muted); }
 .barc .lab{ width:98px; height:38px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; }
-/* Muted, or silenced by another layer's Solo: the layer's color at half strength. The level and its top line stay. */
-.barc.muted[data-k="clean"] .fill{ background:var(--clean-m); }
-.barc.muted[data-k="amp"] .fill{ background:var(--amp-m); }
-.barc.muted[data-k="room"] .fill{ background:var(--room-m); }
+/* Muted, silenced by another layer's Solo, or bypassed: gray at the same height, with no live part. The top line stays. */
+.barc.muted .fill{ background:var(--mute-fill)!important; }
+.barc.muted .fill .live{ display:none; }
 .barc.muted .bt .ic{ --clean:var(--clean-m); --amp:var(--amp-m); --room-line:var(--room-m); }
 /* The amp or the room is switched off: no fill, only a dashed outline at the level. */
 .barc.poff .fill{ background:none!important; border:2px dashed var(--offline); }
-.barc.poff .fill::after{ display:none; }
+.barc.poff .fill::after, .barc.poff .fill .live, .barc.poff .fill .seg{ display:none; }
 .barc.poff .bt .ic{ --amp:var(--dimc); --room-line:var(--dimc); }
 .barc.poff .lab small{ color:var(--ink); font-weight:600; }
 .ms{ display:flex; gap:6px; }
@@ -256,6 +272,101 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
   background:var(--ink); color:var(--bg); font-size:12px; font-weight:500; padding:13px 18px; border-radius:22px; transition:opacity .2s, transform .2s; z-index:30; text-align:center; line-height:1.3; }
 .toast.show{ opacity:1; transform:translate(-50%,0); }
 
+/* The display across the top: a scope, or the blend of the last 8 seconds. A tap switches. */
+.band{ margin:0 24px 12px; height:96px; border-radius:18px; background:var(--scr-bg); position:relative; overflow:hidden; cursor:pointer;
+  box-shadow:inset 3px 3px 10px rgba(0,0,0,.7), inset -2px -2px 6px rgba(255,255,255,.07); }
+.band canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+.band .bl{ position:absolute; left:14px; top:8px; font-size:12px; color:var(--scr-label); pointer-events:none; }
+
+/* ---------- Candidate A: Flat ----------
+   Flat surfaces, thin edges, strong type. No soft shadows. A colored line on top of each panel says what it is. */
+.st-flat.th-light{ --bg:#E6E8EC; --tile:#FFFFFF; --panel:#F4F5F7; --well:#E1E3E8; --edge:#D0D3DA; --sheet:#F4F5F7;
+  --scr-bg:#FFFFFF; --scr-grid:#ECEEF1; --scr-clean:#0E9470; --scr-amp:#DF5F2F; --scr-room:#2F5FDF; --scr-out:#2A2C34; --scr-label:#5F636F; --scr-glow:0; }
+.st-flat.th-dark{ --bg:#121316; --tile:#24262C; --panel:#1A1B1F; --well:#0E0F12; --edge:#2E3038; --sheet:#1A1B1F;
+  --scr-bg:#0E0F12; --scr-grid:#1C1D22; --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2; --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:0; }
+.st-flat .raised, .st-flat .tile, .st-flat .rowp.sel, .st-flat .seg button.on, .st-flat .ab button.on{ background:var(--tile)!important; box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .raised:active, .st-flat .tile.press{ background:var(--well)!important; box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .inset, .st-flat .vm .groove, .st-flat .bt .track, .st-flat .sw, .st-flat .clip{ background:var(--well); box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .clipd .clip{ background:var(--lamp); box-shadow:none; }
+.st-flat .panel{ background:var(--panel); border-color:transparent; border-radius:16px; box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .panel.in{ box-shadow:inset 0 3px 0 var(--clean), inset 0 0 0 1px var(--edge); }
+.st-flat .unit.amp{ box-shadow:inset 0 3px 0 var(--amp), inset 0 0 0 1px var(--edge); }
+.st-flat .unit.room{ box-shadow:inset 0 3px 0 var(--room-line), inset 0 0 0 1px var(--edge); }
+.st-flat .unit.quiet{ box-shadow:inset 0 3px 0 var(--dimc), inset 0 0 0 1px var(--edge); }
+.st-flat .panel.mix, .st-flat .panel.out{ box-shadow:inset 0 3px 0 var(--ink), inset 0 0 0 1px var(--edge); }
+.st-flat .panel h3{ font-size:12px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:var(--ink); }
+.st-flat .unit h3 .dot{ display:none; }
+.st-flat .ctl .lab, .st-flat .barc .lab{ font-weight:600!important; }
+.st-flat .ctl .lab small, .st-flat .barc .lab small, .st-flat .io .read{ font-weight:500; color:var(--ink); }
+.st-flat .ctl.dis .lab small{ color:var(--dimc); }
+.st-flat .unit .ctl .tile{ border-radius:12px; }
+.st-flat .ctl .tile{ border-radius:14px; }
+.st-flat .bt{ border-radius:16px; }
+.st-flat .bt .track{ border-radius:10px; }
+.st-flat .bt .fill{ border-radius:8px; }
+.st-flat .barc[data-k="clean"] .live{ background:var(--clean-b); }
+.st-flat .barc[data-k="amp"] .live{ background:var(--amp-b); }
+.st-flat .barc[data-k="room"] .live{ background:var(--room-b); }
+.st-flat .sw i{ box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .sw.on i{ box-shadow:none; }
+.st-flat .band{ border-radius:16px; box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .sheet{ box-shadow:0 0 0 1px var(--edge), 0 18px 44px rgba(0,0,0,.24); }
+
+/* ---------- Candidate B: Screen ----------
+   A darker body with hard edges, and keys that sit on a lip. The Mix panel and the display are dark screens
+   in both themes, where the three layers glow in their colors. Values sit in small dark windows. */
+.st-screen{ --scr-bg:#0A0B0E; --scr-grid:#16171C; --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2; --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:1; }
+.st-screen.th-light{ --bg:#CDD0D6; --tile:#EEF0F3; --panel:#DCDEE3; --well:#C2C5CC; --edge:#A3A7B1; --edge-hi:#F7F8FA; --lip:#9599A4; --sheet:#E4E6EA; }
+.st-screen.th-dark{ --bg:#0E0F12; --tile:#2A2C33; --panel:#17181C; --well:#0A0B0D; --edge:#050607; --edge-hi:#2B2D34; --lip:#050607; --sheet:#1D1E23; }
+.st-screen .raised, .st-screen .tile, .st-screen .rowp.sel, .st-screen .seg button.on, .st-screen .ab button.on{
+  background:var(--tile)!important; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge), 0 2px 0 var(--lip); }
+.st-screen .raised:active, .st-screen .ctl .tile.press{ box-shadow:inset 0 0 0 1px var(--edge); transform:translateY(2px); }
+.st-screen .inset, .st-screen .vm .groove, .st-screen .sw, .st-screen .clip{ background:var(--well); box-shadow:inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge); }
+.st-screen .clipd .clip{ background:var(--lamp); box-shadow:0 0 9px var(--lamp); }
+.st-screen .panel{ background:var(--panel); border-color:transparent; border-radius:18px; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
+.st-screen .panel h3{ font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:400; font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink); }
+.st-screen .sw i{ box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
+.st-screen .sw.on i{ box-shadow:0 0 8px var(--amp); }
+.st-screen .unit.room .pwr.on i{ box-shadow:0 0 8px var(--room-line); }
+/* The Mix panel is a dark screen, in both themes */
+.st-screen .mix{ --bg:#0A0B0E; --tile:#1C1D22; --well:#050608; --edge:#000000; --edge-hi:#26282E; --lip:#000000;
+  --ink:#E7E8ED; --muted:#8A8D98; --dimc:#4B4D56; --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.3); --offline:rgba(255,255,255,.36);
+  --clean:#2CCB98; --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
+  --amp-a:#A14B29; --amp-b:#DF5F2F; --amp-m:#6B3824; --amp-top:#FFFFFF;
+  --room-line:#5C83F2; --room-a:#4161BE; --room-b:#5C83F2; --room-m:#33457D; --room-top:#FFFFFF; --mute-fill:#2B2D33;
+  background:var(--bg); color:var(--ink); }
+.st-screen.th-light .mix{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #F7F8FA; }
+.st-screen.th-dark .mix{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #2B2D34; }
+.st-screen .bt{ background:#131418!important; box-shadow:inset 0 0 0 1px #000; }
+.st-screen .bt .track{ background:#050608; box-shadow:inset 0 0 0 1px #000; }
+.st-screen .barc[data-k="clean"] .live{ box-shadow:0 0 14px var(--clean-b); }
+.st-screen .barc[data-k="amp"] .live{ box-shadow:0 0 14px var(--amp-b); }
+.st-screen .barc[data-k="room"] .live{ box-shadow:0 0 14px var(--room-b); }
+.st-screen .bt .fill .seg{ display:block; position:absolute; inset:0; z-index:2;
+  background:repeating-linear-gradient(to top, transparent 0, transparent 6px, #050608 6px, #050608 8px); }
+/* The In and Out meters in pieces, like a row of small lamps */
+.st-screen .vm .groove{ width:12px; }
+.st-screen .vm .groove::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
+  background:repeating-linear-gradient(to top, transparent 0, transparent 5px, var(--well) 5px, var(--well) 7px); }
+/* Values in small dark windows, in the layer's color */
+.st-screen .ctl .lab small, .st-screen .barc .lab small, .st-screen .io .read{
+  display:block; width:fit-content; margin:4px auto 0; padding:2px 9px; border-radius:10px;
+  background:#0A0B0E; color:#E7E8ED; font-weight:600; box-shadow:inset 0 1px 0 #000; }
+.st-screen .io .read{ margin-top:8px; }
+.st-screen .unit.amp .ctl .lab small{ color:#EF7A4C; }
+.st-screen .unit.room .ctl .lab small{ color:#6F92F5; }
+.st-screen .in .ctl .lab small, .st-screen .in .read, .st-screen .barc[data-k="clean"] .lab small{ color:#2CCB98; }
+.st-screen .barc[data-k="amp"] .lab small{ color:#EF7A4C; }
+.st-screen .barc[data-k="room"] .lab small{ color:#6F92F5; }
+.st-screen .ctl.dis .lab small, .st-screen .unit.quiet .ctl .lab small{ color:#4B4D56; }
+.st-screen .barc.muted .lab small, .st-screen .barc.poff .lab small{ color:#8A8D98; }
+.st-screen .io.clipd .read{ color:#FF7A7F; }
+.st-screen .barc .lab{ height:44px; }
+.st-screen .band{ border-radius:18px; }
+.st-screen.th-light .band{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #F7F8FA; }
+.st-screen.th-dark .band{ box-shadow:inset 0 2px 0 #000, inset 0 0 0 1px #000, 0 1px 0 #2B2D34; }
+.st-screen .sheet{ box-shadow:inset 0 1px 0 var(--edge-hi), 0 0 0 1px var(--edge), 0 18px 44px rgba(0,0,0,.4); }
+
 /* A crop of one sheet, or one panel alone, for the design pages */
 .pl.demo{ width:auto; height:auto; border-radius:18px; padding:12px; }
 .pl.demo .unit{ height:214px; }
@@ -285,6 +396,18 @@ const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const f1=n=>n.toFixed(1);
 const sv=inner=>`<svg viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 const NM='data:image/png;base64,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';
+/* The window at 100%. The display across the top adds 108 to the 628 of phase 3. */
+const WIN_W=960, WIN_H=736;
+
+/* The Filter, one knob like a DJ filter. The middle (a small dead zone) is flat.
+   Above it, a low cut from 20 to 500 Hz. Below it, a high cut from 20 kHz down to 1 kHz. */
+const F_DEAD=0.04;
+const fSide=v=>{const t=(v-0.5)*2; return Math.abs(t)<F_DEAD?0:t>0?1:-1;};
+const fAmt=v=>clamp((Math.abs((v-0.5)*2)-F_DEAD)/(1-F_DEAD));
+const filtText=v=>{ const s=fSide(v); if(!s) return 'Off'; const a=fAmt(v);
+  if(s>0){ const hz=20*Math.pow(25,a); return (hz<100?Math.round(hz):Math.round(hz/5)*5)+' Hz'; }
+  const hz=20000*Math.pow(1/20,a); return hz>=9950?Math.round(hz/1000)+' kHz':(hz/1000).toFixed(1)+' kHz'; };
+const filtName=v=>{const s=fSide(v); return !s?'Filter':s>0?'Low cut':'High cut';};
 
 /* Icons. Each one redraws from its value, 0 to 1, and keeps changing over the whole range. */
 const IC={
@@ -348,11 +471,16 @@ const IC={
     if(n===4) s+=`<path d="M30 50 L38 36 L46 62 L54 40 L62 58 L70 50" stroke="${col}" stroke-width="4"/>`;
     return sv(s);
   },
-  lowcut(v,col='var(--ink)'){
-    /* What is left of the sound from low notes (left) to high notes (right). The cut moves right as the value rises. */
-    if(v<=0.001) return sv(`<line x1="12" y1="40" x2="88" y2="40" stroke="${col}" stroke-width="4.5"/>`);
-    const x=24+44*v;
-    return sv(`<line x1="12" y1="40" x2="${f1(x)}" y2="40" stroke="${col}" stroke-width="2" opacity=".3" stroke-dasharray="3 6"/><path d="M${f1(x-14)} 80 C ${f1(x-4)} 80, ${f1(x-6)} 40, ${f1(x+10)} 40 L 88 40" stroke="${col}" stroke-width="4.5"/>`);
+  filt(v,col='var(--ink)'){
+    /* What is left of the sound from low notes (left) to high notes (right).
+       The middle is flat. Above it a low cut moves right; below it a high cut moves left. */
+    const s=fSide(v);
+    if(!s) return sv(`<line x1="12" y1="40" x2="88" y2="40" stroke="${col}" stroke-width="4.5"/><circle cx="50" cy="40" r="5" fill="${col}"/>`);
+    const a=fAmt(v);
+    if(s>0){ const x=24+44*a;
+      return sv(`<line x1="12" y1="40" x2="${f1(x)}" y2="40" stroke="${col}" stroke-width="2" opacity=".3" stroke-dasharray="3 6"/><path d="M${f1(x-14)} 80 C ${f1(x-4)} 80, ${f1(x-6)} 40, ${f1(x+10)} 40 L 88 40" stroke="${col}" stroke-width="4.5"/>`); }
+    const x=76-44*a;
+    return sv(`<line x1="${f1(x)}" y1="40" x2="88" y2="40" stroke="${col}" stroke-width="2" opacity=".3" stroke-dasharray="3 6"/><path d="M12 40 L ${f1(x-10)} 40 C ${f1(x+6)} 40, ${f1(x+4)} 80, ${f1(x+14)} 80" stroke="${col}" stroke-width="4.5"/>`);
   },
   decay(v,col='var(--ink)'){
     /* The room's tail. It takes longer to fall as the value rises. */
@@ -405,25 +533,25 @@ const fmtDb=d=>d<-80?'Silent':(d>0.05?'+':'')+(Math.abs(d)<0.05?'0.0':d.toFixed(
 const inDb=v=>-24+48*v, outDbOf=v=>-24+36*v;
 const toneText=v=>{const n=Math.round((v-0.5)*200); return n===0?'Flat':n>0?'Bright '+n:'Dark '+(-n);};
 const distText=v=>{const ms=Math.round(v*60), m=ms*0.343; return (m<10?m.toFixed(1):Math.round(m))+' m, '+ms+' ms';};
-const cutText=v=>{ if(v<=0.001) return 'Off'; const hz=20*Math.pow(25,v); return (hz<100?Math.round(hz):Math.round(hz/5)*5)+' Hz'; };
 const panText=v=>{const n=Math.round(Math.abs(v)*100); return n===0?'Center':(v<0?'Left ':'Right ')+n;};
 const widText=v=>{const n=Math.round(v*100); return n===0?'Mono':n+'%';};
 const builtin=(k,i)=>({src:'builtin',i,name:B[k][i].name,note:B[k][i].note,lat:0,on:true,state:'loaded'});
 
 /* Every tile: its label, its icon, its value text, its default and one small step. */
 const T={
-  input:{label:'Input',icon:v=>IC.inp(v),text:v=>fmtDb(inDb(v)),def:.5,fine:0.5/48},
+  input:{label:'Input',icon:v=>IC.inp(v,'var(--clean)'),text:v=>fmtDb(inDb(v)),def:.5,fine:0.5/48},
   output:{label:'Output',icon:v=>IC.out(v),text:v=>fmtDb(outDbOf(v)),def:2/3,fine:0.5/36},
-  lowcut:{label:'Low cut',aria:'Amp low cut',icon:v=>IC.lowcut(v,'var(--amp)'),text:cutText,def:0,fine:.02},
+  afilt:{label:'Filter',name:filtName,aria:'Amp filter',icon:v=>IC.filt(v,'var(--amp)'),text:filtText,def:.5,fine:.01},
   drive:{label:'Drive',aria:'Amp drive',icon:v=>IC.drive(v,'var(--amp)'),text:v=>fmtDb(inDb(v)),def:.5,fine:0.5/48},
   atone:{label:'Tone',aria:'Amp tone',icon:v=>IC.tilt(v,'var(--amp)'),text:toneText,def:.5,fine:.01},
   cab:{label:'Cab',aria:'Cabinet',steps:4,icon:v=>IC.cab(Math.round(v*3),'var(--amp)'),text:v=>CABS[Math.round(v*3)][0],def:2/3,fine:1/3},
   size:{label:'Size',aria:'Room size',icon:v=>IC.decay(v,'var(--room-line)'),text:fmtPct,def:.5,fine:.01},
   dist:{label:'Distance',aria:'Room distance',icon:v=>IC.dist(v,'var(--room-line)'),text:distText,def:.15,fine:1/60},
-  rtone:{label:'Tone',aria:'Room tone',icon:v=>IC.tilt(v,'var(--room-line)'),text:toneText,def:.5,fine:.01}
+  rtone:{label:'Tone',aria:'Room tone',icon:v=>IC.tilt(v,'var(--room-line)'),text:toneText,def:.5,fine:.01},
+  rfilt:{label:'Filter',name:filtName,aria:'Room filter',icon:v=>IC.filt(v,'var(--room-line)'),text:filtText,def:.5,fine:.01}
 };
 const DEF={clean:.7,amp:.6,room:.35};
-const UNIT={amp:{title:'Amp',tiles:['lowcut','drive','atone','cab'],pick:'Choose an amp',what:'amp'},room:{title:'Room',tiles:['size','dist','rtone'],pick:'Choose a room',what:'room'}};
+const UNIT={amp:{title:'Amp',tiles:['afilt','drive','atone','cab'],pick:'Choose an amp',what:'amp'},room:{title:'Room',tiles:['rfilt','size','dist','rtone'],pick:'Choose a room',what:'room'}};
 const ALLKEYS=KEYS.concat(Object.keys(T),['pan_clean','pan_amp','pan_room','wid_clean','wid_amp','wid_room']);
 
 /* What each thing does, in one or two plain sentences. Help mode shows these. */
@@ -439,8 +567,9 @@ const H={
   byp:'Bypass. Off lets the sound pass through unchanged. It stays in time, and it does not click.',
   input:'Input trims the level of the whole plugin, before the sound splits three ways. Level match never changes it.',
   output:'Output is the last volume, after Level match.',
-  inm:'The level coming in, after Input. It shows one bar for a mono sound and two for stereo. The light turns red when the level is too hot. Tap the meter to clear it.',
-  outm:'The level going out. The light turns red when the level is too hot. Tap the meter to clear it.',
+  inm:'The level coming in, after Input. Green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number shows it. One bar for a mono sound, two for stereo. The light stays red after a clip: tap the meter to clear it.',
+  outm:'The level going out. Green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number shows it. The light stays red after a clip: tap the meter to clear it.',
+  band:'The display. Scope shows the wave of each layer and, in white, the sound going out. Blend shows the last 8 seconds, split into the three layers. Tap to switch.',
   pwr_amp:'Turns the amp off or on. With the amp off, the room hears the clean sound.',
   pwr_room:'Turns the room off or on.',
   flip_amp:'Flip turns the amp sound upside down. Try it when the blend with Clean sounds thin or hollow.',
@@ -449,18 +578,19 @@ const H={
   name_room:'The room. Tap to choose a built-in room, your own reverb plugin or a room file.',
   step:'Steps to the next built-in sound.',
   open:"Opens the plugin's own window.",
-  lowcut:'Low cut removes the bass before the amp. The amp stays tight, and the Clean layer carries the low end.',
+  afilt:'Filter. Turn it up to cut the lows before the amp, so the amp stays tight. Turn it down to cut the highs after the amp, to tame its fizz. The middle is off.',
   drive:'Drive sets how hard the sound hits the amp. More gives more crunch. The clean sound does not change.',
   atone:'Tone makes the amp layer darker or brighter.',
   cab:'Cab is the speaker cabinet after the amp. Tap to step. Press and hold to load your own cab file.',
   size:'Size sets how long the room rings.',
   dist:'Distance moves the microphone away from the amp.',
   rtone:'Tone makes the room layer darker or brighter.',
+  rfilt:'Filter. Turn it up to cut the lows of the room, or down to cut its highs. The middle is off.',
   feed:'What the room hears. It hears the amp before the Amp bar (pre-fader). Tap to add the clean sound.',
   match:'Level match keeps the mix as loud as the input while you move the bars and the amp controls. The number shows what it adds.',
-  bar_clean:'How much clean synth is in the mix. Touch to set. Slide sideways across the bars to set all three.',
-  bar_amp:'How much amp is in the mix. Touch to set. Slide sideways across the bars to set all three.',
-  bar_room:'How much room is in the mix. Touch to set. Slide sideways across the bars to set all three.',
+  bar_clean:'How much clean synth is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
+  bar_amp:'How much amp is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
+  bar_room:'How much room is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
   mute:'Mute takes this layer out of the mix. The layer keeps running, so the room still hears a muted amp.',
   solo:'Solo plays only this layer, at its real level in the mix. You can solo more than one.',
   lab:'Tap for exact steps, pan, width, reset and MIDI learn for this layer.'
@@ -474,7 +604,7 @@ function initState(){
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',chIn:2,chOut:2,
     slots:{amp:builtin('amp',0),room:builtin('room',0)},ampStereo:false,cabFile:null,cabFromFile:false,cabKeep:null,
     presets:FACTORY.map(p=>({name:p[0],own:p[1]})),preset:0,dirty:{},
-    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,
+    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'soft',view:'scope',
     midi:{},learn:null,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
     scan:false,q:''};
   Object.keys(T).forEach(k=>S[k]=T[k].def);
@@ -484,8 +614,10 @@ function initState(){
 const SOUND=['lv','pan','wid','mute','solo','flip','match','feed','ampStereo','slots','cabFile','cabFromFile','cabKeep'].concat(Object.keys(T));
 
 const tileText=(k,S)=>k==='cab'&&S.cabFromFile?'File':T[k].text(S[k]);
-const ctlTpl=(k,live)=>`<div class="ctl" data-k="${k}"><div class="tile" data-help="${k}" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].aria||T[k].label}"><div class="ic"></div><div class="bub"></div></div><div class="lab">${T[k].label}<small></small></div></div>`;
+const ctlTpl=(k,live)=>`<div class="ctl" data-k="${k}"><div class="tile" data-help="${k}" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].aria||T[k].label}"><div class="ic"></div><div class="bub"></div></div><div class="lab"><span class="ln">${T[k].label}</span><small></small></div></div>`;
 function paintCtl(c,S,note){const k=c.dataset.k, t=note||tileText(k,S);
+  /* The Filter's name follows its side: Filter in the middle, Low cut above it, High cut below it. */
+  if(T[k].name) c.querySelector('.ln').textContent=T[k].name(S[k]);
   c.querySelector('.ic').innerHTML=k==='cab'&&S.cabFromFile?IC.cab(4,'var(--amp)'):T[k].icon(S[k]);
   c.querySelector('small').textContent=t; c.querySelector('.tile').setAttribute('aria-valuetext',t);}
 
@@ -510,6 +642,122 @@ function paintUnit(u,S){const k=u.dataset.s, s=S.slots[k], ok=s.state==='loaded'
     paintCtl(c,S,inPlugin?'In plugin':null); c.classList.toggle('dis',inPlugin);});
 }
 
+/* ---------- A made-up sound ----------
+   No audio plays in these pages. This stand-in drives the meters, the live part of the bars,
+   the logo's waves and the display, so the look can be judged while "sound" moves. */
+const PAT=[1,0,0,.6,0,0,.8,0,.9,0,0,.5,0,.7,0,0,1,0,.6,0,0,.8,0,0,.9,0,0,0,0,0,0,0], STEP=0.15;
+function env(t){ const n=Math.floor(t/STEP); let v=0;
+  for(let j=0;j<12;j++){ const i=n-j, vel=PAT[((i%32)+32)%32]; if(!vel) continue;
+    const d=t-i*STEP, a=d<0.008?d/0.008:Math.exp(-(d-0.008)/0.30); if(vel*a>v) v=vel*a; }
+  return v; }
+const dbOf=a=>20*Math.log10(Math.max(a,1e-5));
+const cw=(p,t)=>0.62*Math.sin(2*Math.PI*p)+0.26*Math.sin(4*Math.PI*p+0.6+0.5*Math.sin(t*0.9))+0.12*Math.sin(6*Math.PI*p+t*0.6);
+const aw=(p,t,k)=>Math.tanh(k*cw(p,t))/Math.tanh(k);
+const rw=(p,t)=>0.5*cw(p-0.11-0.03*Math.sin(t*0.7),t-0.2)+0.33*cw(p-0.29+0.04*Math.sin(t*0.5),t-0.5)+0.22*cw(p-0.47,t-0.9);
+/* How much a Filter takes away from a layer's level, roughly. */
+const fCut=v=>fSide(v)?0.55*fAmt(v):0;
+
+function newSound(){ return {er:0,pIn:0.02,pFull:0.02,g:1,lc:0,la:0,lr:0,k:3,
+  m:{in:[-90,-90],out:[-90,-90]},pk:{in:[-90,-90],out:[-90,-90]},pt:{in:[0,0],out:[0,0]},
+  live:{clean:0,amp:0,room:0},hist:[]}; }
+
+function tickSound(S,st,t,dt){
+  const on=k=>k==='clean'||(S.slots[k].on&&S.slots[k].state==='loaded');
+  const anySolo=S.solo.clean||S.solo.amp||S.solo.room;
+  const aud=k=>on(k)&&!S.mute[k]&&(!anySolo||S.solo[k])?1:0;
+  const inG=Math.pow(10,inDb(S.input)/20), drG=Math.pow(10,inDb(S.drive)/20), outG=Math.pow(10,outDbOf(S.output)/20);
+  const e=0.42*env(t)*inG;
+  const ea=on('amp')?0.5*Math.tanh(3*e*drG)*(1-fCut(S.afilt)):0;
+  const src=on('amp')?ea+(S.feed?e:0):e;
+  const tgt=on('room')?0.8*src*(1-fCut(S.rfilt)):0, rel=0.25+1.6*S.size;
+  st.er+=(tgt-st.er)*Math.min(1,dt/(tgt>st.er?0.03:rel));
+  st.k=2+8*clamp(S.drive*1.2);
+  /* Level match looks at the whole mix and holds still for Mute and Solo. */
+  const full=Math.pow(e*S.lv.clean,2)+Math.pow(ea*S.lv.amp,2)+Math.pow(st.er*S.lv.room,2);
+  const kk=Math.min(1,dt/1.5); st.pIn+=(e*e-st.pIn)*kk; st.pFull+=(full-st.pFull)*kk;
+  const g=S.bypass?1:(S.match?clamp(Math.sqrt(st.pIn/Math.max(st.pFull,1e-7)),0.2,6):1)*outG;
+  st.g+=(g-st.g)*Math.min(1,dt/0.08);
+  if(S.bypass){ st.lc=e; st.la=0; st.lr=0; }
+  else { st.lc=e*S.lv.clean*aud('clean')*st.g; st.la=ea*S.lv.amp*aud('amp')*st.g; st.lr=st.er*S.lv.room*aud('room')*st.g; }
+  const o=Math.sqrt(st.lc*st.lc+st.la*st.la+st.lr*st.lr);
+  const fall=(m,x)=>Math.max(x,m-26*dt);
+  /* The peak line holds for 1.4 seconds, then falls 30 dB a second. */
+  const hold=(key,i)=>{ const m=st.m[key], pk=st.pk[key], tt=st.pt[key];
+    if(m[i]>=pk[i]){pk[i]=m[i]; tt[i]=t;} else if(t-tt[i]>1.4) pk[i]=Math.max(m[i],pk[i]-30*dt); };
+  for(let i=0;i<2;i++){
+    st.m.in[i]=fall(st.m.in[i],dbOf(e)-(i?0.9:0)); st.m.out[i]=fall(st.m.out[i],dbOf(o)-(i?0.7:0));
+    hold('in',i); hold('out',i); }
+  /* Each bar's live part: the layer's own level, before its bar. Nothing while it is silent in the mix. */
+  const lv={clean:e/(0.42*Math.max(inG,.05)), amp:ea/0.45, room:st.er/0.36};
+  KEYS.forEach(k=>{ const x=S.bypass||!aud(k)?0:clamp(lv[k]); st.live[k]+=(x-st.live[k])*Math.min(1,dt/(x>st.live[k]?0.02:0.12)); });
+  st.hist.push({c:st.lc,a:st.la,r:st.lr,j:0.8+0.2*Math.sin(t*37.1)}); if(st.hist.length>520) st.hist.shift();
+}
+/* A still page shows nine seconds of made-up sound, always the same nine. */
+function warmSound(S,snd){ snd.st=newSound(); for(let i=0;i<520;i++) tickSound(S,snd.st,1+i/60,1/60); snd.t=1+520/60; }
+
+/* The display's colors come from the style and the theme, in kit.css. */
+function bandColors(root){ const cs=getComputedStyle(root), g=n=>cs.getPropertyValue(n).trim();
+  return {grid:g('--scr-grid'),clean:g('--scr-clean'),amp:g('--scr-amp'),room:g('--scr-room'),out:g('--scr-out'),clip:g('--lamp'),glow:g('--scr-glow')==='1'}; }
+
+function drawScope(snd,t){
+  const cv=snd.cv, x=snd.ctx, W=cv.width, Hh=cv.height, d=snd.dpr, mid=Hh/2, A=(Hh/2-6*d), st=snd.st, CY=3.5, col=snd.col;
+  const sh=v=>Math.sign(v)*Math.min(1,1.9*Math.pow(Math.abs(v),0.6)); /* quiet sound still shows */
+  x.clearRect(0,0,W,Hh); x.lineWidth=1*d; x.strokeStyle=col.grid; x.beginPath();
+  for(let i=1;i<24;i++){ const gx=Math.round(W*i/24)+.5; x.moveTo(gx,0); x.lineTo(gx,Hh); } x.stroke();
+  const tr=[['room',st.lr,p=>rw(p,t)],['amp',st.la,p=>aw(p,t,st.k)],['clean',st.lc,p=>cw(p,t)]];
+  if(col.glow) x.globalCompositeOperation='lighter';
+  x.lineJoin='round';
+  tr.forEach(([k,l,f])=>{ if(l<0.002) return; x.beginPath();
+    for(let px=0;px<=W;px+=3){ const y=mid-A*sh(l*f(px/W*CY)); px?x.lineTo(px,y):x.moveTo(px,y); }
+    x.strokeStyle=col[k]; x.lineWidth=2.6*d; x.shadowColor=col[k]; x.shadowBlur=col.glow?7*d:0; x.stroke(); });
+  x.globalCompositeOperation='source-over'; x.shadowBlur=0; x.beginPath();
+  for(let px=0;px<=W;px+=3){ const p=px/W*CY, y=mid-A*sh((st.lc*cw(p,t)+st.la*aw(p,t,st.k)+st.lr*rw(p,t))*0.8); px?x.lineTo(px,y):x.moveTo(px,y); }
+  x.strokeStyle=col.out; x.lineWidth=1.3*d; x.stroke();
+}
+function drawHist(snd){
+  const cv=snd.cv, x=snd.ctx, W=cv.width, Hh=cv.height, d=snd.dpr, mid=Hh/2, A=(Hh/2-7*d), h=snd.st.hist, n=h.length, cw2=2*d, GAIN=1.5, col=snd.col;
+  x.clearRect(0,0,W,Hh);
+  x.setLineDash([5*d,5*d]); x.strokeStyle=col.clip; x.lineWidth=1*d; x.beginPath();
+  x.moveTo(0,mid-A); x.lineTo(W,mid-A); x.moveTo(0,mid+A); x.lineTo(W,mid+A); x.stroke(); x.setLineDash([]);
+  const cols=Math.min(n,Math.ceil(W/cw2));
+  [['room',o=>o.c+o.a+o.r],['amp',o=>o.c+o.a],['clean',o=>o.c]].forEach(([k,f])=>{
+    x.fillStyle=col[k]; x.beginPath();
+    for(let i=0;i<cols;i++){ const o=h[n-1-i], y=A*clamp(GAIN*f(o)*o.j), px=W-i*cw2; i?x.lineTo(px,mid-y):x.moveTo(px,mid-y); }
+    for(let i=cols-1;i>=0;i--){ const o=h[n-1-i], y=A*clamp(GAIN*f(o)*o.j), px=W-i*cw2; x.lineTo(px,mid+y); }
+    x.closePath(); x.fill(); });
+}
+
+function showSound(root,S,snd){
+  const st=snd.st;
+  /* Meters: green, yellow from -12 dB, red from -3 dB, on a scale of -60 to +6 dB. */
+  ['in','out'].forEach(key=>{ const box=root.querySelector('.io.'+key); let top=-90;
+    box.querySelectorAll('.groove').forEach((g,i)=>{ const m=st.m[key][i], pk=st.pk[key][i];
+      const hh=clamp((m+60)/66)*100, ph=clamp((pk+60)/66)*100;
+      g.querySelector('.fill').style.clipPath=`inset(${(100-hh).toFixed(1)}% 0 0 0)`;
+      const line=g.querySelector('.pk'); line.style.display=pk<-58?'none':'block';
+      line.style.bottom=`calc(${ph.toFixed(1)}% - 1px)`; line.dataset.z=pk>-3?'r':pk>-12?'y':'g';
+      if(pk>top) top=pk; });
+    if(top>0) S.clip[key]=true; box.classList.toggle('clipd',!!S.clip[key]);
+    const r=box.querySelector('.read'), txt=fmtDb(Math.round(top*2)/2); if(r.textContent!==txt) r.textContent=txt; });
+  root.querySelectorAll('.barc').forEach(b=>{ b.querySelector('.live').style.height=(st.live[b.dataset.k]*100).toFixed(1)+'%'; });
+  /* The logo's three waves pulse with the three layers. */
+  [...root.querySelectorAll('.wm svg path')].filter(p=>p.getAttribute('stroke')).forEach((p,i)=>{
+    p.style.opacity=(0.3+0.7*clamp([st.lc,st.la,st.lr][i]*3.2)).toFixed(2); });
+  if(snd.col) S.view==='hist'?drawHist(snd):drawScope(snd,snd.t);
+}
+
+/* Copies with live:true keep the made-up sound running, while they are on screen. */
+const LIVE=[]; let liveLast=0, liveOn=false;
+function startLive(root,S,snd){
+  const c={root,S,snd,vis:true}; warmSound(S,snd); LIVE.push(c);
+  if('IntersectionObserver' in window) new IntersectionObserver(es=>{ c.vis=es[0].isIntersecting; }).observe(root);
+  if(liveOn) return; liveOn=true; liveLast=performance.now();
+  const frame=now=>{ const dt=Math.min(0.05,Math.max(0.001,(now-liveLast)/1000)); liveLast=now;
+    LIVE.forEach(c=>{ if(!c.vis) return; c.snd.t+=dt; tickSound(c.S,c.snd.st,c.snd.t,dt); showSound(c.root,c.S,c.snd); });
+    requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+}
+
 function plugin(el,opt={}){
   const S=initState();
   if(opt.state){const st=opt.state; Object.keys(st).forEach(k=>{
@@ -518,11 +766,12 @@ function plugin(el,opt={}){
     else if(k==='links') Object.keys(st.links).forEach(j=>{S.links[j]=st.links[j].concat(Array(8).fill(null)).slice(0,8);});
     else S[k]=st[k]; });}
   if(S.slots.amp.src==='plugin'&&!(opt.state&&'cab' in opt.state)){ S.cabKeep={cab:S.cab,file:S.cabFromFile}; S.cab=0; S.cabFromFile=false; }
+  if(opt.style) S.style=opt.style;
   const live=!!opt.interactive;
 
-  const vm=(n,key)=>`<button class="vm" data-help="${key}" aria-label="Level meter. Tap to clear the clip light."><i class="clip"></i><div class="pair">${'<div class="groove"><div class="fill"></div></div>'.repeat(n)}</div></button>`;
-  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">Mute</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">Solo</button></div></div>`;
-  el.innerHTML=`<div class="pl th-${S.theme}">
+  const vm=(n,key)=>`<button class="vm" data-help="${key}" aria-label="Level meter. Tap to clear the clip light."><i class="clip"></i><div class="pair">${'<div class="groove"><div class="fill"></div><i class="pk"></i></div>'.repeat(n)}</div></button>`;
+  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">Mute</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">Solo</button></div></div>`;
+  el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
   <header class="hd">
     <div class="left"><button class="nm raised" data-help="nm" aria-label="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
     <div class="preset inset" data-help="preset"><button class="chev prev" aria-label="Previous preset">${UI.left}</button><button class="pname" aria-label="Open the preset list"><i class="ed"></i><span></span>${UI.down}</button><button class="chev next" aria-label="Next preset">${UI.right}</button></div>
@@ -534,6 +783,7 @@ function plugin(el,opt={}){
       <button class="ib raised bypb" data-help="byp" aria-label="Bypass">${UI.power}</button>
     </div>
   </header>
+  <div class="band" data-help="band" role="button" aria-label="The display. Tap to switch between the scope and the blend."><canvas></canvas><span class="bl"></span></div>
   <main class="grid">
     <section class="panel io in"><h3>In</h3>${ctlTpl('input',live)}${vm(S.chIn,'inm')}<div class="read"></div></section>
     <div class="rigcol">${unitTpl('amp',live)}<button class="feed raised" data-help="feed" aria-label="Choose what the room hears"><span class="ft"></span><span class="pre"></span></button>${unitTpl('room',live)}</div>
@@ -594,13 +844,9 @@ function plugin(el,opt={}){
     else if(t==='wid') S.wid[lay(k)]=clamp(v,0,1.5);
     else { v=clamp(v); if(T[k].steps){const n=T[k].steps-1; v=Math.round(v*n)/n;} S[k]=v; if(k==='cab') S.cabFromFile=false; }
     dirty(); }
-  const meter=(sel,d,n)=>{ const h=clamp((d+60)/66)*100, key=sel.slice(1), box=$(sel);
-    box.querySelectorAll('.fill').forEach((f,j)=>{const hh=Math.max(0,h-(j?1.4:0)); f.style.clipPath=`inset(${(100-hh).toFixed(1)}% 0 0 0 round 4px)`;});
-    if(d>0) S.clip[key]=true; box.classList.toggle('clipd',S.clip[key]);
-    box.querySelector('.read').textContent=fmtDb(d); };
 
   function paint(){
-    root.className='pl th-'+S.theme+(S.bypass?' bypd':'')+(S.help?' helping':'');
+    root.className='pl th-'+S.theme+' st-'+S.style+(S.bypass?' bypd':'')+(S.help?' helping':'');
     $$('.io .ctl').forEach(c=>paintCtl(c,S));
     $$('.unit').forEach(u=>paintUnit(u,S));
     $$('.barc').forEach(c=>{const k=c.dataset.k, v=S.lv[k], off=k!=='clean'&&!slotOn(k);
@@ -615,7 +861,7 @@ function plugin(el,opt={}){
     const L=levels();
     $('.match .sw').classList.toggle('on',S.match); $('.match').setAttribute('aria-checked',S.match);
     $('.match .mg').textContent=S.match&&L.gain!=null?fmtDb(L.gain):'';
-    meter('.in',L.inLevel); meter('.out',L.out);
+    $('.band .bl').textContent=S.view==='hist'?'Blend, last 8 seconds':'Scope';
     const fd=$('.feed'), roomOn=slotOn('room');
     fd.classList.toggle('dis',!roomOn);
     fd.querySelector('.ft').innerHTML=UI.into+'<span>'+(!roomOn?'The room is off':!slotOn('amp')?'Room hears the clean sound':S.feed?'Room hears the amp and the clean sound':'Room hears the amp')+'</span>';
@@ -626,7 +872,15 @@ function plugin(el,opt={}){
     $$('.ab button').forEach(b=>b.classList.toggle('on',b.dataset.ab===S.ab));
     $('.helpb').classList.toggle('lit',S.help);
     $('.bypb').classList.toggle('on',!S.bypass); $('.bypb').setAttribute('aria-pressed',S.bypass);
+    /* The meters, the live part of the bars, the logo and the display follow the made-up sound. */
+    snd.col=bandColors(root);
+    if(!opt.live) warmSound(S,snd);
+    showSound(root,S,snd);
   }
+  const snd={st:newSound(),t:1,cv:$('.band canvas')};
+  snd.ctx=snd.cv.getContext('2d'); snd.dpr=Math.min(2,window.devicePixelRatio||1);
+  snd.cv.width=(WIN_W-48)*snd.dpr; snd.cv.height=96*snd.dpr;
+  if(opt.live) startLive(root,S,snd);
 
   let tt; const tEl=$('.toast');
   function toast(m){ if(S.help) return; tEl.textContent=m; tEl.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>tEl.classList.remove('show'),5000);}
@@ -898,6 +1152,7 @@ function plugin(el,opt={}){
   $('.feed').onclick=()=>{ if(!slotOn('room')) return; if(!slotOn('amp')){toast('The amp is off, so the room hears the clean sound.'); return;} mark(); S.feed=S.feed?0:1; dirty(); paint();};
   $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; S.themeMode=S.theme; paint();};
   $('.wm').onclick=about;
+  $('.band').onclick=()=>{S.view=S.view==='hist'?'scope':'hist'; paint();};
   $('.match').onclick=()=>{mark(); S.match=!S.match; dirty(); paint(); toast(S.match?'Level match is on. The mix stays as loud as the input.':'Level match is off. Higher bars and more Drive make a louder mix.');};
   $('.prev').onclick=()=>{S.preset=(S.preset+S.presets.length-1)%S.presets.length; paint();};
   $('.next').onclick=()=>{S.preset=(S.preset+1)%S.presets.length; paint();};
@@ -927,7 +1182,7 @@ function mount(box,opt={}){
   box.classList.add('stage');
   const sc=document.createElement('div'); sc.className='scaler'; box.appendChild(sc);
   const api=plugin(sc,opt);
-  const fit=()=>{const s=opt.scale||Math.min(1,box.clientWidth/960); sc.style.transform=`scale(${s})`; box.style.height=(628*s)+'px';};
+  const fit=()=>{const s=opt.scale||Math.min(1,box.clientWidth/WIN_W); sc.style.transform=`scale(${s})`; box.style.height=(WIN_H*s)+'px';};
   fit(); if(!opt.scale) new ResizeObserver(fit).observe(box);
   return api;
 }
@@ -947,9 +1202,9 @@ function sheetDemo(box,open,opt={}){
   const api=plugin(sc,Object.assign({interactive:true},opt)); open(api); return api;
 }
 /* The states of a mix bar, for the design pages: playing, muted and switched off. */
-function barDemo(box,theme){
-  const one=(k,v,cls,name,val)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
-  box.innerHTML=`<div class="pl demo th-${theme||'light'}"><div class="bars">${one('amp',.6,'','Playing','60%')}${one('amp',.6,'muted','Muted','60%')}${one('amp',.6,'poff','Switched off','Off')}</div></div>`;
+function barDemo(box,theme,style){
+  const one=(k,v,cls,name,val,live)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"><i class="live" style="height:${live*100}%"></i><i class="seg"></i></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
+  box.innerHTML=`<div class="pl demo th-${theme||'light'} st-${style||'soft'}"><div class="bars">${one('amp',.6,'','Playing','60%',.7)}${one('amp',.6,'','Silent','60%',0)}${one('amp',.6,'muted','Muted','60%',0)}${one('amp',.6,'poff','Switched off','Off',0)}</div></div>`;
 }
 window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
 })();
@@ -979,7 +1234,7 @@ window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
   const mn=document.getElementById('mn');
   add(mn,'Help is on','Tap ?, then tap or point at anything. Its text shows at the top, and the thing is outlined. Nothing changes while Help is on.',h=>TM.mount(h,{interactive:true,help:'flip_amp'}));
   add(mn,'Bypassed','The power button is gray, the bars go pale, and the Out meter shows the sound that comes in.',h=>TM.mount(h,{interactive:true,state:{bypass:true,theme:'dark'}}));
-  add(mn,'On a mono track','The In meter shows one bar. Here the amp also runs in stereo, the amp is flipped, and the Room is panned.',h=>TM.mount(h,{interactive:true,state:{chIn:1,ampStereo:true,flip:{amp:true},pan:{room:.3},lowcut:.5}}));
+  add(mn,'On a mono track','The In meter shows one bar. Here the amp also runs in stereo, the amp is flipped, and the Room is panned.',h=>TM.mount(h,{interactive:true,state:{chIn:1,ampStereo:true,flip:{amp:true},pan:{room:.3},afilt:.75}}));
   const cells=[
     ['One layer','Tap the name under a bar. Minus and plus move the level, the pan and the width one exact step. Learn links each one to a knob on your controller.',a=>a.layerSheet('amp'),{state:{pan:{amp:-.2},midi:{amp:21}}}],
     ['One tile','Press and hold a tile, or right click it.',a=>a.ctlSheet('drive'),{state:{midi:{drive:24}}}],

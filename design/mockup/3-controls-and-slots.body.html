@@ -42,7 +42,7 @@
     <li><b>Mute and Solo</b> change only the mix. Mute takes a layer out of the mix, but the layer keeps running, so the room still hears a muted amp. Solo plays only the soloed layers, and you can solo more than one. Mute wins over Solo.</li>
     <li><b>The Amp and Room switches</b> turn a processor off. That saves computer power. With the Amp off, the room hears the clean sound, so Split Mix also works as clean plus room.</li>
     <li><b>Flip.</b> The Amp and the Room each have a Flip button. It turns that layer's sound upside down. Try it when the blend with Clean sounds thin or hollow.</li>
-    <li><b>Low cut.</b> It removes the bass before the amp, from 20 to 500 Hz. The amp stays tight, and the Clean layer carries the low end. It starts at Off.</li>
+    <li><b>Filter.</b> The Amp and the Room each have one, like a DJ filter. The middle is off, and it starts there. Turn it up for a low cut, from 20 to 500 Hz: in the Amp it sits before the amp, so the amp stays tight and the Clean layer carries the low end. Turn it down for a high cut, from 20 kHz down to 1 kHz: in the Amp it sits after the amp, to tame its fizz. In the Room the whole Filter sits after the room. The tile's name follows its side: Filter, Low cut or High cut.</li>
     <li><b>Input.</b> It trims the sound before the split, so it feeds all three layers. Set it once, so the In meter shows a healthy level. More Input also gives the amp more crunch.</li>
     <li><b>Drive.</b> It pushes only the amp. More Drive gives more crunch, and the clean sound stays as it was.</li>
     <li><b>Tone.</b> Each panel has one. It makes that layer darker or brighter, after the amp or after the room.</li>
@@ -75,11 +75,12 @@
     ['Input','Trims the whole plugin. The arrows grow.',IC.inp,db],
     ['Output','The last level, after everything.',IC.out,[[0,'−24 dB'],[2/3,'0 dB'],[1,'+12 dB']]]]);
   fill('r-amp',[
-    ['Low cut','Removes the bass before the amp. The cut moves up.',v=>IC.lowcut(v,A),[0,.5,1].map(v=>[v,TM.T.lowcut.text(v)])],
+    ['Filter','Down cuts the highs, up cuts the lows. The middle is off.',v=>IC.filt(v,A),[.1,.5,.9].map(v=>[v,TM.T.afilt.text(v)])],
     ['Drive','How hard the sound hits the amp. The wave gets flatter, then square.',v=>IC.drive(v,A),db],
     ['Tone','Darker or brighter. The line tips around its middle.',v=>IC.tilt(v,A),tone],
     ['Cab','The speaker cabinet after the amp. Tap to step.',v=>IC.cab(v,A),[[0,'Off'],[2,'2×12'],[4,'File']]]]);
   fill('r-room',[
+    ['Filter','Down cuts the highs, up cuts the lows. The middle is off.',v=>IC.filt(v,R),[.1,.5,.9].map(v=>[v,TM.T.rfilt.text(v)])],
     ['Size','How long the room rings. The tail gets longer.',v=>IC.decay(v,R),pct],
     ['Distance','How far the microphone is from the amp.',v=>IC.dist(v,R),[0,.5,1].map(v=>[v,TM.T.dist.text(v)])],
     ['Tone','Darker or brighter. The line tips around its middle.',v=>IC.tilt(v,R),tone]]);
