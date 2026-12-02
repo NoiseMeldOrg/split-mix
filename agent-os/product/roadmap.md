@@ -17,9 +17,14 @@ Version 1.0 is free and open source. It runs as VST3, AU and CLAP, as LV2 on Lin
 
 - A Quality setting (oversampling), if the phase 2 measurement shows that the built-in amp needs it.
 - Typing exact values into a control.
-- An iPad and iPhone app. Apple does not let a plugin load other plugins there, so this is its own app. The App Store does not accept the open source license of JUCE, so the app also needs a JUCE license. The standalone app in version 1 is the first step.
-- A Pro Tools (AAX) version. The kit is free and allows open source. Each release must be signed with tools from Avid and PACE. They cost nothing, but Avid must approve the request, and a physical iLok key is needed.
 - Loading CLAP and LV2 plugins in the slots.
 - More built-in amps and rooms.
 - A paid version. The open source license allows a price. A closed version, with code that is not public, needs a JUCE license first.
 - A page for Split Mix on noisemeld.com.
+
+## Not planned
+
+Michael dropped these on 2026-12-01. Do not add them back without asking him.
+
+- **Pro Tools (AAX).** Each release would need signing with tools from Avid and PACE, an approval from Avid, and a physical iLok key.
+- **iPad and iPhone.** Apple does not let a plugin load other plugins there, so it would be a separate app. The App Store also does not accept the open source license of JUCE, so it would need a JUCE license.

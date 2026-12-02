@@ -61,6 +61,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: The header holds Undo, Redo, A and B, Help, Settings and Bypass. Save moved into the preset list, and About opens from the name "split mix" and from Settings (to make room in one row).
 - 2026-12-01: The name under a bar is a button that opens the layer's sheet, with level, pan, width, reset and MIDI learn. It replaces the double tap on the name. A long touch on a bar's track never opens a sheet (a held finger on the main control must not pop a sheet by accident).
 - 2026-12-01: The plan stays at six phases. Phases 2, 3 and 5 are bigger now.
+- 2026-12-01: Pro Tools and iPad are dropped. They are not on the later list either (Michael: "Forget Pro Tools and forget iPad"). The reasons are in `agent-os/product/roadmap.md` under "Not planned". This replaces the earlier line that said they come later.
 - 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
 
 ## What went wrong
@@ -78,7 +79,6 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - How does Level match measure loudness without pumping? For the agent in phase 2, who writes the choice in `agent-os/product/tech-stack.md`.
 - After phase 2: do the measured false tones need a Quality setting? Waiting on the phase 2 log, then on Michael.
 - Real touch, the cost of the shadows in JUCE, sharp text at 75% and keyboard focus in a DAW are untested. For the agent in phase 3.
-- Pro Tools and iPad: Michael's request for "all the rest" on 2026-12-01 named them, but both are much bigger than the other items. Should they stay after version 1.0, or become extra phases of this cycle? Recommended: after 1.0. Waiting on Michael.
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.
 - Built-in rooms and cabinets: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
 - Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.
