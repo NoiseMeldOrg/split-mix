@@ -7,7 +7,7 @@ The cycle `cycles/2026-12-01-first-release/` builds it in six phases, plus phase
 1. **Foundation.** An empty Split Mix that builds on Mac, Windows and Linux and loads in a DAW.
 2. **Sound engine.** The three layers, the built-in amp and room with their controls, Flip, Low cut, mono or stereo, Pan and Width, Mute, Solo, Level match, bypass, timing and extra outputs.
 3. **The screen.** The design in `design/mockup/`, working, in light and dark, with Help mode.
-   - **3b. Filter, meters and the look.** One Filter knob for the amp and one for the room, meters that go green, yellow and red, and a look of its own in place of the soft raised look. The mockup changes first.
+   - **3b. Filter, meters and the look.** One Filter knob for the amp and one for the room, meters that go green, yellow and red, bars that show the live sound, Input and Output faders, the display across the top, and the Screen look as the default (Soft stays as a choice). The mockup changed first.
 4. **Your own plugins and files.** The panels load the user's plugins, amp captures, room recordings and cab files.
 5. **Presets, MIDI and settings.** Presets as files, undo and redo, A and B, MIDI learn, the About box and the final built-in sounds.
 6. **Installers and release.** One installer per system, and the code made public.
@@ -22,6 +22,7 @@ Version 1.0 is free and open source. It runs as VST3, AU and CLAP, as LV2 on Lin
 - More built-in amps and rooms.
 - A paid version. The open source license allows a price. A closed version, with code that is not public, needs a JUCE license first.
 - A page for Split Mix on noisemeld.com.
+- A third look: Screen with a light Mix panel, so in the light theme only the display stays dark (Michael's idea, 2026-12-02). The picture is `cycles/2026-12-01-first-release/phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`. Since phase 3b a look is a palette in `src/ui/Theme.cpp` plus a few branches in the `box::` functions, so this is a small job. The mockup comes first.
 
 ## Possibly later
 

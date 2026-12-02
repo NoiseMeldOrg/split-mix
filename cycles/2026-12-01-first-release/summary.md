@@ -124,6 +124,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
+- Idea (Michael, 2026-12-02): a third look, Screen with a light Mix panel (`phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`). Not in phase 3b, which ships two looks. It is on the roadmap's "Later" list. Ask Michael which phase gets it.
 - The idea notes for phase 3b are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git. Leave it untracked unless Michael says otherwise.
 - Phase 3 review, finding 15, still open: a tap that stops a list still gliding after a flick also sets off the control under the finger. Small. For the agent in phase 3b, with the other touch work.
 - The screen has not been seen in a DAW window. Restart Bitwig once, then open Split Mix: the window, the space bar after a click in it, and a change of window size in Settings. Reaper too.
