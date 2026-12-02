@@ -412,6 +412,7 @@ Split Mix becomes easy to live with: presets, MIDI learn, the rest of the settin
 - Undo and redo, and A and B.
 - Each of the user's presets as one file, and a button that shows the preset folder.
 - The final built-in amp voices, cabinets and rooms, each with permission on record.
+- A Stretch control for the room's recording, about 50% to 200%: slower makes the room bigger and darker, faster makes it smaller and brighter. It is in the Choose the room sheet, and it is the DAW parameter "Room stretch", added at the end of the list (Michael, 2026-12-02). The mockup comes first.
 
 ### What phase 5 does NOT include
 
