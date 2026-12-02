@@ -8,7 +8,7 @@ Open the pages in a web browser. They work with a mouse and with touch.
 
 | Page | What it shows |
 |---|---|
-| `mockup/built/1-plugin.html` | The plugin itself. You can use it: sweep the bars, tap Mute and Solo, switch themes, open the lists and the settings. It makes no sound. |
+| `mockup/built/1-plugin.html` | The plugin itself. You can use it: sweep the bars, tap Mute and Solo, switch themes, open the lists, the settings and About. It makes no sound. |
 | `mockup/built/2-logo-colors-sound-path.html` | The logo, the colors, light and dark side by side, and the path the sound takes. |
 | `mockup/built/3-controls-and-slots.html` | Every control at low, middle and high, the mix bar rules, and the slot states. |
 | `mockup/built/4-daw-midi-gestures.html` | What the DAW can control, MIDI learn, and every touch and mouse action. |
@@ -17,6 +17,8 @@ Open the pages in a web browser. They work with a mouse and with touch.
 
 - **Layout:** In, Rig, Mix, Out, left to right, in the order the sound travels. 960 by 628 at 100%, scaling from 75% to 200%.
 - **Mix:** three tall bars, Clean, Amp and Room. Touch sets a bar. A sweep across sets all three. Mute and Solo sit under each bar.
+- **Gain:** Input trims the whole plugin before the split. Amp drive pushes only the amp. Output is last. The In and Out meters each have a clip light.
+- **Room feed:** the room hears the amp before the Amp bar (pre-fader). A chip between the two slots says so, and a tap on it adds the clean sound.
 - **Colors:** Clean has no color (`#343741` on light, `#DADCE3` on dark). Amp is the Noise Meld orange, `#DF5F2F`. Room is the Noise Meld blue, `#2F5FDF`. Solo is the Noise Meld yellow, `#FFD42A`.
 - **Logos:** the Split Mix logo is a loudspeaker horn with three sound waves, one per layer. The Noise Meld logo sits at the top left, and tapping it switches between light and dark.
 - **Icons:** each control's icon redraws as its value changes. The drawing code is `IC` in `mockup/kit.js`.

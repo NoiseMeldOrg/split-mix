@@ -38,7 +38,15 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01: Every main control is a DAW parameter, MIDI learn is built in, and each loaded plugin gets eight link knobs (a DAW cannot see inside a plugin that Split Mix loads).
 - 2026-12-01: Timing is handled inside the plugin and reported to the DAW.
 - 2026-12-01: Six phases, each with a review and Michael's go.
-- 2026-12-01: The repo stays private until Michael says otherwise.
+- 2026-12-01: The repo stays private until Michael says otherwise. (Replaced the same day by the public rule below.)
+- 2026-12-01: Version 1 also ships as a standalone app (Michael asked for it. JUCE makes it from the same code, and it is the first step toward the iPad app).
+- 2026-12-01: The Windows installer is signed at launch, through Azure Artifact Signing (about $9.99 a month. It shows the business name and works while the repo is private. SignPath is free, but it shows its own name and needs a public project first).
+- 2026-12-01: Signing is set up in phase 6. The repo goes public once the Mac and Windows installers are signed and the plugin works (Michael's rule).
+- 2026-12-01: Split Mix is free, with a support link in the About box and the README, and no pay box (Michael chose a donate link over pay what you want).
+- 2026-12-01: Input is split in two. Input trims the whole plugin before the split, and Amp drive pushes only the amp. The In and Out meters get clip lights (with one Input control, pushing the amp also changed the clean level).
+- 2026-12-01: With Level match on, the output is as loud as the input after the Input trim.
+- 2026-12-01: The room's feed is pre-fader: the room hears the amp before the Amp bar. A chip between the two slots says so, and a tap on it adds the clean sound (Michael asked for this to be clear on the screen).
+- 2026-12-01: Users can load their own amp captures and room recordings, so the built-in set can stay small and be made in house (permission is needed only for sounds inside the installer).
 
 ## What went wrong
 
@@ -49,8 +57,9 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.
 - Built-in rooms: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
-- Windows signing: buy a certificate, or ship unsigned at first, with a Windows warning? Needed by phase 6. Waiting on Michael.
+- Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.
 - Mac signing: which Apple Developer team signs the installer? Needed by phase 6. Waiting on Michael.
-- When does the repo go public? GitHub's build time is free for a public repo and limited for a private one. Waiting on Michael.
+- Which service takes the gifts for the support link (for example GitHub Sponsors, Ko-fi or Patreon)? Needed by phase 5. Waiting on Michael.
+- The repo is private until phase 6, and a private repo has limited build time on GitHub. Watch the build minutes. For the agent in phase 1.
 - MIDI into an effect plugin does not work the same in every DAW. Check what Bitwig, Reaper and Logic need. For the agent in phase 5.
 - JUCE 9 cannot make CLAP plugins by itself, so CLAP depends on an add-on pinned to one commit. Confirm it builds on all three systems. For the agent in phase 1.

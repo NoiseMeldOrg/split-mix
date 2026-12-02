@@ -34,13 +34,16 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
   <div class="colhead"><span></span><span>Light</span><span>Dark</span></div>
   <div class="rows" id="rows"></div>
 
-  <h2>The mix bars, Mute, Solo and Level match</h2>
+  <h2>The mix bars, the gain controls and Level match</h2>
   <ul>
     <li>One bar per layer. Touch a bar at the height you want.</li>
     <li>Slide one finger across the bars to set all three in one move. A sweep along the top puts all three at 100%.</li>
     <li><b>Mute</b> silences a layer. <b>Solo</b> plays only the soloed layers. Both sit under each bar, so you can check one layer fast.</li>
-    <li>With <b>Level match</b> on, the bars set the balance, and the output keeps the same loudness however high or low they go. With it off, higher bars make a louder mix, and the Out meter shows it.</li>
-    <li><b>Input</b> sets the level into the amp. More input gives more crunch, and Level match keeps the loudness steady. <b>Output</b> is the last control.</li>
+    <li>With <b>Level match</b> on, the bars set the balance, and the output keeps the same loudness however high or low they go. With it off, higher bars and more Amp drive make a louder mix, and the Out meter shows it.</li>
+    <li><b>Input</b> trims the level of the whole plugin, so a quiet or a loud synth sits right. <b>Amp drive</b> pushes only the amp: more drive gives more crunch, and the clean sound stays as it was. <b>Output</b> is the last control.</li>
+    <li>With Level match on, the output is as loud as the input after the Input trim. Amp drive and the bars change the sound, not the loudness.</li>
+    <li>The room hears the amp <b>before the Amp bar</b> (pre-fader). So the Amp bar and Amp Mute do not change the room. The chip between the two slots says this, and a tap on it lets the room hear the clean sound too.</li>
+    <li>The In and Out meters each have a <b>clip light</b>. It turns red when the level is too hot and stays red until you tap it.</li>
   </ul>
 
   <h2>Amp and room slots</h2>
@@ -61,7 +64,8 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
     ['Clean','How much dry synth you hear.',IC.clean,[[0,'0%'],[.5,'50%'],[1,'100%']]],
     ['Amp','How much amp you hear. The horn sends out more waves.',IC.amp,[[0,'0%'],[.5,'50%'],[1,'100%']]],
     ['Room','How much room you hear. The walls echo outward.',IC.room,[[0,'0%'],[.5,'50%'],[1,'100%']]],
-    ['Input','Level into the amp. The wave clips into a square.',IC.drive,[[0,'−24 dB'],[.5,'0 dB'],[1,'+24 dB']]],
+    ['Input','Trims the level of the whole plugin. More arrows go in.',IC.inp,[[0,'−24 dB'],[.5,'0 dB'],[1,'+24 dB']]],
+    ['Amp drive','How hard the sound hits the amp. The wave clips into a square.',IC.drive,[[0,'−24 dB'],[.5,'0 dB'],[1,'+24 dB']]],
     ['Output','The last level, after everything.',IC.out,[[0,'−24 dB'],[2/3,'0 dB'],[1,'+12 dB']]]
   ];
   const strip=(th,f,st)=>`<div class="strip th-${th}">${st.map(s=>`<div class="mini"><div class="t">${f(s[0])}</div><small>${s[1]}</small></div>`).join('')}</div>`;

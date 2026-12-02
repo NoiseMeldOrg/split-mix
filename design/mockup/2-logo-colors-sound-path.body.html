@@ -42,21 +42,23 @@
   <div class="pair"><div><div id="m-light"></div><div class="cap">Light</div></div><div><div id="m-dark"></div><div class="cap">Dark, with the amp soloed and your own reverb plugin loaded</div></div></div>
 
   <h2>What happens to the sound</h2>
-  <p class="lede">One synth goes in. It splits three ways and comes back as one mix. There is one amp, and the room hears the amp. The panels in the plugin follow the same order, left to right.</p>
+  <p class="lede">One synth goes in. Input trims it, and it splits three ways. Amp drive pushes only the amp. There is one amp. The room hears the amp before the Amp bar (pre-fader), so the Amp bar and Mute do not change the room. The panels in the plugin follow the same order, left to right.</p>
   <svg class="flow" viewBox="0 0 712 166" role="img" aria-label="Sound path">
     <rect class="box" x="1" y="70" width="62" height="34" rx="9"/><text x="32" y="91" text-anchor="middle">Synth in</text>
-    <rect class="box" x="80" y="70" width="56" height="34" rx="9"/><text x="108" y="91" text-anchor="middle">Input</text>
-    <rect class="box" x="176" y="14" width="110" height="34" rx="9"/><text x="231" y="35" text-anchor="middle">Wait to line up</text>
-    <rect class="box" x="176" y="70" width="110" height="34" rx="9" style="stroke:#DF5F2F;stroke-width:1.6"/><text x="231" y="91" text-anchor="middle">Amp</text>
-    <rect class="box" x="310" y="126" width="94" height="34" rx="9" style="stroke:#2F5FDF;stroke-width:1.6"/><text x="357" y="147" text-anchor="middle">Room</text>
-    <rect class="box" x="432" y="14" width="68" height="34" rx="9" style="stroke:var(--foreground)"/><text x="466" y="35" text-anchor="middle">Clean bar</text>
-    <rect class="box" x="432" y="70" width="68" height="34" rx="9" style="stroke:#DF5F2F;stroke-width:1.6"/><text x="466" y="91" text-anchor="middle">Amp bar</text>
-    <rect class="box" x="432" y="126" width="68" height="34" rx="9" style="stroke:#2F5FDF;stroke-width:1.6"/><text x="466" y="147" text-anchor="middle">Room bar</text>
-    <rect class="box" x="524" y="70" width="88" height="34" rx="9"/><text x="568" y="91" text-anchor="middle">Level match</text>
-    <rect class="box" x="630" y="70" width="80" height="34" rx="9"/><text x="670" y="91" text-anchor="middle">Output</text>
-    <path class="wire" d="M63 87 H80 M136 87 H176 M154 87 V31 H176 M286 31 H432 M286 87 H432 M262 104 V143 H310 M404 143 H432 M500 31 H512 V87 H524 M500 87 H524 M500 143 H512 V87 M612 87 H630"/>
-    <text class="sub" x="231" y="63" text-anchor="middle">built in, or your plugin</text>
-    <text class="sub" x="357" y="120" text-anchor="middle">built in, or your plugin</text>
+    <rect class="box" x="78" y="70" width="52" height="34" rx="9"/><text x="104" y="91" text-anchor="middle">Input</text>
+    <rect class="box" x="166" y="14" width="150" height="34" rx="9"/><text x="241" y="35" text-anchor="middle">Wait to line up</text>
+    <rect class="box" x="166" y="70" width="52" height="34" rx="9"/><text x="192" y="91" text-anchor="middle">Drive</text>
+    <rect class="box" x="232" y="70" width="84" height="34" rx="9" style="stroke:#DF5F2F;stroke-width:1.6"/><text x="274" y="91" text-anchor="middle">Amp</text>
+    <rect class="box" x="336" y="126" width="84" height="34" rx="9" style="stroke:#2F5FDF;stroke-width:1.6"/><text x="378" y="147" text-anchor="middle">Room</text>
+    <rect class="box" x="444" y="14" width="68" height="34" rx="9" style="stroke:var(--foreground)"/><text x="478" y="35" text-anchor="middle">Clean bar</text>
+    <rect class="box" x="444" y="70" width="68" height="34" rx="9" style="stroke:#DF5F2F;stroke-width:1.6"/><text x="478" y="91" text-anchor="middle">Amp bar</text>
+    <rect class="box" x="444" y="126" width="68" height="34" rx="9" style="stroke:#2F5FDF;stroke-width:1.6"/><text x="478" y="147" text-anchor="middle">Room bar</text>
+    <rect class="box" x="534" y="70" width="86" height="34" rx="9"/><text x="577" y="91" text-anchor="middle">Level match</text>
+    <rect class="box" x="636" y="70" width="74" height="34" rx="9"/><text x="673" y="91" text-anchor="middle">Output</text>
+    <path class="wire" d="M63 87 H78 M130 87 H166 M148 87 V31 H166 M316 31 H444 M218 87 H232 M316 87 H444 M296 104 V143 H336 M420 143 H444 M512 31 H523 V87 H534 M512 87 H534 M512 143 H523 V87 M620 87 H636"/>
+    <text class="sub" x="274" y="63" text-anchor="middle">built in, or your plugin</text>
+    <text class="sub" x="378" y="120" text-anchor="middle">built in, or your plugin</text>
+    <text class="sub" x="288" y="130" text-anchor="end">pre-fader</text>
   </svg>
   <p class="lede" style="margin-top:8px">The main mix comes out of outputs 1 and 2. Each layer can also have its own output, from 3 to 8, in DAWs that show extra outputs. Split Mix tells the DAW how much delay it adds, so the track stays in time with the others.</p>
 </div>

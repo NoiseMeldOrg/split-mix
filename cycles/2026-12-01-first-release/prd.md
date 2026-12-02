@@ -10,17 +10,17 @@ It is the studio trick Depeche Mode used in the late 1980s, when they sent synth
 
 It works as soon as it opens, because a neural amp and a room are built in. A user can also load their own amp plugin, reverb plugin, amp capture file or room recording.
 
-Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3, AU and CLAP. The code is open source under the AGPLv3 license. The build runs in six phases, and each phase ends with a review and Michael's go.
+Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3, AU and CLAP, and as a standalone app. The code is open source under the AGPLv3 license, and the plugin is free. The build runs in six phases, and each phase ends with a review and Michael's go.
 
 ---
 
 ### What the plugin does
 
-- **Three layers from one sound.** The sound splits into Clean, Amp and Room. There is one amp, and the room hears the amp.
+- **Three layers from one sound.** The sound splits into Clean, Amp and Room. There is one amp. The room hears the amp before the Amp bar (pre-fader), and a chip on the screen says so.
 - **Mix bars.** One tall bar per layer, from 0 to 100%. Touch a bar to set it, or slide one finger across all three.
 - **Mute and Solo.** Each layer has a Mute and a Solo button under its bar, to check one layer fast.
-- **Level match.** On by default. The output keeps the same loudness however the bars and the input move. A switch turns it off.
-- **Input and Output.** Input sets how hard the sound hits the amp. Output sets the final level. Each has a meter.
+- **Level match.** On by default. The output is as loud as the input, however the bars and the Amp drive move. A switch turns it off.
+- **Input, Amp drive and Output.** Input trims the level of the whole plugin. Amp drive pushes only the amp. Output sets the final level. The In and Out meters each have a clip light.
 - **Built-in amp and room.** A neural amp and a room are built in, with about six voices each. No other plugin is needed, and they add no delay.
 - **Your own plugins and files.** Either slot can hold the user's own plugin, an amp capture file or a room recording. Open shows the plugin's own window.
 - **Stays in time.** The clean sound waits so it lines up with the amp. Split Mix tells the DAW its total delay.
@@ -28,7 +28,9 @@ Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3
 - **Extra outputs.** Besides the main mix, each layer can go to its own output for mixing in the DAW.
 - **Presets.** Save, load and step through presets. A preset that names a missing plugin says so and offers a replacement.
 - **A touch-friendly screen.** Soft tiles, icons that redraw as values change, light and dark themes, and a window that scales from 75% to 200%.
-- **Installers.** One installer each for Mac, Windows and Linux.
+- **A standalone app.** Split Mix also runs by itself, with no DAW, for a hardware synth plugged into an audio interface.
+- **Installers.** One installer each for Mac, Windows and Linux. The Mac and Windows installers are signed.
+- **Free, with a way to say thanks.** Split Mix costs nothing. The About box has a button for people who want to support it.
 
 ---
 
@@ -48,14 +50,14 @@ No plugin code exists yet. The repo holds the design and the product notes.
 
 - **An iPhone or iPad version:** Apple does not let a plugin load other plugins there. It needs its own app, later.
 - **Pro Tools (AAX):** its kit does not fit an open source license, and it needs paid signing.
-- **A standalone app:** version 1 runs inside a DAW only.
 - **Loading CLAP or LV2 plugins in the slots:** version 1 loads VST3 plugins on every system and AU plugins on the Mac.
 - **More than one plugin per slot:** one amp and one room keep it simple. Chains can come later.
 - **Tone controls for the built-in amp:** a capture is one fixed sound. The user picks another capture or loads a plugin.
 - **Making amp captures:** captures are made with other tools.
 - **Browsing or downloading captures inside the plugin:** the user downloads files with a web browser and loads them.
 - **Typing exact values:** planned for a later version.
-- **A paid version, license keys or a store:** version 1 is free.
+- **A price, license keys or a store:** version 1 is free. A button in the About box takes gifts.
+- **A post-fader choice for the room:** the room always hears the amp before the Amp bar.
 - **Surround sound:** version 1 is mono and stereo.
 - **Update checks, accounts and usage tracking:** the plugin never goes online.
 - **A web page for the plugin:** that is a job for the Noise Meld website repo.
@@ -69,7 +71,8 @@ No plugin code exists yet. The repo holds the design and the product notes.
 - **CLAP extensions for JUCE** (CLAP format). JUCE cannot make CLAP plugins by itself yet. This free add-on (MIT license) does. Needed from Michael: None.
 - **GitHub Actions** (Automatic builds). GitHub's build machines make and check the plugin on Mac, Windows and Linux after each change. Build time is free for a public repo and limited for a private one. Needed from Michael: Nothing new.
 - **Apple Developer account** (Mac signing). Apple checks and stamps the Mac installer, so it opens without a warning. Needed in phase 6. Needed from Michael: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, A Developer ID Application certificate, A Developer ID Installer certificate.
-- **Windows signing certificate** (Windows signing). Stamps the Windows installer so Windows trusts it. It costs money, so the choice waits for phase 6. Needed from Michael: Decided in phase 6.
+- **Azure Artifact Signing** (Windows signing). Microsoft's signing service, about $9.99 a month. It stamps the Windows installer with the business name, and it works from GitHub's build machines. Microsoft checks the business first, which takes a few business days, so start before phase 6. A new signed file can still show a Windows warning until Windows has seen it enough. Needed from Michael: An Azure account with a signing account and a certificate profile, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`.
+- **A support page** (Gifts). A page where people can send a gift to support Split Mix. The About box and the README link to it. The service is not chosen yet. Needed from Michael: An account on the chosen service.
 
 ---
 
@@ -83,7 +86,7 @@ What the DAW project saves for one copy of Split Mix.
 
 - **layer levels:** Clean, Amp and Room, each from 0 to 100%
 - **mute and solo:** on or off for each layer
-- **input and output:** the two gain settings
+- **input, amp drive and output:** the three gain settings
 - **level match:** on or off
 - **amp slot and room slot:** what is loaded in each
 - **extra outputs:** which layers also go to their own output
@@ -139,6 +142,7 @@ Choices that stay the same in every project.
 - **theme:** light, dark or follow the system
 - **window size:** from 75% to 200%
 - **MIDI links:** the list of learned controls
+- **audio and MIDI devices:** for the standalone app
 
 Related to: MIDI link.
 
@@ -168,10 +172,13 @@ Related to: Slot.
 
 - Layout, left to right, in the order the sound travels: In, Rig, Mix, Out. The window is 960 by 628 at 100%.
 - Layer levels run from 0 to 100%. The defaults are Clean 70%, Amp 60% and Room 35%.
-- Input runs from -24 to +24 dB and Output from -24 to +12 dB. Both default to 0 dB.
-- Each layer keeps its own level. Level match only holds the output loudness steady.
+- Input and Amp drive run from -24 to +24 dB, and Output from -24 to +12 dB. All three default to 0 dB.
+- Input trims the sound before the split, so it feeds all three layers. Amp drive changes only the level into the amp.
+- Each layer keeps its own level. With Level match on, the output is as loud as the input after the Input trim, however the bars and the Amp drive move.
+- The room hears the amp before the Amp bar (pre-fader). The Amp bar and Amp Mute do not change the room. A chip between the two slots says what the room hears, and a tap on it adds the clean sound.
+- The In and Out meters each have a clip light. It turns red when the level is too hot and stays red until it is tapped.
 - Mute wins over Solo. When any layer is soloed, only soloed layers play.
-- The parameters a DAW sees: three levels, three mutes, three solos, Input, Output, Level match, Amp on, Room on, built-in amp choice, built-in room choice, Amp knobs 1 to 8 and Room knobs 1 to 8.
+- The parameters a DAW sees: three levels, three mutes, three solos, Input, Amp drive, Output, Level match, Amp on, Room on, what the room hears, built-in amp choice, built-in room choice, Amp knobs 1 to 8 and Room knobs 1 to 8.
 - A slot is in one of these states: built in, your plugin, from a file, off, empty or missing.
 - Working names for the built-in amps: Tweed combo, Black panel clean, British crunch, Chime top boost, High gain stack, Bass tube head. For the rooms: Small studio, Wood room, Tiled room, Garage, Large hall, Stairwell.
 - Colors: Clean has no color (#343741 on light, #DADCE3 on dark). Amp is the Noise Meld orange, #DF5F2F. Room is the Noise Meld blue, #2F5FDF. Solo is the Noise Meld yellow, #FFD42A.
@@ -179,6 +186,9 @@ Related to: Slot.
 - Fonts: Outfit for text and Unbounded for the name. Both have an open font license.
 - Sound in can be mono or stereo. Sound out is stereo.
 - The built-in amp and room add no delay.
+- The standalone app has the same screen, plus a part of the settings for the audio and MIDI devices.
+- Split Mix is free. The About box has a Support Split Mix button.
+- Version 1.0 ships signed on Mac and Windows. The repo goes public once both installers are signed and the plugin works.
 - Test in Bitwig and Reaper on the Mac mini first. Windows is tested on the Lenovo and Linux on the Dell in phase 6.
 
 ---
@@ -192,6 +202,7 @@ An empty Split Mix that builds on all three systems and loads in a DAW. Sound pa
 - A plugin named Split Mix that builds on Mac, Windows and Linux as VST3 and CLAP, and as AU on the Mac.
 - Automatic builds: each change is built and checked on all three systems by GitHub's build machines.
 - Sound passes through unchanged, in mono and in stereo.
+- A standalone app that builds on all three systems and passes sound from an input to an output.
 - Every DAW parameter exists with its final name, so automation made later never breaks.
 - A plain window that shows the name, the logo and the version.
 - The open source license file and the list of parts from others.
@@ -204,7 +215,7 @@ An empty Split Mix that builds on all three systems and loads in a DAW. Sound pa
 
 ### Done when
 
-Michael loads Split Mix in Bitwig (CLAP and VST3) and in Reaper (VST3 and AU) on the Mac mini, hears his synth unchanged, and sees the full parameter list in the DAW. The build page shows green for Mac, Windows and Linux.
+Michael loads Split Mix in Bitwig (CLAP and VST3) and in Reaper (VST3 and AU) on the Mac mini, hears his synth unchanged, and sees the full parameter list in the DAW. The standalone app opens on the Mac mini and passes sound. The build page shows green for Mac, Windows and Linux.
 
 ---
 
@@ -218,9 +229,10 @@ Split Mix makes its sound. Everything is driven from the DAW's own parameter pan
 - The built-in neural amp, with at least two test voices.
 - The built-in room, with at least two test rooms.
 - Level, Mute and Solo for each layer.
-- Level match, Input and Output.
+- Input, Amp drive, Output and Level match.
 - Timing: the clean sound lines up with the amp, and the DAW is told the total delay.
-- Extra outputs for each layer, and the choice of what the room hears.
+- The room hears the amp before the Amp bar, with the choice to add the clean sound.
+- Extra outputs for each layer.
 - The session saves and comes back with the DAW project.
 
 ### What phase 2 does NOT include
@@ -231,7 +243,7 @@ Split Mix makes its sound. Everything is driven from the DAW's own parameter pan
 
 ### Done when
 
-In Bitwig on the Mac mini, Michael blends the three layers from the parameter panel, mutes and solos each one, and hears the amp and the room. With Level match on, the output meter stays within about 1 dB while he moves the levels and the Input. A sharp click through Clean and Amp together sounds like one click, not two. The project reopens with the same sound.
+In Bitwig on the Mac mini, Michael blends the three layers from the parameter panel, mutes and solos each one, and hears the amp and the room. With Level match on, the output meter stays within about 1 dB while he moves the levels and the Amp drive. A sharp click through Clean and Amp together sounds like one click, not two. The project reopens with the same sound.
 
 ---
 
@@ -244,12 +256,14 @@ The plugin gets its face: the design in `design/mockup/`, working, in light and 
 - The full main screen from the mockup: In, Rig, Mix and Out, left to right.
 - Mix bars that follow a touch, a sweep across all three, a scroll and the arrow keys. A double tap resets a bar.
 - Mute and Solo buttons under each bar.
-- Input and Output tiles, with meters.
+- Input, Amp drive and Output tiles, with meters and clip lights.
+- The chip between the slots that says what the room hears.
 - Icons that redraw as values change, and a value bubble while a control moves.
 - Slots that show the built-in amp and room, with arrows to step through them, a list to choose from, and an on and off dot.
 - Light and dark themes. Tapping the Noise Meld logo switches them.
 - A window that scales from 75% to 200% and remembers its size.
 - A settings sheet with what already works: extra outputs, what the room hears, window size and theme.
+- In the standalone app, the part of the settings that picks the audio and MIDI devices.
 
 ### What phase 3 does NOT include
 
@@ -302,7 +316,7 @@ Split Mix becomes easy to live with: presets, MIDI learn, the rest of the settin
 - A preset that names a plugin the computer does not have loads the rest and shows the slot as missing.
 - MIDI learn for every main control, with Mute and Solo. Links are listed in the settings and can be cleared.
 - The finished settings sheet, with the MIDI list and the help for the link knobs.
-- An About box: version, credits and the licenses of every part.
+- An About box: version, credits, the licenses of every part, and a Support Split Mix button.
 - The final built-in amp voices and rooms, each with permission on record.
 
 ### What phase 5 does NOT include
@@ -324,11 +338,12 @@ Split Mix ships: one installer per system, tested on real machines, with the cod
 ### What gets built
 
 - A Mac installer that Apple has signed and checked, for Apple silicon and Intel.
-- A Windows installer.
+- A Windows installer, signed through Azure Artifact Signing.
 - A Linux package for Debian and Ubuntu, and a plain archive for other systems.
+- The standalone app inside each installer.
 - A short user guide: how to use it, and the known limits in each DAW.
 - Version 1.0 on the GitHub releases page, with release notes.
-- The repo made public, after Michael's go, because the license is open source.
+- The repo made public once the Mac and Windows installers are signed and the plugin works, after Michael's go.
 
 ### What phase 6 does NOT include
 
@@ -338,4 +353,4 @@ Split Mix ships: one installer per system, tested on real machines, with the cod
 
 ### Done when
 
-A fresh install works on the Mac mini, the Lenovo (Windows) and the Dell (Debian): Split Mix shows up in a DAW on each and makes sound. The Mac installer opens with no security warning. Michael has said go on the release and on making the repo public.
+A fresh install works on the Mac mini, the Lenovo (Windows) and the Dell (Debian): Split Mix shows up in a DAW on each and makes sound. The Mac installer opens with no security warning, and the Windows installer shows the business name as its publisher. Michael has said go on the release and on making the repo public.

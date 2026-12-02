@@ -31,10 +31,21 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
 <div class="spec">
   <h2>DAW and MIDI control</h2>
   <ul>
-    <li>Every main control is a plugin parameter: the three levels, Mute and Solo for each layer, Input, Output, Level match, the amp and room on and off switches, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
+    <li>Every main control is a plugin parameter: the three levels, Mute and Solo for each layer, Input, Amp drive, Output, Level match, the amp and room on and off switches, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
     <li>Split Mix also has its own MIDI learn. In Settings, tap a control, then move a knob on your controller.</li>
     <li>A DAW cannot see inside a plugin you load in a slot. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin, and you link each knob to a control in that plugin.</li>
     <li>Timing: the clean sound waits so it lines up with the amp, and Split Mix tells the DAW its total delay. The built-in amp and room add no delay.</li>
+  </ul>
+
+  <h2>The standalone app</h2>
+  <ul>
+    <li>Split Mix also runs by itself, with no DAW. Plug a hardware synth into an audio interface and play.</li>
+    <li>It is the same screen. The settings get one more part, to pick the audio and MIDI devices.</li>
+  </ul>
+
+  <h2>Free, with a way to say thanks</h2>
+  <ul>
+    <li>Split Mix costs nothing. The (i) button opens About, which has a Support Split Mix button and the licenses of every part.</li>
   </ul>
 
   <h2>Touch and mouse</h2>
@@ -43,9 +54,11 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
     <tr><td>Set a mix bar</td><td>Touch the bar at the height you want</td><td>Click the bar, scroll on it, or use the arrow keys</td></tr>
     <tr><td>Set all three</td><td>Slide one finger across the bars</td><td>Drag across the bars</td></tr>
     <tr><td>Mute or solo</td><td>Tap Mute or Solo under the bar</td><td>Click, or press M or S with the bar selected</td></tr>
-    <tr><td>Turn Input or Output</td><td>Drag the tile up or down</td><td>Drag, scroll, or use the arrow keys. Hold Shift for small steps.</td></tr>
+    <tr><td>Turn Input, Amp drive or Output</td><td>Drag the tile up or down</td><td>Drag, scroll, or use the arrow keys. Hold Shift for small steps.</td></tr>
+    <tr><td>Clear a clip light</td><td>Tap the light</td><td>Click the light</td></tr>
     <tr><td>Reset</td><td>Double tap a bar or a tile</td><td>Double click a bar or a tile</td></tr>
     <tr><td>Type a value</td><td class="dim">Long press, then type (planned)</td><td class="dim">Right click, then type (planned)</td></tr>
+    <tr><td>What the room hears</td><td>Tap the chip between the slots</td><td>Click the chip between the slots</td></tr>
     <tr><td>Next built-in sound</td><td>Tap the arrows on a slot</td><td>Click the arrows on a slot</td></tr>
     <tr><td>Light or dark</td><td>Tap the Noise Meld logo</td><td>Click the Noise Meld logo</td></tr>
   </table>

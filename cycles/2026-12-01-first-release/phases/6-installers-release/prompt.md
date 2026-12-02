@@ -12,8 +12,9 @@ You are entering plan mode to plan and then build phase 6 of Split Mix.
 
 For this phase, also read:
 
-- Ask Michael before anything public: the release, the public repo, and any purchase such as a Windows signing certificate.
-- Secrets stay out of files. Use the environment variable names in the PRD (`APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`) and GitHub's secret store.
+- Ask Michael before anything public or paid: the release, the public repo, and the Azure signing account.
+- Windows signing uses Azure Artifact Signing, chosen by Michael on 2026-12-01. Microsoft's identity check takes a few business days, so ask him to start it at the beginning of this phase.
+- Secrets stay out of files. Use the environment variable names in the PRD (`APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`) and GitHub's secret store.
 - `studio/gear.md` in the noise-meld-music repo says how to reach the Lenovo and the Dell from the Mac mini.
 - `THIRD_PARTY.md` and `LICENSE` ship inside every installer.
 

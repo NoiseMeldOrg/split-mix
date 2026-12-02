@@ -11,14 +11,14 @@ The cycle `cycles/2026-12-01-first-release/` builds it in six phases. Its `summa
 5. **Presets, MIDI and settings.** Presets, MIDI learn, the About box and the final built-in sounds.
 6. **Installers and release.** One installer per system, and the code made public.
 
-Version 1.0 is free, open source, and runs as VST3, AU and CLAP.
+Version 1.0 is free and open source. It runs as VST3, AU and CLAP, and as a standalone app. It has a support link, not a price. The Mac and Windows installers are signed.
 
 ## Later, in no fixed order
 
 - Typing exact values into a control.
-- An iPad and iPhone app. Apple does not let a plugin load other plugins there, so this is its own app.
+- An iPad and iPhone app. Apple does not let a plugin load other plugins there, so this is its own app. The standalone app in version 1 is the first step.
 - A Pro Tools (AAX) version. It needs Avid's kit and paid signing, and its license does not fit open source as it stands.
 - Loading CLAP and LV2 plugins in the slots.
 - More built-in amps and rooms.
-- A paid version. The open source license allows it once a JUCE license is bought.
+- A paid version. The open source license allows a price. A closed version, with code that is not public, needs a JUCE license first.
 - A page for Split Mix on noisemeld.com.

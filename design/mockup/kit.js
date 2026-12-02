@@ -32,6 +32,13 @@ const IC={
     }
     return sv(s+`<circle cx="50" cy="50" r="4" fill="${col}"/>`);
   },
+  inp(v,col='var(--ink)'){
+    /* Arrows going into a line. More arrows as the level rises. */
+    let s=`<line x1="80" y1="24" x2="80" y2="76" stroke="${col}" stroke-width="5"/>`;
+    [[20,0.6],[38,0.25],[56,-1]].forEach(([x,th])=>{const t=clamp((v-th)/0.25); if(t<=0) return;
+      s+=`<path d="M${x} 34 L${x+14} 50 L${x} 66" stroke="${col}" stroke-width="5" opacity="${(0.25+0.75*t).toFixed(2)}"/>`;});
+    return sv(s);
+  },
   drive(v,col='var(--ink)'){
     const g=0.35+9*v,n=Math.tanh(g); let d='';
     for(let i=0;i<=80;i++){const x=12+76*i/80,y=50-30*Math.tanh(g*Math.sin(i/80*Math.PI*4))/n; d+=(i?'L':'M')+f1(x)+' '+f1(y);}
@@ -82,7 +89,7 @@ const P={
   room:[{name:'Crystalline',maker:'Baby Audio',lat:0},{name:'SpaceBlender',maker:'Soundtoys',lat:0},{name:'UADx Pure Plate Reverb',maker:'Universal Audio',lat:0.6},{name:'SSL Native FlexVerb',maker:'Solid State Logic',lat:0}]
 };
 const PRESETS=['Warm tweed, small room','Clean with a little air','Big amp, big hall','Dry amp only','Synth through a combo'];
-const DEF={clean:.7,amp:.6,room:.35,input:.5,output:2/3};
+const DEF={clean:.7,amp:.6,room:.35,input:.5,drive:.5,output:2/3};
 const KEYS=['clean','amp','room'];
 const NAME={clean:'Clean',amp:'Amp',room:'Room'};
 const fmtPct=v=>Math.round(v*100)+'%';
@@ -93,7 +100,7 @@ const builtin=(k,i)=>({src:'builtin',i,name:B[k][i].name,note:B[k][i].note,lat:0
 function plugin(el,opt={}){
   const S={theme:'light',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
     mute:{clean:false,amp:false,room:false},solo:{clean:false,amp:false,room:false},
-    input:DEF.input,output:DEF.output,match:true,
+    input:DEF.input,drive:DEF.drive,output:DEF.output,match:true,clip:{in:false,out:false},
     slots:{amp:builtin('amp',0),room:builtin('room',0)},
     preset:0,outs:{clean:true,amp:true,room:false},feed:0,size:1};
   if(opt.state){const st=opt.state; Object.keys(st).forEach(k=>{
@@ -103,7 +110,7 @@ function plugin(el,opt={}){
   const live=!!opt.interactive;
 
   const ctl=(k,label)=>`<div class="ctl" data-k="${k}"><div class="tile" tabindex="${live?0:-1}" role="slider" aria-label="${label}"><div class="ic"></div><div class="bub"></div></div><div class="lab">${label}<small></small></div></div>`;
-  const vm=`<div class="vm"><div class="pair"><div class="groove"><div class="fill"></div></div><div class="groove"><div class="fill"></div></div></div><div class="read"></div></div>`;
+  const vm=`<div class="vm"><button class="clip" aria-label="Clip light. Tap to clear it."></button><div class="pair"><div class="groove"><div class="fill"></div></div><div class="groove"><div class="fill"></div></div></div></div>`;
   const slot=k=>`<div class="tile slot ${k}" data-s="${k}"><div class="top"><span class="kind">${k==='amp'?'Amp and cab':'Room'}</span><button class="pw" aria-label="Turn the ${k} on or off"><i></i></button></div><div class="sico"></div><div class="name"></div><div class="meta"></div><div class="btns"></div></div>`;
   const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"><div class="track"><div class="fill"></div></div><div class="ic"></div><div class="bub"></div></div><div class="lab">${NAME[k]}<small></small></div><div class="ms"><button class="m" aria-label="Mute ${NAME[k]}">Mute</button><button class="s" aria-label="Solo ${NAME[k]}">Solo</button></div></div>`;
   el.innerHTML=`<div class="pl th-${S.theme}">
@@ -114,11 +121,11 @@ function plugin(el,opt={}){
   </header>
   <div class="word"><span class="logo">${IC.logo()}</span>split mix</div>
   <main class="grid">
-    <section class="panel io in"><h3>In</h3>${ctl('input','Input')}${vm}</section>
-    <section class="panel rig"><h3>Rig</h3><div class="slots">${slot('amp')}${slot('room')}</div></section>
+    <section class="panel io in"><h3>In</h3><div class="iob"><div class="stack">${ctl('input','Input')}${ctl('drive','Amp drive')}</div>${vm}</div><div class="read"></div></section>
+    <section class="panel rig"><h3>Rig</h3><div class="slots">${slot('amp')}<button class="feed" aria-label="Choose what the room hears"><span class="ft"></span><span class="pre">pre-fader</span></button>${slot('room')}</div></section>
     <section class="panel mix"><div class="ph"><h3>Mix</h3><button class="match" role="switch"><span>Level match</span><span class="sw"><i></i></span></button></div>
       <div class="bars" role="group" aria-label="Mix bars">${KEYS.map(bar).join('')}</div></section>
-    <section class="panel io out"><h3>Out</h3>${ctl('output','Output')}${vm}</section>
+    <section class="panel io out"><h3>Out</h3><div class="iob"><div class="stack">${ctl('output','Output')}</div>${vm}</div><div class="read"></div></section>
   </main>
   <div class="sheet-wrap"><div class="sheet"></div></div>
   <div class="toast"></div>
@@ -132,23 +139,24 @@ function plugin(el,opt={}){
     const lv=k=>audible(k)?S.lv[k]:0;
     const c=lv('clean'), a=lv('amp')*(slotOn('amp')?1:0), r=lv('room')*(slotOn('room')?1:0);
     if(c+a+r<1e-4) return -90;
-    let pre;
-    if(S.match) pre=-12;
-    else {const g=Math.pow(10,inDb(S.input)*0.35/20); pre=20*Math.log10(Math.sqrt(c*c+Math.pow(a*1.9*g,2)+Math.pow(r*0.8,2)))-9;}
-    return pre+outDbOf(S.output);
+    const inLevel=-18+inDb(S.input);
+    if(S.match) return inLevel+outDbOf(S.output);
+    const gd=Math.pow(10,inDb(S.drive)*0.35/20);
+    return inLevel+20*Math.log10(Math.sqrt(c*c+Math.pow(a*1.9*gd,2)+Math.pow(r*0.8,2)))+outDbOf(S.output);
   }
-  const val=k=>k==='input'?S.input:S.output;
-  const valText=k=>k==='input'?fmtDb(inDb(S.input)):fmtDb(outDbOf(S.output));
-  const setVal=(k,v)=>{ if(k==='input') S.input=clamp(v); else S.output=clamp(v); };
+  const val=k=>S[k];
+  const valText=k=>fmtDb(k==='output'?outDbOf(S.output):inDb(S[k]));
+  const setVal=(k,v)=>{ S[k]=clamp(v); };
   const setLayer=(k,v)=>{ S.lv[k]=clamp(v); };
   const meter=(sel,d)=>{ const h=clamp((d+60)/66)*100;
     $$(sel+' .fill').forEach((f,j)=>{const hh=Math.max(0,h-(j?1.4:0)); f.style.clipPath=`inset(${(100-hh).toFixed(1)}% 0 0 0 round 5px)`;});
+    const key=sel.slice(1); if(d>0) S.clip[key]=true; $(sel+' .clip').classList.toggle('on',S.clip[key]);
     $(sel+' .read').textContent=fmtDb(d); };
 
   function paint(){
     root.className='pl th-'+S.theme;
     $$('.ctl').forEach(c=>{const k=c.dataset.k, v=val(k);
-      c.querySelector('.ic').innerHTML=k==='input'?IC.drive(v):IC.out(v);
+      c.querySelector('.ic').innerHTML=k==='input'?IC.inp(v):k==='drive'?IC.drive(v):IC.out(v);
       c.querySelector('small').textContent=valText(k);
       c.querySelector('.tile').setAttribute('aria-valuetext',valText(k));
     });
@@ -163,6 +171,7 @@ function plugin(el,opt={}){
     });
     $('.match .sw').classList.toggle('on',S.match); $('.match').setAttribute('aria-checked',S.match);
     meter('.in',-18+inDb(S.input)); meter('.out',outDb());
+    $('.feed .ft').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg>`+(S.feed?'Room hears amp + clean':'Room hears the amp');
     $('.pname').textContent=PRESETS[S.preset];
     ['amp','room'].forEach(k=>{const s=S.slots[k], t=$('.slot.'+k);
       t.classList.toggle('off',!s.on); t.classList.toggle('empty',s.state==='empty'); t.classList.toggle('missing',s.state==='missing');
@@ -210,14 +219,14 @@ function plugin(el,opt={}){
     const lat=slotOn('amp')?S.slots.amp.lat:0;
     const sw=(k,t)=>`<div class="tg"><span>${t}</span><button class="sw ${S.outs[k]?'on':''}" data-o="${k}" role="switch" aria-label="${t}"><i></i></button></div>`;
     const seg=(key,opts,sel)=>`<div class="seg" data-g="${key}">${opts.map((n,i)=>`<button class="${i===sel?'on':''}" data-v="${i}">${n}</button>`).join('')}</div>`;
-    const cc=[['Clean',20],['Amp',21],['Room',22],['Input',23],['Output',24],['Level match',25]];
+    const cc=[['Clean',20],['Amp',21],['Room',22],['Input',23],['Amp drive',24],['Output',25],['Level match',26],['Amp on',27]];
     sheet.innerHTML=`<div class="sh-top"><b>Settings</b><button class="done">Done</button></div>
       <div class="set">
         <div class="grp"><b>MIDI control</b><div class="midi">${cc.map(c=>`<div><span>${c[0]}</span><button class="cc" data-cc="${c[1]}">CC ${c[1]}</button></div>`).join('')}</div>
           <p class="note" style="margin-top:8px">Tap a number, then move a knob on your controller to learn it. Mute and Solo can be learned too. Every control is also a plugin parameter, so your DAW can automate and map it.</p></div>
         <div class="grp"><b>Knobs for your own plugins</b><p class="note">A DAW cannot see inside a plugin you load here. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin. Open the plugin, tap Link, then touch the control you want.</p></div>
         <div class="grp"><b>Extra outputs</b>${sw('clean','Clean on outputs 3 and 4')}${sw('amp','Amp on outputs 5 and 6')}${sw('room','Room on outputs 7 and 8')}<p class="note">The main mix is always on outputs 1 and 2. Some DAWs, such as Logic and Live, only show the main mix.</p></div>
-        <div class="grp"><b>The room hears</b>${seg('feed',['The amp','The amp and the clean synth'],S.feed)}</div>
+        <div class="grp"><b>The room hears (pre-fader, before the bars)</b>${seg('feed',['The amp','The amp and the clean synth'],S.feed)}</div>
         <div class="grp"><b>Window size</b>${seg('size',['75%','100%','125%','150%','200%'],S.size)}</div>
         <div class="grp"><b>Theme</b>${seg('theme',['Light','Dark','Follow the system'],S.theme==='light'?0:1)}</div>
         <p class="note">${lat?`The clean sound waits ${lat} ms so it lines up with the amp. The DAW is told about the delay.`:'The amp adds no delay, so the clean sound plays as is.'}</p>
@@ -230,8 +239,22 @@ function plugin(el,opt={}){
       if(on){b.classList.add('learn'); b.textContent='Move a knob';}});
     sheet.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       const key=g.dataset.g, v=+b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-      if(key==='feed') S.feed=v; else if(key==='size') S.size=v; else if(key==='theme'){ if(v<2){S.theme=v?'dark':'light'; paint();} }
+      if(key==='feed'){S.feed=v; paint();} else if(key==='size') S.size=v; else if(key==='theme'){ if(v<2){S.theme=v?'dark':'light'; paint();} }
     }));
+  }
+
+  function about(){
+    sheet.innerHTML=`<div class="sh-top"><b>About</b><button class="done">Done</button></div>
+      <div class="about"><span class="alogo">${IC.logo()}</span>
+        <p class="aname">split mix<small>Version 1.0, by Noise Meld</small></p>
+        <p class="note">One synth, three ways: clean, amp and room. Split Mix is free, and its code is open.</p>
+        <button class="pill support">Support Split Mix</button>
+        <p class="note">If it helps your music, a small gift helps pay for the signing fees.</p>
+        <button class="foot lic">Licenses and credits</button></div>`;
+    wrap.classList.add('open');
+    sheet.querySelector('.done').onclick=close;
+    sheet.querySelector('.support').onclick=()=>toast('Opens the support page in your web browser');
+    sheet.querySelector('.lic').onclick=()=>toast('Shows the license of every part');
   }
 
   paint();
@@ -281,12 +304,14 @@ function plugin(el,opt={}){
     c.querySelector('.s').onclick=()=>{S.solo[k]=!S.solo[k]; paint();};
   });
 
+  ['in','out'].forEach(k=>{$('.'+k+' .clip').onclick=()=>{S.clip[k]=false; paint();};});
+  $('.feed').onclick=()=>{S.feed=S.feed?0:1; paint(); toast(S.feed?'The room now hears the amp and the clean sound':'The room now hears the amp only');};
   $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; paint();};
   $('.match').onclick=()=>{S.match=!S.match; paint(); toast(S.match?'Level match on: the mix stays at the same loudness':'Level match off: higher bars make a louder mix');};
   $('.prev').onclick=()=>{S.preset=(S.preset+PRESETS.length-1)%PRESETS.length; paint();};
   $('.next').onclick=()=>{S.preset=(S.preset+1)%PRESETS.length; paint();};
   $('.sv').onclick=()=>toast('Saved the preset "'+PRESETS[S.preset]+'"');
-  $('.info').onclick=()=>toast('Design mockup. Nothing here makes sound yet.');
+  $('.info').onclick=about;
   $('.gear').onclick=settings;
   wrap.addEventListener('pointerdown',e=>{if(e.target===wrap) close();});
   ['amp','room'].forEach(k=>{const t=$('.slot.'+k);
@@ -298,7 +323,7 @@ function plugin(el,opt={}){
       else if(a==='prev'||a==='next'){const n=B[k].length, i=(s.i+(a==='next'?1:n-1))%n, on=s.on; S.slots[k]=builtin(k,i); S.slots[k].on=on; paint();}
     });
   });
-  return {S,paint,picker,settings};
+  return {S,paint,picker,settings,about};
 }
 
 /* Put a plugin in a box and scale it to the box width. */

@@ -9,7 +9,7 @@ Decided on 2026-12-01, before any code. Phase 1 pins the versions. A line marked
 | Language | C++20 | What JUCE and the amp engine are written in. |
 | Framework | JUCE 9, under AGPLv3 | The only framework that loads other plugins on Mac, Windows and Linux. The open source license costs nothing. |
 | Build | CMake | JUCE's own build system, and it works on all three systems. |
-| Plugin formats made | VST3, AU (Mac only), CLAP | CLAP comes through clap-juce-extensions, because JUCE 9 cannot make CLAP by itself yet. |
+| Formats made | VST3, AU (Mac only), CLAP, and a standalone app | CLAP comes through clap-juce-extensions, because JUCE 9 cannot make CLAP by itself yet. The standalone app comes from the same code through JUCE. |
 | Code license | AGPLv3 | Chosen by Michael on 2026-12-01. A paid, closed version later needs a JUCE license. |
 
 ## Sound
@@ -26,6 +26,8 @@ Sound rules that the code must keep:
 - The audio callback never waits: no memory allocation, no locks, no files, no network, no logging.
 - The clean path is delayed to match the amp path, and the total delay is reported to the DAW. Both update when a loaded plugin changes its delay.
 - The built-in amp and room add no delay.
+- Input trims the sound before the split. Amp drive changes only the level into the amp.
+- The room is fed from the amp before the Amp bar (pre-fader).
 - Amp captures are made at one sample rate. Convert when the DAW runs at another.
 
 ## Screen
@@ -49,7 +51,9 @@ Sound rules that the code must keep:
 | System | Choice |
 |---|---|
 | Mac | A signed `.pkg` that Apple has checked (notarized), for Apple silicon and Intel |
-| Windows | An installer program (Inno Setup is the candidate). Signing is an open question. |
+| Windows | An installer program (Inno Setup is the candidate), signed through Azure Artifact Signing |
 | Linux | A `.deb` for Debian and Ubuntu, and a plain archive |
 
-Secrets for signing live in GitHub's secret store and in environment variables: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`. Never in a file.
+Secrets for signing live in GitHub's secret store and in environment variables: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`. Never in a file.
+
+Signing is set up in phase 6. The repo goes public once the Mac and Windows installers are signed and the plugin works.
