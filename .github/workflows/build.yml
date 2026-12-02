@@ -1,0 +1,159 @@
+# Builds and checks Split Mix on Mac, Windows and Linux after each code change.
+#
+# The repo is private until phase 6, so build time is limited. To save it:
+# - Only code changes start a build. Docs, cycles and the design do not.
+# - A newer push stops the older run.
+# - ccache keeps compiled files between runs (Mac and Linux).
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "resources/**"
+      - "libs/**"
+      - "CMakeLists.txt"
+      - "VERSION"
+      - ".gitmodules"
+      - ".github/workflows/build.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "resources/**"
+      - "libs/**"
+      - "CMakeLists.txt"
+      - "VERSION"
+      - ".gitmodules"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PLUGINVAL_VERSION: v1.0.4
+  BUILD_DIR: build
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac
+            os: macos-15
+            pluginval_zip: pluginval_macOS.zip
+            pluginval: ./pluginval/pluginval.app/Contents/MacOS/pluginval
+          - name: Windows
+            os: windows-2025
+            pluginval_zip: pluginval_Windows.zip
+            pluginval: ./pluginval/pluginval.exe
+          - name: Linux
+            os: ubuntu-24.04
+            pluginval_zip: pluginval_Linux.zip
+            pluginval: ./pluginval/pluginval
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb \
+            libasound2-dev libjack-jackd2-dev \
+            libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
+            libglu1-mesa-dev mesa-common-dev
+
+      - name: Install Mac tools
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Keep compiled files between runs
+        if: runner.os != 'Windows'
+        uses: hendrikmuhs/ccache-action@v1.2.25
+        with:
+          key: ${{ matrix.os }}
+          max-size: 1G
+
+      - name: Configure
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            cmake -S . -B "$BUILD_DIR"
+          else
+            cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
+          fi
+
+      - name: Build
+        run: cmake --build ${{ env.BUILD_DIR }} --config Release --parallel 4
+
+      - name: Check the parameter list
+        run: ctest --test-dir ${{ env.BUILD_DIR }} -C Release --output-on-failure
+
+      - name: Get pluginval
+        shell: bash
+        run: |
+          curl -sSfL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/${{ matrix.pluginval_zip }}"
+          mkdir -p pluginval
+          unzip -q pluginval.zip -d pluginval
+
+      - name: Check the VST3 with pluginval
+        shell: bash
+        run: |
+          vst3="$BUILD_DIR/SplitMix_artefacts/Release/VST3/Split Mix.vst3"
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            xvfb-run -a ${{ matrix.pluginval }} --strictness-level 5 --validate-in-process --skip-gui-tests "$vst3"
+          else
+            ${{ matrix.pluginval }} --strictness-level 5 --validate-in-process "$vst3"
+          fi
+
+      - name: Check the AU (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$BUILD_DIR/SplitMix_artefacts/Release/AU/Split Mix.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -v aumf Spmx Nmld
+          ${{ matrix.pluginval }} --strictness-level 5 --validate-in-process ~/Library/Audio/Plug-Ins/Components/"Split Mix.component"
+
+      - name: Check the CLAP with clap-validator (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          curl -sSfL -o clap-validator.zip "https://github.com/free-audio/clap-validator/releases/download/0.4.1/clap-validator-0.4.1-127-g152b982-ubuntu-22.04.zip"
+          mkdir -p clap-validator
+          unzip -q clap-validator.zip -d clap-validator
+          for archive in clap-validator/*.tar.gz; do [ -e "$archive" ] && tar xzf "$archive" -C clap-validator; done
+          validator="$(find clap-validator -type f -name clap-validator | head -n 1)"
+          chmod +x "$validator"
+          xvfb-run -a "$validator" validate "$BUILD_DIR/SplitMix_artefacts/Release/CLAP/Split Mix.clap"
+
+      - name: Keep the built plugins for 7 days
+        uses: actions/upload-artifact@v7
+        with:
+          name: split-mix-${{ matrix.name }}
+          retention-days: 7
+          path: |
+            ${{ env.BUILD_DIR }}/SplitMix_artefacts/Release/VST3
+            ${{ env.BUILD_DIR }}/SplitMix_artefacts/Release/AU
+            ${{ env.BUILD_DIR }}/SplitMix_artefacts/Release/CLAP
+            ${{ env.BUILD_DIR }}/SplitMix_artefacts/Release/LV2
+            ${{ env.BUILD_DIR }}/SplitMix_artefacts/Release/Standalone
+          if-no-files-found: warn

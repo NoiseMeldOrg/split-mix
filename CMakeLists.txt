@@ -1,0 +1,113 @@
+cmake_minimum_required(VERSION 3.22)
+
+# The version lives in one place: the VERSION file at the repo root.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" SPLIT_MIX_VERSION LIMIT_COUNT 1)
+
+# Mac: Apple silicon and Intel in one file, from macOS 11 up.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS Split Mix runs on")
+if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Mac chips to build for")
+endif()
+
+project(SplitMix VERSION ${SPLIT_MIX_VERSION} LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# Use ccache when it is installed, to make rebuilds fast.
+find_program(CCACHE_PROGRAM ccache)
+if(CCACHE_PROGRAM)
+    set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+endif()
+
+add_subdirectory(libs/JUCE)
+add_subdirectory(libs/clap-juce-extensions EXCLUDE_FROM_ALL)
+
+set(SPLIT_MIX_FORMATS VST3 Standalone)
+if(APPLE)
+    list(APPEND SPLIT_MIX_FORMATS AU)
+endif()
+if(UNIX AND NOT APPLE)
+    list(APPEND SPLIT_MIX_FORMATS LV2)
+endif()
+
+# The identity below must never change after phase 1.
+# Saved projects in every DAW find the plugin by these codes and ids.
+juce_add_plugin(SplitMix
+    PRODUCT_NAME "Split Mix"
+    COMPANY_NAME "Noise Meld"
+    COMPANY_WEBSITE "https://noisemeld.com"
+    BUNDLE_ID "com.noisemeld.splitmix"
+    PLUGIN_MANUFACTURER_CODE Nmld
+    PLUGIN_CODE Spmx
+    DESCRIPTION "One synth, played clean, through an amp and through a room"
+    FORMATS ${SPLIT_MIX_FORMATS}
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT TRUE          # for MIDI learn (phase 5); makes the AU a music effect from day one
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    AU_MAIN_TYPE kAudioUnitType_MusicEffect
+    VST3_CATEGORIES Fx Distortion Reverb
+    LV2URI "https://noisemeld.com/plugins/split-mix"
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Split Mix plays the sound from your audio interface through its amp and room."
+    COPY_PLUGIN_AFTER_BUILD FALSE)
+
+clap_juce_extensions_plugin(TARGET SplitMix
+    CLAP_ID "com.noisemeld.splitmix"
+    CLAP_FEATURES audio-effect distortion reverb stereo mono)
+
+juce_add_binary_data(SplitMixAssets
+    HEADER_NAME SplitMixAssets.h
+    NAMESPACE SplitMixAssets
+    SOURCES
+        resources/images/noise-meld-logo.png
+        resources/fonts/Outfit-Regular.ttf
+        resources/fonts/Outfit-Medium.ttf
+        resources/fonts/Outfit-SemiBold.ttf
+        resources/fonts/Unbounded-Light.ttf)
+
+target_sources(SplitMix
+    PRIVATE
+        src/Parameters.cpp
+        src/PluginProcessor.cpp
+        src/PluginEditor.cpp)
+
+target_compile_definitions(SplitMix
+    PUBLIC
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0                    # the plugin never goes online
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        SPLIT_MIX_VERSION_STRING="${SPLIT_MIX_VERSION}")
+
+target_link_libraries(SplitMix
+    PRIVATE
+        SplitMixAssets
+        juce::juce_audio_utils
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)
+
+# A test that guards the DAW parameter list. Run with: ctest --test-dir <build folder>
+option(SPLIT_MIX_TESTS "Build the Split Mix tests" ON)
+if(SPLIT_MIX_TESTS)
+    enable_testing()
+
+    juce_add_console_app(SplitMixParameterTest PRODUCT_NAME "SplitMixParameterTest")
+    target_sources(SplitMixParameterTest PRIVATE tests/ParameterListTest.cpp src/Parameters.cpp)
+    target_compile_definitions(SplitMixParameterTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(SplitMixParameterTest
+        PRIVATE
+            juce::juce_audio_processors
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
+    add_test(NAME parameter_list
+             COMMAND SplitMixParameterTest "${CMAKE_CURRENT_SOURCE_DIR}/tests/parameters.golden.txt"
+                                           "${CMAKE_CURRENT_SOURCE_DIR}/tests/au-order.golden.txt")
+endif()

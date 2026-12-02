@@ -1,0 +1,50 @@
+0 | clean_level | v1 | Clean level | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 70.000 (70%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+1 | amp_level | v1 | Amp level | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 60.000 (60%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+2 | room_level | v1 | Room level | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 35.000 (35%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+3 | clean_mute | v1 | Clean mute | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+4 | amp_mute | v1 | Amp mute | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+5 | room_mute | v1 | Room mute | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+6 | clean_solo | v1 | Clean solo | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+7 | amp_solo | v1 | Amp solo | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+8 | room_solo | v1 | Room solo | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+9 | clean_pan | v1 | Clean pan | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Center) | at 0, 0.25, 0.5, 1: Left 100; Left 50; Center; Right 100
+10 | amp_pan | v1 | Amp pan | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Center) | at 0, 0.25, 0.5, 1: Left 100; Left 50; Center; Right 100
+11 | room_pan | v1 | Room pan | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Center) | at 0, 0.25, 0.5, 1: Left 100; Left 50; Center; Right 100
+12 | clean_width | v1 | Clean width | label '%' | range 0.000 to 150.000 | steps 2147483647 | default 100.000 (100%) | at 0, 0.25, 0.5, 1: Mono; 38%; 75%; 150%
+13 | amp_width | v1 | Amp width | label '%' | range 0.000 to 150.000 | steps 2147483647 | default 100.000 (100%) | at 0, 0.25, 0.5, 1: Mono; 38%; 75%; 150%
+14 | room_width | v1 | Room width | label '%' | range 0.000 to 150.000 | steps 2147483647 | default 100.000 (100%) | at 0, 0.25, 0.5, 1: Mono; 38%; 75%; 150%
+15 | input | v1 | Input | label 'dB' | range -24.000 to 24.000 | steps 2147483647 | default 0.000 (0.0 dB) | at 0, 0.25, 0.5, 1: -24.0 dB; -12.0 dB; 0.0 dB; +24.0 dB
+16 | output | v1 | Output | label 'dB' | range -24.000 to 12.000 | steps 2147483647 | default 0.000 (0.0 dB) | at 0, 0.25, 0.5, 1: -24.0 dB; -15.0 dB; -6.0 dB; +12.0 dB
+17 | level_match | v1 | Level match | label '' | range 0.000 to 1.000 | steps 2 | default 1.000 (On) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+18 | bypass | v1 | Bypass | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+19 | amp_on | v1 | Amp on | label '' | range 0.000 to 1.000 | steps 2 | default 1.000 (On) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+20 | room_on | v1 | Room on | label '' | range 0.000 to 1.000 | steps 2 | default 1.000 (On) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+21 | amp_low_cut | v1 | Amp low cut | label 'Hz' | range 20.000 to 500.000 | steps 2147483647 | default 20.000 (Off) | at 0, 0.25, 0.5, 1: Off; 45 Hz; 100 Hz; 500 Hz
+22 | amp_drive | v1 | Amp drive | label 'dB' | range -24.000 to 24.000 | steps 2147483647 | default 0.000 (0.0 dB) | at 0, 0.25, 0.5, 1: -24.0 dB; -12.0 dB; 0.0 dB; +24.0 dB
+23 | amp_tone | v1 | Amp tone | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Flat) | at 0, 0.25, 0.5, 1: Dark 100; Dark 50; Flat; Bright 100
+24 | amp_cab | v1 | Cab | label '' | range 0.000 to 4.000 | steps 5 | default 2.000 (2x12) | choices Off, 1x12, 2x12, 4x12, Your cab file | at 0, 0.25, 0.5, 1: Off; 1x12; 2x12; Your cab file
+25 | amp_flip | v1 | Amp flip | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+26 | amp_stereo | v1 | Amp stereo | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Mono) | at 0, 0.25, 0.5, 1: Mono; Mono; Stereo; Stereo
+27 | amp_model | v1 | Built-in amp | label '' | range 0.000 to 5.000 | steps 6 | default 0.000 (Tweed combo) | choices Tweed combo, Black panel clean, British crunch, Chime top boost, High gain stack, Bass tube head | at 0, 0.25, 0.5, 1: Tweed combo; Black panel clean; British crunch; Bass tube head
+28 | room_size | v1 | Room size | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 50.000 (50%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+29 | room_distance | v1 | Room distance | label 'ms' | range 0.000 to 60.000 | steps 2147483647 | default 9.000 (3.1 m, 9 ms) | at 0, 0.25, 0.5, 1: 0.0 m, 0 ms; 5.1 m, 15 ms; 10 m, 30 ms; 21 m, 60 ms
+30 | room_tone | v1 | Room tone | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Flat) | at 0, 0.25, 0.5, 1: Dark 100; Dark 50; Flat; Bright 100
+31 | room_flip | v1 | Room flip | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: Off; Off; On; On
+32 | room_model | v1 | Built-in room | label '' | range 0.000 to 5.000 | steps 6 | default 0.000 (Small studio) | choices Small studio, Wood room, Tiled room, Garage, Large hall, Stairwell | at 0, 0.25, 0.5, 1: Small studio; Wood room; Tiled room; Stairwell
+33 | room_hears | v1 | Room hears | label '' | range 0.000 to 1.000 | steps 2 | default 0.000 (Amp) | choices Amp, Amp and clean | at 0, 0.25, 0.5, 1: Amp; Amp; Amp; Amp and clean
+34 | amp_knob_1 | v1 | Amp knob 1 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+35 | amp_knob_2 | v1 | Amp knob 2 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+36 | amp_knob_3 | v1 | Amp knob 3 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+37 | amp_knob_4 | v1 | Amp knob 4 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+38 | amp_knob_5 | v1 | Amp knob 5 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+39 | amp_knob_6 | v1 | Amp knob 6 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+40 | amp_knob_7 | v1 | Amp knob 7 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+41 | amp_knob_8 | v1 | Amp knob 8 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+42 | room_knob_1 | v1 | Room knob 1 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+43 | room_knob_2 | v1 | Room knob 2 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+44 | room_knob_3 | v1 | Room knob 3 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+45 | room_knob_4 | v1 | Room knob 4 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+46 | room_knob_5 | v1 | Room knob 5 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+47 | room_knob_6 | v1 | Room knob 6 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+48 | room_knob_7 | v1 | Room knob 7 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+49 | room_knob_8 | v1 | Room knob 8 | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%

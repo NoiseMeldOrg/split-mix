@@ -1,18 +1,37 @@
 # Parts made by others
 
-Split Mix is planned around these parts. None is in the repo yet. Phase 1 pins each version, confirms its license at that version, and updates this table. The About box and every installer carry this list.
+Every part of Split Mix made by someone else, with its license. The About box and every installer carry this list. Each license was read at the version pinned here. Every license below fits the AGPLv3 that covers Split Mix.
+
+## In the plugin now
+
+| Part | Version | Used for | License | Where the notice is |
+|---|---|---|---|---|
+| JUCE | 9.0.6 | The plugin framework: formats, loading other plugins, the screen | AGPLv3 (JUCE is also sold under a paid license; Split Mix uses the open source one) | `libs/JUCE/LICENSE.md` |
+| VST3 SDK | as shipped in JUCE 9.0.6 | The VST3 format | MIT, Steinberg Media Technologies | `libs/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt` |
+| Audio Unit SDK | as shipped in JUCE 9.0.6 | The AU format (Mac) | Apache 2.0, Apple | `libs/JUCE/modules/juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt` |
+| LV2, lilv, serd, sord, sratom | as shipped in JUCE 9.0.6 | The LV2 format (Linux) | ISC | `libs/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK/*/COPYING` |
+| zlib | as shipped in JUCE 9.0.6 | Compression inside JUCE | zlib | `libs/JUCE/modules/juce_core/zip/zlib/LICENSE` |
+| clap-juce-extensions | commit `3837f4a6ed` (2026-11-17) | The CLAP format | MIT, Paul Walker | `libs/clap-juce-extensions/LICENSE.md` |
+| CLAP and clap-helpers | 1.2.10, with clap-juce-extensions | The CLAP format | MIT, Alexandre Bique | `libs/clap-juce-extensions/clap-libs/*/LICENSE` |
+| Outfit (font) | Google Fonts, cut to Latin, weights 400, 500 and 600 | Text on the screen | SIL Open Font License 1.1 | `resources/fonts/OFL-Outfit.txt` |
+| Unbounded (font) | Google Fonts, cut to Latin, weight 300 | The Split Mix name | SIL Open Font License 1.1 | `resources/fonts/OFL-Unbounded.txt` |
+
+The fonts were made from Google's variable font files: one fixed weight each, cut to the Latin letters. Neither font license names a Reserved Font Name, so the cut files keep their names.
+
+## Coming in later phases
 
 | Part | Used for | License | Notes |
 |---|---|---|---|
-| JUCE 9 | The plugin framework: formats, loading other plugins, the screen | AGPLv3 | JUCE is also sold under a paid license. Split Mix uses the open source one. |
-| Neural Amp Modeler Core | The built-in amp engine | MIT | By Steven Atkinson. Keep the license notice. |
-| Eigen | Math for the amp engine | MPL 2.0 | Comes with Neural Amp Modeler Core. |
-| VST3 SDK | The VST3 format | MIT | Comes with JUCE. Confirm the license of the copy JUCE ships. |
-| CLAP and clap-juce-extensions | The CLAP format | MIT | JUCE cannot make CLAP plugins by itself yet. |
-| LV2 | The LV2 format, on Linux | ISC | Comes with JUCE. Confirm the license of the copy JUCE ships. |
-| pluginval | Checking the plugin in the automatic builds | GPLv3 | A test tool. It is not shipped. |
-| Outfit (font) | Text on the screen | SIL Open Font License | |
-| Unbounded (font) | The Split Mix name | SIL Open Font License | |
+| Neural Amp Modeler Core | The built-in amp engine (phase 2) | MIT | By Steven Atkinson. Keep the license notice. |
+| Eigen | Math for the amp engine (phase 2) | MPL 2.0 | Comes with Neural Amp Modeler Core. |
+
+## Tools used to build and check, not shipped
+
+| Tool | Version | Used for | License |
+|---|---|---|---|
+| pluginval | 1.0.4 | Checking the VST3 and AU in the automatic builds | GPLv3 |
+| clap-validator | 0.4.1 | Checking the CLAP | MIT |
+| CMake, Ninja, ccache | as installed | Building | BSD-3-Clause, Apache 2.0, GPLv3 |
 
 ## Sounds
 
