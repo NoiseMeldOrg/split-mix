@@ -19,11 +19,12 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 
 ## What is locked
 
-- **Layout:** the header, the display across the top, then In, the Amp panel above the Room panel, Mix and Out. Left to right, in the order the sound travels. 960 by 736 at 100%.
+- **Layout:** the header (68), the display across the top (96, then a gap of 12), then the panels (536): In, the Amp panel above the Room panel, Mix and Out, left to right in the order the sound travels. The panels leave 24 at the bottom, as at the sides. 960 by 736 at 100%.
 - **Columns never change width.** A long plugin name or file name is cut short with three dots. Test with a 60 character name.
 - **Header:** in one row: the Noise Meld logo, the Split Mix horn and name (a tap opens About), the preset bar, Undo and Redo, A and B, Help, Settings and Bypass. Save is in the preset list.
 - **Mix:** three tall bars, Clean, Amp and Room. Mute and Solo sit under each bar, as two round buttons named M and S, 4 points apart. The Clean icon is a flat line at 0%.
-- **Gain:** Input trims the whole plugin before the split. Drive, in the Amp panel, pushes only the amp. Output is last. The In and Out meters each have a clip light.
+- **Gain:** Input trims the whole plugin before the split. Drive, in the Amp panel, pushes only the amp. Output is last.
+- **In and Out:** each is a slim fader, 44 wide, beside its meter. The fader shows the gain as a pale fill with a line on top and a mark at 0 dB; its icon sits at its top. Under it, the name ("Input" or "Output") with the gain, and under that the meter's held peak ("Peak −8.0 dB"). The meters each have a clip light.
 - **Level match:** it makes up for the bars, Drive, Tone, Cab and the room controls, so the mix is as loud as the input after the Input trim. It never changes Input or Output. With both at 0 dB, the plugin is as loud as when it is bypassed. It holds still for Mute and Solo, so a soloed layer is heard at its real level in the mix.
 - **Mute, Solo and the switches:** Mute and Solo change only the mix. Each of the two panels has an on and off switch that stops its processor. With the Amp off, the room hears the clean sound.
 - **Amp panel:** Filter, Drive, Tone and Cab, in the order of the sound. Cab is off, 1x12, 2x12, 4x12 or the user's own cab file. Loading the user's own amp plugin turns Cab off. Going back to a built-in amp brings Cab back to what it was.
@@ -51,6 +52,7 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 - **One bar, or all three:** the first 10 points of movement decide. Mostly up or down keeps the finger on that one bar until it lifts. Mostly sideways is a sweep, and every bar it crosses is set.
 - **The name under a bar** is a button. A tap opens the sheet for that layer: exact steps for the level, the pan and the width, a reset, and MIDI learn. A long touch on a bar's track never opens a sheet.
 - **Press and hold a tile**, or right click it, for its sheet: exact steps, a reset and MIDI learn. For Cab, the sheet is the list of cabinets. Double tap a tile to reset it.
+- **Input and Output faders:** only the track takes a touch, plus 12 above it. Unlike a mix bar, a touch never jumps the level: the fader moves with the finger from where it is, so a tap can never make the sound suddenly loud. The name under a fader opens its sheet, like the name under a mix bar. A right click opens it too.
 - **A meter** clears its clip light when it is tapped anywhere.
 - **Sheets** all have one size (600 by 520) and one top edge, and stay open until Done.
 - **Messages** show at the top, over the preset name, for 5 seconds. They never cover a control.

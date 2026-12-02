@@ -201,6 +201,7 @@ Related to: Slot.
 - Level match holds still for Mute and Solo, so a muted or soloed layer is heard at its real level in the mix. It does make up the loudness when a bar is pulled to 0 or a panel is switched off.
 - Level match moves slowly and smoothly. It never pumps with the music, and it holds its gain while no sound comes in. A small number beside its switch shows the gain it adds.
 - The room hears the amp before the Amp bar (pre-fader). The Amp bar and Amp Mute do not change the room. A chip between the two panels says what the room hears, and a tap on it adds the clean sound.
+- Input and Output are slim faders beside their meters (they were tiles until phase 3b, Michael's change on 2026-12-02). A touch moves a fader from where it is and never jumps the level. The name under each opens its sheet.
 - The In and Out meters go green, then yellow from −12 dB, then red from −3 dB. A line holds the loudest moment for 1.4 seconds, and the number under the meter shows it. Each mix bar shows the level you set as a pale fill, and its layer's sound right now as a bright part.
 - The display across the top shows a scope (each layer's wave, and the output) or the blend of the last 8 seconds. A tap switches. The three waves of the logo move with the three layers.
 - The In and Out meters each have a clip light. It turns red when the level is too hot, and the number under the meter turns red too. Both stay red until the meter is tapped.

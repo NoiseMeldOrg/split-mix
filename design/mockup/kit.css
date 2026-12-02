@@ -81,7 +81,8 @@
 .bypd .wm{ color:var(--muted); }
 
 /* Layout: the sound goes left to right. In, then Amp above Room, then Mix, then Out. Columns never change width. */
-.grid{ display:grid; grid-template-columns:104px minmax(0,1fr) 330px 104px; gap:12px; padding:0 24px 24px; height:560px; }
+/* 68 header + 96 display + 12 gap + 536 panels + 24 at the bottom = 736. */
+.grid{ display:grid; grid-template-columns:104px minmax(0,1fr) 330px 104px; gap:12px; padding:0 24px 24px; height:536px; }
 .panel{ border-radius:22px; border:1px solid var(--line); padding:10px 12px 12px; position:relative; min-height:0; min-width:0;
   box-shadow:inset 2px 2px 6px var(--ilo), inset -2px -2px 6px var(--ihi); }
 .panel h3{ margin:0 0 8px 4px; font-size:14px; font-weight:500; color:var(--muted); line-height:22px; }
@@ -106,9 +107,32 @@
   font-variant-numeric:tabular-nums; white-space:nowrap; transition:opacity .15s, transform .15s; z-index:3; }
 .bub.show{ opacity:1; transform:translate(-50%,-14px); }
 
-/* In and Out: one tile, then a tall meter. A tap anywhere on the meter clears its clip light. */
+/* In and Out: a slim fader beside the meter, then the name, then the meter's held peak.
+   A tap anywhere on the meter clears its clip light. */
 .io{ display:flex; flex-direction:column; align-items:center; }
 .io h3{ align-self:flex-start; line-height:32px; margin-bottom:6px; }
+.iorow{ flex:1; min-height:0; width:100%; display:flex; justify-content:center; gap:10px; }
+.iorow .vm{ width:auto; flex:none; margin-top:0; }
+.fad{ display:flex; flex-direction:column; width:44px; flex:none; }
+.ft{ flex:1; width:44px; border-radius:16px; position:relative; }
+.ft .ic{ position:absolute; top:7px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
+.ft .ic svg{ width:30px; height:30px; display:block; overflow:visible; }
+.ft .track{ position:absolute; left:8px; right:8px; top:46px; bottom:8px; border-radius:10px; overflow:hidden;
+  box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
+.ft .fill{ position:absolute; left:0; right:0; bottom:0; border-radius:8px; }
+.ft .fill::after{ content:''; position:absolute; left:5px; right:5px; top:5px; height:3px; border-radius:2px; }
+.fad[data-k="input"] .fill{ background:var(--clean-m); } .fad[data-k="input"] .fill::after{ background:var(--clean-top); }
+.fad[data-k="output"] .fill{ background:var(--mute-fill); } .fad[data-k="output"] .fill::after{ background:var(--ink); }
+/* A mark at 0 dB */
+.ft .zero{ position:absolute; left:0; width:6px; height:2px; background:var(--tick); }
+/* Only the track takes a touch, plus 12 above it and a little to each side. */
+.ft .hit{ position:absolute; left:-4px; right:-4px; top:34px; bottom:-4px; cursor:ns-resize; touch-action:none; z-index:2; }
+.ft .bub{ top:30px; }
+.iolab{ width:100%; height:38px; margin-top:8px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; flex:none; }
+.iolab::before{ content:''; position:absolute; inset:-3px 0; }
+.iolab span{ display:flex; align-items:center; justify-content:center; gap:4px; }
+.iolab svg{ width:10px; height:10px; color:var(--muted); }
+.iolab small{ display:block; text-align:center; font-weight:400; color:var(--muted); margin-top:1px; font-variant-numeric:tabular-nums; }
 .vm{ flex:1; min-height:0; width:100%; margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:7px; border-radius:14px; }
 .clip{ width:14px; height:14px; border-radius:50%; flex:none; display:block; box-shadow:inset 1.5px 1.5px 3px var(--ilo), inset -1.5px -1.5px 3px var(--ihi); }
 .clipd .clip{ background:var(--lamp); box-shadow:0 0 9px var(--lamp); }
@@ -284,7 +308,7 @@
   --scr-bg:#0E0F12; --scr-grid:#1C1D22; --scr-clean:#2CCB98; --scr-amp:#DF5F2F; --scr-room:#5C83F2; --scr-out:#E7E8ED; --scr-label:#8A8D98; --scr-glow:0; }
 .st-flat .raised, .st-flat .tile, .st-flat .rowp.sel, .st-flat .seg button.on, .st-flat .ab button.on{ background:var(--tile)!important; box-shadow:inset 0 0 0 1px var(--edge); }
 .st-flat .raised:active, .st-flat .tile.press{ background:var(--well)!important; box-shadow:inset 0 0 0 1px var(--edge); }
-.st-flat .inset, .st-flat .vm .groove, .st-flat .bt .track, .st-flat .sw, .st-flat .clip{ background:var(--well); box-shadow:inset 0 0 0 1px var(--edge); }
+.st-flat .inset, .st-flat .vm .groove, .st-flat .bt .track, .st-flat .ft .track, .st-flat .sw, .st-flat .clip{ background:var(--well); box-shadow:inset 0 0 0 1px var(--edge); }
 .st-flat .clipd .clip{ background:var(--lamp); box-shadow:none; }
 .st-flat .panel{ background:var(--panel); border-color:transparent; border-radius:16px; box-shadow:inset 0 0 0 1px var(--edge); }
 .st-flat .panel.in{ box-shadow:inset 0 3px 0 var(--clean), inset 0 0 0 1px var(--edge); }
@@ -294,13 +318,16 @@
 .st-flat .panel.mix, .st-flat .panel.out{ box-shadow:inset 0 3px 0 var(--ink), inset 0 0 0 1px var(--edge); }
 .st-flat .panel h3{ font-size:12px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:var(--ink); }
 .st-flat .unit h3 .dot{ display:none; }
-.st-flat .ctl .lab, .st-flat .barc .lab{ font-weight:600!important; }
-.st-flat .ctl .lab small, .st-flat .barc .lab small, .st-flat .io .read{ font-weight:500; color:var(--ink); }
+.st-flat .ctl .lab, .st-flat .barc .lab, .st-flat .iolab{ font-weight:600!important; }
+.st-flat .ctl .lab small, .st-flat .barc .lab small, .st-flat .iolab small{ font-weight:500; color:var(--ink); }
 .st-flat .ctl.dis .lab small{ color:var(--dimc); }
 .st-flat .unit .ctl .tile{ border-radius:12px; }
 .st-flat .ctl .tile{ border-radius:14px; }
 .st-flat .bt{ border-radius:16px; }
 .st-flat .bt .track{ border-radius:10px; }
+.st-flat .ft{ border-radius:12px; }
+.st-flat .ft .track{ border-radius:7px; }
+.st-flat .ft .fill{ border-radius:5px; }
 .st-flat .bt .fill{ border-radius:8px; }
 .st-flat .barc[data-k="clean"] .live{ background:var(--clean-b); }
 .st-flat .barc[data-k="amp"] .live{ background:var(--amp-b); }
