@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 3 built and reviewed (pass with nice-to-haves, 2 rounds). Waiting for Michael's go (2026-12-02).
-**Next step:** Michael answers the gate questions under "Open questions" (themes, where the Filter goes in the plan, keys in a DAW) and says go, fix first, or stop. Do not start phase 4 before that.
+**Status:** Phase 3 done (pass with nice-to-haves, 2 rounds). Michael said go on 2026-12-02, and added phase 3b before phase 4. Phase 3b is next: not started.
+**Next step:** In a fresh session in this repo, say "review the newest cycle and start phase 3b". Its first step is the mockup: two candidates for the new look, for Michael to pick.
 
 ## Goal
 
@@ -13,7 +13,8 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 
 1. [Foundation](phases/1-foundation/) - done ([log](phases/1-foundation/log.md), [review](phases/1-foundation/review.md))
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
-3. [The screen](phases/3-the-screen/) - built and reviewed, waiting for go ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
+3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
+   - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - not started (added 2026-12-02, comes before phase 4)
 4. [Your own plugins and files](phases/4-your-own-plugins/) - not started
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
@@ -76,6 +77,10 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-02 (phase 2): Test sounds are made in house by `tools/test-sounds/` (a test amp written in code, captured with the NAM trainer; rooms and cabinets made by code). Listed in `design/content-permissions.md`.
 - 2026-12-02: One Filter knob per panel, in the Amp panel and in the Room panel, like a DJ filter: the bottom of its range is the biggest high cut, the middle is flat, and the top is the biggest low cut (Michael's choice, said in his other thread and confirmed in this one). It takes the place of the Low cut tile in the Amp panel and is a fourth tile in the Room panel. Not built yet: it needs the mockup first, then the engine, then the screen, and a place in the plan.
 - 2026-12-02: One exception to the parameter rule, before the first release: "Amp low cut" becomes "Amp filter", and "Room filter" is new (Michael's yes. No version is released, so no saved automation exists). `tests/*.golden.txt` change once, with that work, and `AGENTS.md` keeps the rule for everything after it.
+- 2026-12-02 (phase 3 gate): Michael said go. He added phase 3b before phase 4: the Filter knob, the new meters and the look ("do it now").
+- 2026-12-02 (phase 3 gate): Michael does not want Split Mix to look like Baby Audio's plugins, such as Crystalline. The soft raised look of phase 3 is close to them. Phase 3b shows him two candidates for a new default look in the mockup, and he picks.
+- 2026-12-02 (phase 3 gate): Keys in a DAW on the Mac stay as they are: in VST3 and CLAP the plugin takes no key, so the space bar is always safe, and Tab and the arrow keys do nothing there (Michael left the choice to the agent).
+- 2026-12-02 (phase 3 gate): The Windows build time on GitHub gets fixed in phase 3b (Michael left the choice to the agent).
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
@@ -111,20 +116,8 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
-- **The Filter knob and the look ideas (2026-12-02). Nothing is built from them. Phase 3 is built with the locked look and the Low cut tile.** The notes and a live page are in `design/ideas/2026-12-02-look-ideas/` (read its `README.md`; that folder belongs to Michael's other thread and is not in git yet).
-  - Decided: one Filter knob per panel, and the rename to "Amp filter" (see Decisions).
-  - Still to confirm with Michael, proposed by the other agent: in the Amp the low cut half stays before the amp (20 to 500 Hz) and the high cut half goes after it; in the Room the filter goes after the room; no before or after switch, no resonance; high cut from 20 kHz down to 1 kHz (not checked by ear).
-  - Still to decide: where the Filter goes in the plan (a short phase right after the phase 3 gate, or part of a later phase).
-  - Still to pick: the look. Michael is thinking of themes, built on four plugin pictures he sent in the other thread (Schwabe Digital Orange Clip 3, iZotope Nectar, Lunacy Audio Growl and one more). The ideas page also has: green for Input and Clean; meters that go green, yellow and red with a peak line; bars that show the live level; a dark Mix screen and value pills; a display across the top (scope and blend history) that makes the window 108 points taller.
-  - Any look change goes into `design/mockup/` first.
-- Phase 1 "Done when" items only Michael can check: CLAP in Bitwig (restart Bitwig once so it scans the new CLAP folder), VST3 and AU in Reaper, a mono track, and his synth by ear through the plugin and the standalone app (no audio interface was connected on 2026-12-01). Install the latest build with `scripts/install-local.sh` after `cmake --build build`.
-- The standalone app could start with a buffer of 0 samples and no sound, when the input and output are two devices (phase 1). Phase 3 sets 256 in that case (`fixEmptyBuffer` in `src/ui/Devices.cpp`). Not yet seen working on a real start.
-- Saved state and a decimal-comma locale: JUCE can misread `0,7` as 0. For the agent in phase 2 (see the phase 1 log).
-- The Linux build runs on Ubuntu 24.04, so its files may not load on an older Linux such as the Dell's Debian. Build in an `ubuntu:22.04` container. For the agent in phase 6.
-- Reaper may show many "MIDI CC" parameters on the VST3. JUCE adds them because Split Mix takes MIDI. Phase 5 decides whether MIDI learn needs them.
-
-- Level match after a Cab or Tone change on a pushed amp takes a few seconds to settle (up to −6 dB at first for Cab off at Drive +24). Fix later by measuring a curve per cabinet and counting the Tone filter. For phase 3 or 5; Michael may hear it first.
-- At the gate, phase 3: (1) Themes: A, one look in version 1 with themes later (the agent's pick), or B, themes in version 1. (2) Where the Filter knob and the new meters go in the plan. (3) Keys in a DAW on the Mac (below). (4) The Windows build time on GitHub (below).
+- **For phase 3b, to settle with Michael in its plan** (its brief lists them): where each half of the Filter sits and its high cut range; green for Input and Clean or not; what a theme is (proposed: colors plus a surface style, the layout never changes); the display across the top (proposed: not now). The idea notes are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git yet.
+- Phase 3 review, finding 15, still open: a tap that stops a list still gliding after a flick also sets off the control under the finger. Small. For the agent in phase 3b, with the other touch work.
 - The screen has not been seen in a DAW window. Restart Bitwig once, then open Split Mix: the window, the space bar after a click in it, and a change of window size in Settings. Reaper too.
 - The microphone question comes back each time the standalone app opens its sound device, in this unsigned build. Check that the signed app of phase 6 asks only once.
 - Real touch is untested: Michael tries the Windows build from GitHub on the Lenovo with a touch monitor (hold a finger still on a bar for two seconds; scroll Settings with a finger that starts on the Window size row; two fingers on two bars).
@@ -134,5 +127,5 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - Mac signing: which Apple Developer team signs the installer? Needed by phase 6. Waiting on Michael.
 - Which service takes the gifts for the support link (for example GitHub Sponsors, Ko-fi or Patreon)? Needed by phase 5. Waiting on Michael.
 - The repo is private until phase 6, and a private repo has limited build time on GitHub. Only code changes start a build; since phase 3 a full run costs about 5 Mac, 51 Windows and 13 Linux minutes. Watch the minutes. The Windows job keeps no compiled files between runs; fixing that would save most of it.
-- Keys in a DAW on the Mac: in VST3 and CLAP the plugin never gets a key, so the space bar is safe, and Tab, the arrow keys, M and S do nothing there (phase 3 review, finding 4). Michael decides whether that is right for version 1.
+
 - MIDI into an effect plugin does not work the same in every DAW. Check what Bitwig, Reaper and Logic need. For the agent in phase 5.

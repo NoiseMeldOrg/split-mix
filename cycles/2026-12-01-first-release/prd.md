@@ -10,7 +10,7 @@ It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's 
 
 It works as soon as it opens, because a neural amp and a room are built in. A user can also load their own amp plugin, reverb plugin, amp capture file or room recording.
 
-Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3, AU and CLAP, as LV2 on Linux, and as a standalone app. The code is open source under the AGPLv3 license, and the plugin is free. The build runs in six phases, and each phase ends with a review and Michael's go.
+Split Mix is written in C++ with JUCE. It runs on Mac, Windows and Linux as VST3, AU and CLAP, as LV2 on Linux, and as a standalone app. The code is open source under the AGPLv3 license, and the plugin is free. The build runs in six phases, plus phase 3b (added on 2026-12-02), and each phase ends with a review and Michael's go.
 
 ---
 
@@ -323,6 +323,42 @@ The plugin gets its face: the design in `design/mockup/`, working, in light and 
 ### Done when
 
 A tap on a bar's name, number or icon changes nothing, and a finger that drifts sideways while it moves one bar does not change the next bar. Next to `design/mockup/built/1-plugin.html`, the plugin screen matches in both themes at 100%. Every control on screen changes the sound. A one finger sweep across the bars sets all three. The window is sharp at 75%, 100% and 200%. The reviewer saves a screenshot of each.
+
+---
+
+## Phase 3b: Filter, meters and the look
+
+Added by Michael on 2026-12-02, at the phase 3 gate. Split Mix gets a Filter knob for the amp and for the room, meters that read like meters, and a look of its own.
+
+This phase changes these locked details. The mockup changes first, and this list is rewritten when the new look is locked:
+
+- The Amp panel has Filter, Drive, Tone and Cab. Filter takes the place of Low cut.
+- The Room panel has Filter, Size, Distance and Tone.
+- The parameters a DAW sees: "Amp low cut" becomes "Amp filter", and "Room filter" is new.
+- The style. Today it is soft raised tiles, in the spirit of Baby Audio's Crystalline. Michael does not want Split Mix to look like those plugins.
+- The colors of the meters, and perhaps of Input and Clean.
+
+### What gets built
+
+- One Filter knob in the Amp panel and one in the Room panel, like a DJ filter: the bottom of its range is the biggest high cut, the middle is flat, and the top is the biggest low cut.
+- The Filter in the engine, for the amp and for the room, with the parameters "Amp filter" and "Room filter".
+- Meters that go green, yellow and red, with a line that holds the peak.
+- Mix bars that also show the live level of their layer.
+- A new default look, chosen by Michael from two candidates in the mockup. The layout and the icons stay.
+- Themes as a set of colors plus a surface style, so that another look is a small job later. The soft look of phase 3 stays as a second choice.
+- The three waves of the logo move with the three layers.
+- A faster Windows build on GitHub.
+
+### What phase 3b does NOT include
+
+- The user's own plugins and files (phase 4).
+- Presets, undo, redo, A and B, and MIDI learn (phase 5).
+- A display across the top of the window (scope, blend history). It would make the window taller.
+- More than two looks.
+
+### Done when
+
+Michael has picked the new look in the mockup, and the plugin matches it in light and dark at 100%. The Filter in each panel cuts highs when turned down and lows when turned up, and does nothing in the middle: Michael hears it in Bitwig. The In and Out meters go green, yellow and red and hold their peak, and each mix bar shows its layer's level while sound plays. A DAW shows "Amp filter" and "Room filter". The Windows build on GitHub takes about 25 minutes or less.
 
 ---
 

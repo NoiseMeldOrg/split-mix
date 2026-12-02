@@ -2,11 +2,12 @@
 
 ## Version 1.0, the first release
 
-The cycle `cycles/2026-12-01-first-release/` builds it in six phases. Its `summary.md` says where things stand.
+The cycle `cycles/2026-12-01-first-release/` builds it in six phases, plus phase 3b, which Michael added on 2026-12-02. Its `summary.md` says where things stand.
 
 1. **Foundation.** An empty Split Mix that builds on Mac, Windows and Linux and loads in a DAW.
 2. **Sound engine.** The three layers, the built-in amp and room with their controls, Flip, Low cut, mono or stereo, Pan and Width, Mute, Solo, Level match, bypass, timing and extra outputs.
 3. **The screen.** The design in `design/mockup/`, working, in light and dark, with Help mode.
+   - **3b. Filter, meters and the look.** One Filter knob for the amp and one for the room, meters that go green, yellow and red, and a look of its own in place of the soft raised look. The mockup changes first.
 4. **Your own plugins and files.** The panels load the user's plugins, amp captures, room recordings and cab files.
 5. **Presets, MIDI and settings.** Presets as files, undo and redo, A and B, MIDI learn, the About box and the final built-in sounds.
 6. **Installers and release.** One installer per system, and the code made public.
