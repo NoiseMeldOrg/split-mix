@@ -105,6 +105,13 @@ What it means:
 - The training environment needs a Python with tkinter (`uv venv --python-preference only-managed`); Homebrew's Python lacks it.
 - The trainer ignores Ctrl+C while it trains on the GPU; let it finish.
 
+## Known limits after the review
+
+- **Cab and Tone changes on a pushed amp move the level for a few seconds** (review finding 13). Crunch voice at Drive +24, Cab 2x12 to Off: −5.9 dB at first, −1 dB after 7 s. Tone 0 to +1 at Drive +12: +2.3 dB, within 1 dB after about 2.5 s. The level curve is measured through the 2x12 cabinet only. A fix: measure a curve per cabinet and add the Tone filter's effect to the expected gain. The phase 2 "Done when" names only the bars and Drive.
+- Tone and Low cut change their filters once per block, not per sample (review finding 6).
+- The allocation test counts `new` only (finding 5); the reviewer's full `malloc` hook found none, in both rounds.
+- The start-up measurement of the amp voices adds about 1 s to the first load in a session, on the message thread.
+
 ## Not checked by the builder
 
 - Michael's ears: the blend, the amp and the room with his synths.
@@ -119,4 +126,5 @@ What it means:
 
 ## GitHub Actions
 
-(filled in when the run ends)
+- Run 46820817066 (`45ac5ba`): Mac and Linux passed; Windows failed on windows.h's `min` and `max` macros.
+- Run 46825907065 (`8e4a866`, with the NOMINMAX fix and the review fixes): **Mac, Windows and Linux all passed.** Every job built the plugin, ran the parameter test and the 68 engine checks, and passed pluginval at strictness 5 on the VST3. The Mac job also passed `auval` and pluginval on the AU; the Linux job passed clap-validator.

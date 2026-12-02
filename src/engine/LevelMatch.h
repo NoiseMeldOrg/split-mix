@@ -26,7 +26,7 @@ namespace splitmix
 // Mute and Solo are not part of it: a soloed layer is heard at its real level. A bar at 0 or a
 // panel switched off is made up for.
 //
-// It never pumps: the measurements move with a 1.5 s time constant (input and layers alike, so
+// It never pumps: the measurements move with a 3 s time constant (input and layers alike, so
 // only their ratio matters; 0.25 s pumped 7 dB with stop-start hits into a squeezed amp), they
 // stop while the input is silent, and a layer's numbers are held while its panel is off.
 class LevelMatch
