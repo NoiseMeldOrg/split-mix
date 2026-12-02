@@ -89,6 +89,8 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-02 (phase 3b mockup, Michael's notes): Mute and Solo are round buttons named M and S, 4 points apart, so a pair reads as one. The Clean icon is a flat line at 0%. The A and B chip sits in the middle of its groove (it sat 3 points from the top in the mockup and the plugin). The panels leave 12 points at the bottom of the window, the same as the top (they ran 24 points past it, in phase 3 too): the window stays 960 by 736, and the panels are 548 tall.
 - 2026-12-02 (phase 3b mockup, Michael's ask): Input and Output are slim faders (44 wide) beside their meters, in place of tiles. Unlike a mix bar, a touch never jumps the level, so a tap can never make the sound suddenly loud (the agent's choice). The name under each opens its sheet. The meter's held peak sits under it, in its own value window.
 - 2026-12-02 (phase 3b mockup): In the Screen look's light theme, the Mix panel and the display are charcoal (`#2B2E36`, gray edges), not near-black (Michael found the black too much; he chose this over a light Mix panel). The dark theme keeps its near-black screens. The value windows in the light theme are charcoal too (`#2B2E36`; `#20232A` on the Mix screen), for the same reason (Michael, later the same day).
+- 2026-12-02 (phase 3b review): With Level match on, the level stays matched when the Filter moves, as for Tone, Cab and the room controls (Michael: "if I was mixing, I would want the level matched always"). It catches up over about 3 seconds; a faster catch-up for all of those can come later.
+- 2026-12-02 (phase 3b review): A tap on the Level match switch hands its gain over: switched off, Output takes over the gain Level match was adding; switched on, Output gives it back. So the level does not jump. Always, with no setting (Michael's choice). Only a tap on the screen does this; a DAW automating the switch stays a plain switch. Output's range (−24 to +12 dB) can leave a small jump. This changes "Level match never changes Output" for that one moment.
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
@@ -131,7 +133,6 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
-- **For Michael at the phase 3b gate:** Level match follows the Filter slowly (a few seconds), as it does Tone and Cab. Should a Filter move be left out of Level match, so a cut stays quieter? Today it is made up for after a few seconds.
 
 - Idea (Michael, 2026-12-02): a third look, Screen with a light Mix panel (`phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`). Not in phase 3b, which ships two looks. It is on the roadmap's "Later" list. Ask Michael which phase gets it.
 - The idea notes for phase 3b are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git. Leave it untracked unless Michael says otherwise.

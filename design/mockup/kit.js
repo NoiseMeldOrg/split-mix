@@ -174,7 +174,7 @@ const H={
   gear:'Settings: window size, theme, style, extra outputs, MIDI and About.',
   byp:'Bypass. Off lets the sound pass through unchanged. It stays in time, and it does not click.',
   input:'Input trims the level of the whole plugin, before the sound splits three ways. Drag up or down: the fader moves with your finger and never jumps. Level match never changes it.',
-  output:'Output is the last volume, after Level match. Drag up or down: the fader moves with your finger and never jumps.',
+  output:'Output is the last volume, after Level match. Drag up or down: the fader moves with your finger and never jumps. When you switch Level match off, Output takes over its gain, so the level does not jump.',
   lab_io:'Tap for exact steps, a reset and MIDI learn.',
   inm:'The level coming in, after Input. Green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number shows it. One bar for a mono sound, two for stereo. The light stays red after a clip: tap the meter to clear it.',
   outm:'The level going out. Green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number shows it. The light stays red after a clip: tap the meter to clear it.',
@@ -196,7 +196,7 @@ const H={
   rtone:'Tone makes the room layer darker or brighter.',
   rfilt:'Filter. Turn it up to cut the lows of the room, or down to cut its highs. The middle is off.',
   feed:'What the room hears. It hears the amp before the Amp bar (pre-fader). Tap to add the clean sound.',
-  match:'Level match keeps the mix as loud as the input while you move the bars and the amp controls. The number shows what it adds.',
+  match:'Level match keeps the mix as loud as the input while you move the bars, the amp and the room. The number shows what it adds. Switch it off, and Output takes over that gain, so the level does not jump. Switch it on, and Output gives it back.',
   bar_clean:'How much clean synth is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
   bar_amp:'How much amp is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
   bar_room:'How much room is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
@@ -787,7 +787,15 @@ function plugin(el,opt={}){
   $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; S.themeMode=S.theme; paint();};
   $('.wm').onclick=about;
   $('.band').onclick=()=>{S.view=S.view==='hist'?'scope':'hist'; paint();};
-  $('.match').onclick=()=>{mark(); S.match=!S.match; dirty(); paint(); toast(S.match?'Level match is on. The mix stays as loud as the input.':'Level match is off. Higher bars and more Drive make a louder mix.');};
+  /* A tap on Level match hands its gain to Output (off) or takes it back (on), so the level does not jump.
+     Only a tap does this. A DAW that automates the switch just switches. */
+  $('.match').onclick=()=>{ mark();
+    const g=levels().gain||0, was=outDbOf(S.output), off=S.match;
+    const want=off?was+g:was-g, got=Math.max(-24,Math.min(12,want));
+    S.output=(got+24)/36; S.match=!S.match; dirty(); paint();
+    const limit=Math.abs(want-got)>0.05?' Output reached its limit, so the level changes by '+fmtDb(want-got).replace('+','')+'.':'';
+    toast(off?'Level match is off. Output took over its '+fmtDb(g)+', so the level stays the same.'+limit
+             :'Level match is on. Output gave back '+fmtDb(g)+', so the level stays the same.'+limit); };
   $('.prev').onclick=()=>{S.preset=(S.preset+S.presets.length-1)%S.presets.length; paint();};
   $('.next').onclick=()=>{S.preset=(S.preset+1)%S.presets.length; paint();};
   $('.pname').onclick=presets;
