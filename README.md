@@ -6,15 +6,16 @@ It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's 
 
 ## Status
 
-Phases 1 to 3 of 6 are built: Split Mix makes its sound, and it has its screen. The user's own plugins, presets, MIDI learn and installers come next. See `cycles/2026-12-01-first-release/summary.md` for where things stand.
+Phases 1 to 5 of 6 are built: Split Mix has its sound engine, its screen, hosting for your own VST3 and AU plugins and files, presets, per-side undo and redo, A and B comparison, MIDI learn, Room Stretch, custom plugin folders, and the About and Licenses sheets. Phase 5b (the A/B crossfader), final real sounds and phase 6 (installers and release) come next. See `cycles/2026-12-01-first-release/summary.md` for where things stand.
 
 ## Where things are
 
 | Place | What is in it |
 |---|---|
-| `src/` | The plugin's code: the parameters and the processor. |
-| `src/engine/` | The sound: the three layers, the amp, the room and Level match. |
-| `src/ui/` | The screen: the mix bars, the tiles, the sheets and Help. |
+| `src/` | The plugin's code: parameters, processor, session, undo/redo, presets and MIDI learn. |
+| `src/engine/` | The sound: the three layers, the amp, the room, Stretch, alignment and Level match. |
+| `src/host/` | Hosting your own plugins: scanner list, slots, A/B switch and plugin windows. |
+| `src/ui/` | The screen: the mix bars, the tiles, the sheets, Help, About and Licenses. |
 | `tests/` | The tests: the DAW parameter list, the sound engine and the screen. |
 | `tools/` | The renderer and the scripts that make the test sounds. |
 | `resources/` | The fonts, the logo and the test sounds built into the plugin. |
