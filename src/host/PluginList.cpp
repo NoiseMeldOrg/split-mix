@@ -11,7 +11,8 @@ namespace splitmix::host
 namespace
 {
 const juce::Identifier rootTag { "SPLITMIXPLUGINS" }, recentTag { "RECENT" }, notMeasuredTag { "NOTMEASURED" },
-                       idTag { "ID" }, idKey { "id" }, slotKey { "slot" }, scannedKey { "scanned" };
+                       foldersTag { "FOLDERS" }, folderTag { "FOLDER" },
+                       idTag { "ID" }, idKey { "id" }, slotKey { "slot" }, scannedKey { "scanned" }, pathKey { "path" };
 
 #if JUCE_WINDOWS
 const char* helperName = "SplitMixScanner.exe";
@@ -190,9 +191,11 @@ public:
         // What another DAW found meanwhile, then a copy to work from.
         owner.load();
         juce::KnownPluginList before;
+        juce::StringArray extraFolders;
         {
             const juce::ScopedLock sl (owner.lock);
             owner.note.clear();
+            extraFolders = owner.userFolders;
             if (auto xml = owner.known.createXml())
                 before.recreateFromXml (*xml);
         }
@@ -200,16 +203,28 @@ public:
         // Everything to look at, from every format.
         struct Item { juce::AudioPluginFormat* format; juce::String id; };
         std::vector<Item> items;
+        juce::StringArray seenIds;
         for (auto* format : owner.formats.getFormats())
         {
             const bool au = format->getName() == "AudioUnit";
             if (au && ! owner.options.includeAU)
                 continue;
-            const auto folders = (! au && owner.options.vst3Folders.getNumPaths() > 0) ? owner.options.vst3Folders
-                                                                                      : format->getDefaultLocationsToSearch();
+            auto folders = (! au && owner.options.vst3Folders.getNumPaths() > 0) ? owner.options.vst3Folders
+                                                                                 : format->getDefaultLocationsToSearch();
+            if (! au)
+                for (const auto& path : extraFolders)
+                    if (const juce::File dir (path); dir.isDirectory())
+                        folders.addIfNotAlreadyThere (dir);
+
             for (const auto& id : format->searchPathsForPlugins (folders, true, false))
+            {
+                const auto key = format->getName() + "|" + id;
+                if (seenIds.contains (key))
+                    continue;
+                seenIds.add (key);
                 if ((! au || isEffectAudioUnit (id)) && ! isOwnFile (id))
                     items.push_back ({ format, id });
+            }
         }
 
         // Plugins that are gone from the disk leave the list, and the skipped note.
@@ -404,6 +419,7 @@ void PluginList::load()
     for (auto& r : recent)
         r.clear();
     notMeasured.clear();
+    userFolders.clear();
     for (auto* e : xml->getChildIterator())
     {
         if (e->hasTagName (recentTag.toString()))
@@ -417,6 +433,15 @@ void PluginList::load()
         {
             for (auto* id : e->getChildWithTagNameIterator (idTag.toString()))
                 notMeasured.add (id->getStringAttribute (idKey.toString()));
+        }
+        else if (e->hasTagName (foldersTag.toString()))
+        {
+            for (auto* f : e->getChildWithTagNameIterator (folderTag.toString()))
+            {
+                const auto p = f->getStringAttribute (pathKey.toString());
+                if (p.isNotEmpty() && ! userFolders.contains (p))
+                    userFolders.add (p);
+            }
         }
     }
 }
@@ -440,8 +465,76 @@ void PluginList::save()
     for (const auto& id : notMeasured)
         nm->createNewChildElement (idTag.toString())->setAttribute (idKey.toString(), id);
 
+    auto* fl = root.createNewChildElement (foldersTag.toString());
+    for (const auto& p : userFolders)
+        fl->createNewChildElement (folderTag.toString())->setAttribute (pathKey.toString(), p);
+
     options.listFile.getParentDirectory().createDirectory();
     root.writeTo (options.listFile);
+}
+
+juce::StringArray PluginList::getUserFolders() const
+{
+    const juce::ScopedLock sl (lock);
+    return userFolders;
+}
+
+bool PluginList::addUserFolder (const juce::File& folder)
+{
+    if (! folder.isDirectory())
+        return false;
+    const auto path = folder.getFullPathName();
+    {
+        const juce::ScopedLock sl (lock);
+        for (const auto& existing : userFolders)
+            if (juce::File (existing) == folder)
+                return false;
+        userFolders.add (path);
+    }
+    save();
+    sendChangeMessage();
+    return true;
+}
+
+void PluginList::removeUserFolder (const juce::String& path)
+{
+    const juce::File removed (path);
+    bool changed = false;
+    {
+        const juce::ScopedLock sl (lock);
+        for (int i = userFolders.size(); --i >= 0;)
+            if (userFolders[i] == path || juce::File (userFolders[i]) == removed)
+            {
+                userFolders.remove (i);
+                changed = true;
+            }
+        if (changed)
+        {
+            // Drop cached VST3 entries that lived only inside the removed custom folder.
+            juce::Array<juce::PluginDescription> toDrop;
+            for (const auto& t : known.getTypes())
+            {
+                if (t.pluginFormatName != "VST3" || ! juce::File::isAbsolutePath (t.fileOrIdentifier))
+                    continue;
+                const juce::File pf (t.fileOrIdentifier);
+                if (! pf.isAChildOf (removed))
+                    continue;
+                bool keptByAnother = false;
+                for (const auto& other : userFolders)
+                    if (pf.isAChildOf (juce::File (other)))
+                        keptByAnother = true;
+                if (! keptByAnother)
+                    toDrop.add (t);
+            }
+            for (const auto& d : toDrop)
+                known.removeType (d);
+        }
+    }
+    if (changed)
+    {
+        save();
+        sendChangeMessage();
+    }
 }
 
 bool PluginList::isSplitMix (const juce::PluginDescription& d)

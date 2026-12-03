@@ -258,6 +258,7 @@ void HostedSlot::syncKnobsToHost()
     if (owned == nullptr || owned->plugin == nullptr)
         return;
 
+    const juce::ScopedValueSetter<bool> guard (syncingFromPlugin, true);
     for (int k = 0; k < numKnobs; ++k)
     {
         const auto ki = (size_t) k;
@@ -835,6 +836,7 @@ void HostedSlot::resolveLink (Live& l, int k)
         const auto value = p->getValue();
         if (active.load())
         {
+            const juce::ScopedValueSetter<bool> guard (syncingFromPlugin, true);
             if (auto* knob = knobs[ki]; knob != nullptr && std::abs (knob->getValue() - value) > linkTolerance)
             {
                 knob->beginChangeGesture();

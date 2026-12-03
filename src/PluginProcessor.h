@@ -2,6 +2,10 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "History.h"
+#include "Midi.h"
+#include "Presets.h"
+#include "Session.h"
 #include "engine/Engine.h"
 #include "engine/UserSounds.h"
 #include "host/HostedSlot.h"
@@ -15,8 +19,11 @@
 // Split Mix: one sound, played clean, through an amp and through a room.
 // The sound itself is in engine/; this class connects it to the DAW. Since phase 4 it also holds
 // the Amp and Room slots: the user's own plugins (host/HostedSlot) and files (engine/UserSounds).
+// Phase 5 adds A/B sides, per-side undo/redo, presets and MIDI learn (Session).
 class SplitMixProcessor final : public juce::AudioProcessor,
                                 public splitmix::host::Slots,
+                                public splitmix::Session,
+                                private juce::AudioProcessorListener,
                                 private juce::Timer
 {
 public:
@@ -92,10 +99,37 @@ public:
     // Closes the user's plugin windows (when Split Mix's own window closes).
     void closePluginWindows();
 
-    // A and B sides (phase 5). Message thread (except getHeardSide / hasSideB).
-    int getHeardSide() const noexcept { return heardSide.load (std::memory_order_relaxed); }
+    // Session (phase 5: A/B, undo/redo, presets, MIDI learn). Message thread.
+    int getHeardSide() const override { return heardSide.load (std::memory_order_relaxed); }
     bool hasSideB() const noexcept { return sideBCreated.load (std::memory_order_relaxed); }
-    void hearSide (int sideIndex);
+    void hearSide (int sideIndex) override;
+    bool canUndo() const override;
+    bool canRedo() const override;
+    void undo() override;
+    void redo() override;
+    void beginUndoGroup() override;
+    void endUndoGroup() override;
+    std::vector<PresetEntry> getPresets() const override;
+    juce::String getCurrentPresetName() const override;
+    bool isCurrentPresetEdited() const override;
+    void loadPreset (const juce::String& id) override;
+    void stepPreset (int delta) override;
+    juce::String savePreset() override;
+    juce::String savePresetAsNew() override;
+    juce::String renamePreset (const juce::String& id, const juce::String& newName) override;
+    bool deletePreset (const juce::String& id, juce::String& outMessage) override;
+    bool undoDeletePreset() override;
+    void revealPresetFolder() override;
+    void refreshPresets() override;
+    std::vector<MidiLinkInfo> getMidiLinks() const override;
+    juce::String getMidiLinkLabel (const juce::String& paramId) const override;
+    juce::String getMidiLearningParam() const override;
+    bool isMidiLearnHintDue() const override;
+    void startMidiLearn (const juce::String& paramId) override;
+    void cancelMidiLearn() override;
+    void clearMidiLink (const juce::String& paramId) override;
+    void clearAllMidiLinks() override;
+    int getSessionChangeCount() const override { return sessionChanges.load (std::memory_order_relaxed); }
 
     // For the tests: the slot of a layer (heard side, or explicit side 0=A / 1=B), and file state.
     splitmix::host::HostedSlot& getHostedSlot (int layer) { return slotFor (layer); }
@@ -180,13 +214,27 @@ private:
     void setCabFile (int sideIdx, std::shared_ptr<const splitmix::UserImpulse>, const juce::String& name, juce::MemoryBlock packed);
     void readFileInBackground (int layer, const juce::File&, bool cab);
     void captureSideParams (Side&) const;
+    std::vector<float> captureCurrentParams() const;
+    void applyParamsVector (const std::vector<float>& values);
     void applySideParams (const Side&);
+    splitmix::History::Snapshot captureFullSideSnapshot (int sideIdx);
+    void applyHistorySnapshot (const splitmix::History::Snapshot&);
     void finishHearSide (int sideIndex);
     void appendSideXml (juce::XmlElement& parent, const Side& side, juce::Array<juce::MemoryBlock>& parts, bool includeParams) const;
     void restoreOneSide (Side& side, const juce::XmlElement& container, const juce::Array<juce::MemoryBlock>& parts, bool isHeard, bool quiet);
+    juce::MemoryBlock capturePresetPayload();
+    bool applyPresetPayload (const juce::MemoryBlock& payload, juce::String& error);
+    void applyBuiltInPreset (const splitmix::Presets::BuiltIn&);
+    void markPresetEdited();
     void rebuildRecord();
     void restoreSlots (const juce::XmlElement& slots, const juce::Array<juce::MemoryBlock>& parts);
     void timerCallback() override;
+
+    // AudioProcessorListener (audioProcessorParameterChanged runs on the audio thread during DAW automation).
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value) override;
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index) override;
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override;
 
     // The parameters' values, read once per block on the audio thread.
     splitmix::EngineParams readParams() const noexcept;
@@ -236,6 +284,17 @@ private:
     std::atomic<int> builtInAmpLatency { 0 };
     int pendingSide = -1;   // message thread: waiting for an async plugin on B to finish loading
 
+    // Phase 5: per-side undo/redo, presets and MIDI learn.
+    int bypassParamIndex = -1;
+    int suppressHistory = 0;                          // message thread only
+    std::atomic<int> suppressPresetEdited { 0 };
+    std::atomic<bool> presetDirtyFromParam { false };
+    splitmix::History history;
+    splitmix::Presets presets;
+    juce::SharedResourcePointer<splitmix::MidiMap> midiMap;
+    splitmix::MidiRouter midiRouter;
+    std::atomic<int> sessionChanges { 0 };
+
     // The slots as the project keeps them, rebuilt on the message thread at each change, so a
     // save from any thread has them (the user's plugins' own settings are added at save time).
     // A project loaded from another thread keeps its record until the message thread restores it.
@@ -244,6 +303,8 @@ private:
     juce::Array<juce::MemoryBlock> recordParts;
     int recordHeardSide = 0;
     bool recordSideBCreated = false;
+    juce::String recordPresetName;
+    bool recordPresetEdited = false;
     bool restorePending = false;
 
     juce::StringArray messages;

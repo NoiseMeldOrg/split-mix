@@ -186,6 +186,9 @@ endfunction()
 
 # The plugin's own code: the parameters, the processor and the screen (src/ui).
 set(SPLIT_MIX_PLUGIN_SOURCES
+    src/History.cpp
+    src/Midi.cpp
+    src/Presets.cpp
     src/host/HostedSlot.cpp
     src/host/PluginList.cpp
     src/host/PluginWindow.cpp

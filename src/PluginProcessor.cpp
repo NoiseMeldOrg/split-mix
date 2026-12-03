@@ -16,12 +16,33 @@ namespace id = splitmix::params::id;
 // The extra output switches, as properties of the saved state.
 const juce::Identifier extraOutputKeys[] { "extraOutClean", "extraOutAmp", "extraOutRoom" };
 
-// The slots in the saved state (phase 4) and A/B sides (phase 5).
+// The slots in the saved state (phase 4) and A/B sides + presets (phase 5).
 const juce::Identifier slotTag { "SLOT" }, cabFileTag { "CABFILE" }, linkTag { "LINK" }, pluginTag { "PLUGIN" },
                        sideTag { "SIDE" }, paramTag { "PARAM" }, idKey { "id" }, valueKey { "value" },
-                       heardKey { "heard" },
+                       heardKey { "heard" }, presetTag { "SplitMixPreset" }, presetVersionKey { "presetVersion" },
+                       presetNameKey { "presetName" }, presetEditedKey { "presetEdited" },
                        layerKey { "layer" }, sourceKey { "source" }, partKey { "part" }, statePartKey { "statePart" },
                        nameKey { "name" }, cabKeepKey { "cabKeep" }, knobKey { "knob" }, paramKey { "param" };
+
+struct ScopedAtomicCounter
+{
+    std::atomic<int>& counter;
+    explicit ScopedAtomicCounter (std::atomic<int>& c) noexcept : counter (c)
+    {
+        counter.fetch_add (1, std::memory_order_relaxed);
+    }
+    ~ScopedAtomicCounter() noexcept
+    {
+        counter.fetch_sub (1, std::memory_order_relaxed);
+    }
+};
+
+struct ScopedIntCounter
+{
+    int& counter;
+    explicit ScopedIntCounter (int& c) noexcept : counter (c) { ++counter; }
+    ~ScopedIntCounter() noexcept { --counter; }
+};
 
 int addOrReusePart (juce::Array<juce::MemoryBlock>& parts, const juce::MemoryBlock& block)
 {
@@ -112,6 +133,8 @@ SplitMixProcessor::SplitMixProcessor()
 {
     bypass = dynamic_cast<juce::AudioParameterBool*> (state.getParameter (id::bypass));
     jassert (bypass != nullptr);
+    if (bypass != nullptr)
+        bypassParamIndex = bypass->getParameterIndex();
 
     const auto raw = [this] (const juce::String& paramId)
     {
@@ -190,7 +213,29 @@ SplitMixProcessor::SplitMixProcessor()
                 }
                 slotChanged();
             };
-            slot.onSettingsChanged = [this] { markProjectChanged(); };
+            slot.onSettingsChanged = [this]
+            {
+                markProjectChanged();
+                markPresetEdited();
+            };
+            slot.onBeforeLinkCreated = [this, s]
+            {
+                if (suppressHistory == 0 && s == heardSide.load())
+                    history.beginGroup (s, true,
+                                        [this] { return captureCurrentParams(); },
+                                        [this, s] { return captureFullSideSnapshot (s); });
+            };
+            slot.onLinkCreated = [this, s]
+            {
+                if (suppressHistory == 0 && s == heardSide.load() && history.isInGroup())
+                {
+                    if (history.endGroup (s,
+                                          [this] { return captureCurrentParams(); },
+                                          [this, s] { return captureFullSideSnapshot (s); }))
+                        ++sessionChanges;
+                }
+                markPresetEdited();
+            };
         }
         side.amp.onCurve = [this, s] (splitmix::AmpCurve curve)
         {
@@ -207,11 +252,14 @@ SplitMixProcessor::SplitMixProcessor()
 
     updateEngineSlots();
     rebuildRecord();
+    addListener (this);
     startTimerHz (30);
 }
 
 SplitMixProcessor::~SplitMixProcessor()
 {
+    removeListener (this);
+    midiRouter.endAllGestures (state);
     alive->store (false);
     stopTimer();
     fileReader.removeAllJobs (true, 20000);
@@ -365,6 +413,7 @@ bool SplitMixProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 void SplitMixProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+    midiRouter.processMidi (midi, *midiMap);
     midi.clear();
 
     auto mainIn = getBusBuffer (buffer, true, 0);
@@ -435,15 +484,22 @@ void SplitMixProcessor::getStateInformation (juce::MemoryBlock& destData)
     // The slots and the unheard side: the record, plus each plugin's own settings, read now.
     juce::Array<juce::MemoryBlock> parts;
     int savedHeard = 0;
+    juce::String savedPresetName;
+    bool savedPresetEdited = false;
     {
         const juce::ScopedLock sl (recordLock);
         savedHeard = recordHeardSide;
+        savedPresetName = recordPresetName;
+        savedPresetEdited = recordPresetEdited;
         if (slotsRecord != nullptr)
             for (auto* child : slotsRecord->getChildIterator())
                 xml->addChildElement (new juce::XmlElement (*child));
         parts = recordParts;
     }
     xml->setAttribute (heardKey.toString(), savedHeard == 1 ? "B" : "A");
+    if (savedPresetName.isNotEmpty())
+        xml->setAttribute (presetNameKey.toString(), savedPresetName);
+    xml->setAttribute (presetEditedKey.toString(), savedPresetEdited);
 
     const auto attachPluginStates = [&] (juce::XmlElement& parent, Side& side)
     {
@@ -512,6 +568,10 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
     auto slots = std::make_unique<juce::XmlElement> ("SLOTS");
     if (xml->hasAttribute (heardKey.toString()))
         slots->setAttribute (heardKey.toString(), xml->getStringAttribute (heardKey.toString()));
+    if (xml->hasAttribute (presetNameKey.toString()))
+        slots->setAttribute (presetNameKey.toString(), xml->getStringAttribute (presetNameKey.toString()));
+    if (xml->hasAttribute (presetEditedKey.toString()))
+        slots->setAttribute (presetEditedKey.toString(), xml->getBoolAttribute (presetEditedKey.toString(), false));
     for (auto* child = xml->getFirstChildElement(); child != nullptr;)
     {
         auto* next = child->getNextElement();
@@ -558,7 +618,11 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
                 child.setProperty (valueKey, p->convertFrom0to1 (p->getDefaultValue()), nullptr);
     }
 
-    state.replaceState (tree);
+    {
+        const ScopedAtomicCounter suppressEd (suppressPresetEdited);
+        state.replaceState (tree);
+        presetDirtyFromParam.store (false, std::memory_order_relaxed);
+    }
 
     // The slots load on the message thread (a plugin must be made there).
     if (juce::MessageManager::existsAndIsCurrentThread())
@@ -574,6 +638,8 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
         recordParts = parts;
         recordHeardSide = slots->getStringAttribute (heardKey.toString()) == "B" ? 1 : 0;
         recordSideBCreated = slots->getChildByName (sideTag.toString()) != nullptr || recordHeardSide == 1;
+        recordPresetName = slots->getStringAttribute (presetNameKey.toString());
+        recordPresetEdited = slots->getBoolAttribute (presetEditedKey.toString(), false);
         restorePending = true;
     }
     std::shared_ptr<juce::XmlElement> shared (slots.release());
@@ -646,19 +712,20 @@ void SplitMixProcessor::markProjectChanged()
     updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 
-void SplitMixProcessor::captureSideParams (Side& side) const
+std::vector<float> SplitMixProcessor::captureCurrentParams() const
 {
     const auto ids = splitmix::params::allIdsInOrder();
-    side.params.resize ((size_t) ids.size(), 0.0f);
+    std::vector<float> out ((size_t) ids.size(), 0.0f);
     for (int i = 0; i < ids.size(); ++i)
         if (auto* p = state.getParameter (ids[i]))
-            side.params[(size_t) i] = p->convertFrom0to1 (p->getValue());
+            out[(size_t) i] = p->convertFrom0to1 (p->getValue());
+    return out;
 }
 
-void SplitMixProcessor::applySideParams (const Side& side)
+void SplitMixProcessor::applyParamsVector (const std::vector<float>& values)
 {
     const auto ids = splitmix::params::allIdsInOrder();
-    if ((int) side.params.size() != ids.size())
+    if ((int) values.size() != ids.size())
         return;
     for (int i = 0; i < ids.size(); ++i)
     {
@@ -666,7 +733,7 @@ void SplitMixProcessor::applySideParams (const Side& side)
             continue;
         if (auto* p = state.getParameter (ids[i]))
         {
-            const auto norm = p->convertTo0to1 (side.params[(size_t) i]);
+            const auto norm = p->convertTo0to1 (values[(size_t) i]);
             if (std::abs (p->getValue() - norm) > 1.0e-6f)
             {
                 p->beginChangeGesture();
@@ -675,6 +742,16 @@ void SplitMixProcessor::applySideParams (const Side& side)
             }
         }
     }
+}
+
+void SplitMixProcessor::captureSideParams (Side& side) const
+{
+    side.params = captureCurrentParams();
+}
+
+void SplitMixProcessor::applySideParams (const Side& side)
+{
+    applyParamsVector (side.params);
 }
 
 void SplitMixProcessor::hearSide (int sideIndex)
@@ -756,9 +833,14 @@ void SplitMixProcessor::finishHearSide (int sideIndex)
 
     // Apply the new side's parameters and sync linked DAW knobs BEFORE handing the new side's
     // slots to the audio thread or marking them active, so knob values never leak across sides.
-    applySideParams (newSide);
-    newSide.amp.syncKnobsToHost();
-    newSide.room.syncKnobsToHost();
+    {
+        const ScopedIntCounter suppressHist (suppressHistory);
+        const ScopedAtomicCounter suppressEd (suppressPresetEdited);
+        applySideParams (newSide);
+        newSide.amp.syncKnobsToHost();
+        newSide.room.syncKnobsToHost();
+        presetDirtyFromParam.store (false, std::memory_order_relaxed);
+    }
 
     // Flip audio-thread switches and push the new side's files and curve to the engine.
     ampSwitch.setTarget (&newSide.amp);
@@ -772,6 +854,7 @@ void SplitMixProcessor::finishHearSide (int sideIndex)
     newSide.room.setActive (true);
 
     slotChanged();
+    ++sessionChanges;
 }
 
 void SplitMixProcessor::appendSideXml (juce::XmlElement& parent, const Side& side,
@@ -847,6 +930,9 @@ void SplitMixProcessor::rebuildRecord()
         appendSideXml (*other, *sides[(size_t) (1 - h)], parts, true);
     }
 
+    const auto curPresetName = presets.currentName();
+    const auto curPresetEdited = presets.isCurrentEdited();
+
     const juce::ScopedLock sl (recordLock);
     if (restorePending)
         return;   // a project's slots are still to be restored: its record stays
@@ -854,6 +940,8 @@ void SplitMixProcessor::rebuildRecord()
     recordParts = std::move (parts);
     recordHeardSide = h;
     recordSideBCreated = hasB;
+    recordPresetName = curPresetName;
+    recordPresetEdited = curPresetEdited;
 }
 
 void SplitMixProcessor::restoreOneSide (Side& side, const juce::XmlElement& container,
@@ -988,6 +1076,9 @@ void SplitMixProcessor::restoreOneSide (Side& side, const juce::XmlElement& cont
 
 void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce::Array<juce::MemoryBlock>& parts)
 {
+    const ScopedIntCounter suppressHist (suppressHistory);
+    const ScopedAtomicCounter suppressEd (suppressPresetEdited);
+
     {
         const juce::ScopedLock sl (recordLock);
         restorePending = false;
@@ -995,6 +1086,11 @@ void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce:
     pendingSide = -1;
     for (int k = 0; k < 3; ++k)
         dropFileReads (k);
+
+    history.clearAll();
+    presets.clearEditedMemory();
+    presets.setProjectSelection (slots.getStringAttribute (presetNameKey.toString()),
+                                 slots.getBoolAttribute (presetEditedKey.toString(), false));
 
     const int h = slots.getStringAttribute (heardKey.toString()) == "B" ? 1 : 0;
     const auto* otherXml = slots.getChildByName (sideTag.toString());
@@ -1030,7 +1126,9 @@ void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce:
         captureSideParams (other);
     }
 
+    presetDirtyFromParam.store (false, std::memory_order_relaxed);
     slotChanged();
+    ++sessionChanges;
 }
 
 splitmix::host::Slots::Info SplitMixProcessor::getSlotInfo (int layer) const
@@ -1115,6 +1213,13 @@ void SplitMixProcessor::dropFileReads (int which)
 
 void SplitMixProcessor::useBuiltIn (int layer)
 {
+    const auto h = heardSide.load();
+    const bool record = suppressHistory == 0;
+    if (record)
+        history.beginGroup (h, true,
+                            [this] { return captureCurrentParams(); },
+                            [this, h] { return captureFullSideSnapshot (h); });
+
     const auto i = (size_t) slotIndex (layer);
     auto& side = currentSide();
     dropFileReads ((int) i);
@@ -1138,6 +1243,10 @@ void SplitMixProcessor::useBuiltIn (int layer)
         }
     }
     side.sources[i] = splitmix::Source::builtIn;
+    if (record && history.endGroup (h, [this] { return captureCurrentParams(); },
+                                    [this, h] { return captureFullSideSnapshot (h); }))
+        ++sessionChanges;
+    markPresetEdited();
     slotChanged();
     markProjectChanged();
 }
@@ -1149,6 +1258,13 @@ void SplitMixProcessor::loadPlugin (int layer, const juce::PluginDescription& de
         message ("Split Mix cannot load itself.");
         return;
     }
+
+    const auto h = heardSide.load();
+    const bool record = suppressHistory == 0;
+    if (record)
+        history.beginGroup (h, true,
+                            [this] { return captureCurrentParams(); },
+                            [this, h] { return captureFullSideSnapshot (h); });
 
     const auto i = (size_t) slotIndex (layer);
     auto& side = currentSide();
@@ -1175,6 +1291,10 @@ void SplitMixProcessor::loadPlugin (int layer, const juce::PluginDescription& de
         engine.setPluginCurve ({});   // the new plugin is measured; until then, the slow catch-up
     }
     side.slot ((int) i).load (description);
+    if (record && history.endGroup (h, [this] { return captureCurrentParams(); },
+                                    [this, h] { return captureFullSideSnapshot (h); }))
+        ++sessionChanges;
+    markPresetEdited();
     slotChanged();
     markProjectChanged();
 }
@@ -1259,6 +1379,12 @@ void SplitMixProcessor::setFile (int sideIdx, int layer, std::shared_ptr<const s
     const auto i = (size_t) slotIndex (layer);
     auto& side = *sides[(size_t) sideIdx];
     const bool isHeard = sideIdx == heardSide.load();
+    const bool record = isHeard && suppressHistory == 0;
+    if (record)
+        history.beginGroup (sideIdx, true,
+                            [this] { return captureCurrentParams(); },
+                            [this, sideIdx] { return captureFullSideSnapshot (sideIdx); });
+
     if (side.sources[i] == splitmix::Source::plugin)
     {
         side.slot ((int) i).unload();
@@ -1284,6 +1410,10 @@ void SplitMixProcessor::setFile (int sideIdx, int layer, std::shared_ptr<const s
         engine.setUserRoom (f.impulse);
     }
     side.sources[i] = splitmix::Source::file;
+    if (record && history.endGroup (sideIdx, [this] { return captureCurrentParams(); },
+                                    [this, sideIdx] { return captureFullSideSnapshot (sideIdx); }))
+        ++sessionChanges;
+    markPresetEdited();
     slotChanged();
     markProjectChanged();
 }
@@ -1293,6 +1423,12 @@ void SplitMixProcessor::setCabFile (int sideIdx, std::shared_ptr<const splitmix:
 {
     auto& side = *sides[(size_t) sideIdx];
     const bool isHeard = sideIdx == heardSide.load();
+    const bool record = isHeard && suppressHistory == 0;
+    if (record)
+        history.beginGroup (sideIdx, true,
+                            [this] { return captureCurrentParams(); },
+                            [this, sideIdx] { return captureFullSideSnapshot (sideIdx); });
+
     side.cabFile.impulse = std::move (impulse);
     side.cabFile.name = name;
     side.cabFile.packed = std::move (packed);
@@ -1310,6 +1446,10 @@ void SplitMixProcessor::setCabFile (int sideIdx, std::shared_ptr<const splitmix:
         cab->endChangeGesture();
         side.cabKeep = -1.0f;
     }
+    if (record && history.endGroup (sideIdx, [this] { return captureCurrentParams(); },
+                                    [this, sideIdx] { return captureFullSideSnapshot (sideIdx); }))
+        ++sessionChanges;
+    markPresetEdited();
     slotChanged();
     markProjectChanged();
 }
@@ -1322,6 +1462,13 @@ juce::String SplitMixProcessor::getCabFileName() const
 
 void SplitMixProcessor::removeFromSlot (int layer)
 {
+    const auto h = heardSide.load();
+    const bool record = suppressHistory == 0;
+    if (record)
+        history.beginGroup (h, true,
+                            [this] { return captureCurrentParams(); },
+                            [this, h] { return captureFullSideSnapshot (h); });
+
     const auto i = (size_t) slotIndex (layer);
     auto& side = currentSide();
     dropFileReads ((int) i);
@@ -1342,6 +1489,10 @@ void SplitMixProcessor::removeFromSlot (int layer)
         engine.setUserRoom (nullptr);
     }
     side.sources[i] = splitmix::Source::nothing;
+    if (record && history.endGroup (h, [this] { return captureCurrentParams(); },
+                                    [this, h] { return captureFullSideSnapshot (h); }))
+        ++sessionChanges;
+    markPresetEdited();
     slotChanged();
     markProjectChanged();
 }
@@ -1377,7 +1528,475 @@ splitmix::host::Slots::KnobInfo SplitMixProcessor::getKnobInfo (int layer, int k
 
 void SplitMixProcessor::startLinking (int layer, int knob)  { slotFor (layer).startLinking (knob); }
 void SplitMixProcessor::cancelLinking (int layer)           { slotFor (layer).cancelLinking(); }
-void SplitMixProcessor::clearLink (int layer, int knob)     { slotFor (layer).clearLink (knob); slotChanged(); markProjectChanged(); }
+void SplitMixProcessor::clearLink (int layer, int knob)
+{
+    const auto h = heardSide.load();
+    const bool record = suppressHistory == 0;
+    if (record)
+        history.beginGroup (h, true,
+                            [this] { return captureCurrentParams(); },
+                            [this, h] { return captureFullSideSnapshot (h); });
+
+    slotFor (layer).clearLink (knob);
+
+    if (record && history.endGroup (h, [this] { return captureCurrentParams(); },
+                                    [this, h] { return captureFullSideSnapshot (h); }))
+        ++sessionChanges;
+    markPresetEdited();
+    slotChanged();
+    markProjectChanged();
+}
+
+//==============================================================================
+// Undo and redo, presets and MIDI learn (phase 5). Message thread unless noted.
+
+void SplitMixProcessor::audioProcessorParameterChanged (juce::AudioProcessor*, int index, float)
+{
+    // Runs on the audio thread during DAW automation: only touch atomics here.
+    if (index == bypassParamIndex)
+        return;
+    if (suppressPresetEdited.load (std::memory_order_relaxed) == 0)
+        presetDirtyFromParam.store (true, std::memory_order_relaxed);
+}
+
+void SplitMixProcessor::audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index)
+{
+    if (! juce::MessageManager::existsAndIsCurrentThread())
+        return;
+    if (index == bypassParamIndex || suppressHistory > 0)
+        return;
+    const auto h = heardSide.load (std::memory_order_relaxed);
+    if (sides[(size_t) h]->amp.isSyncingFromPlugin() || sides[(size_t) h]->room.isSyncingFromPlugin())
+        return;
+
+    history.gestureBegin (h, index, [this] { return captureCurrentParams(); });
+}
+
+void SplitMixProcessor::audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index)
+{
+    if (! juce::MessageManager::existsAndIsCurrentThread())
+        return;
+    if (index == bypassParamIndex || suppressHistory > 0)
+        return;
+    const auto h = heardSide.load (std::memory_order_relaxed);
+    if (sides[(size_t) h]->amp.isSyncingFromPlugin() || sides[(size_t) h]->room.isSyncingFromPlugin())
+        return;
+
+    if (history.gestureEnd (h, index, [this] { return captureCurrentParams(); }))
+        ++sessionChanges;
+}
+
+splitmix::History::Snapshot SplitMixProcessor::captureFullSideSnapshot (int sideIdx)
+{
+    splitmix::History::Snapshot snap;
+    auto& side = *sides[(size_t) sideIdx];
+    snap.params = sideIdx == heardSide.load() ? captureCurrentParams() : side.params;
+    auto xml = std::make_unique<juce::XmlElement> ("SLOTS");
+    appendSideXml (*xml, side, snap.parts, false);
+    for (auto* slotXml : xml->getChildWithTagNameIterator (slotTag.toString()))
+        if (slotXml->getStringAttribute (sourceKey.toString()) == "plugin" && ! slotXml->hasAttribute (statePartKey.toString()))
+        {
+            auto& slot = slotXml->getStringAttribute (layerKey.toString()) == "room" ? side.room : side.amp;
+            slotXml->setAttribute (statePartKey.toString(), snap.parts.size());
+            snap.parts.add (slot.getStateForProject());
+        }
+    snap.slots.reset (xml.release());
+    snap.hasSlots = true;
+    return snap;
+}
+
+void SplitMixProcessor::applyHistorySnapshot (const splitmix::History::Snapshot& snap)
+{
+    const ScopedIntCounter suppressHist (suppressHistory);
+    const auto h = heardSide.load();
+    applyParamsVector (snap.params);
+    if (snap.hasSlots && snap.slots != nullptr)
+    {
+        restoreOneSide (*sides[(size_t) h], *snap.slots, snap.parts, true, true);
+        slotChanged();
+    }
+    markPresetEdited();
+    markProjectChanged();
+    ++sessionChanges;
+}
+
+bool SplitMixProcessor::canUndo() const { return history.canUndo (heardSide.load()); }
+bool SplitMixProcessor::canRedo() const { return history.canRedo (heardSide.load()); }
+
+void SplitMixProcessor::undo()
+{
+    if (history.undo (heardSide.load(), [this] (const splitmix::History::Snapshot& s) { applyHistorySnapshot (s); }))
+        ++sessionChanges;
+}
+
+void SplitMixProcessor::redo()
+{
+    if (history.redo (heardSide.load(), [this] (const splitmix::History::Snapshot& s) { applyHistorySnapshot (s); }))
+        ++sessionChanges;
+}
+
+void SplitMixProcessor::beginUndoGroup()
+{
+    const auto h = heardSide.load();
+    if (suppressHistory == 0)
+        history.beginGroup (h, false,
+                            [this] { return captureCurrentParams(); },
+                            [this, h] { return captureFullSideSnapshot (h); });
+}
+
+void SplitMixProcessor::endUndoGroup()
+{
+    const auto h = heardSide.load();
+    if (suppressHistory == 0 && history.endGroup (h,
+                                                  [this] { return captureCurrentParams(); },
+                                                  [this, h] { return captureFullSideSnapshot (h); }))
+        ++sessionChanges;
+}
+
+//------------------------------------------------------------------------------
+void SplitMixProcessor::markPresetEdited()
+{
+    if (suppressPresetEdited.load (std::memory_order_relaxed) > 0)
+        return;
+    if (! presets.isCurrentEdited())
+    {
+        presets.markEdited();
+        rebuildRecord();
+        ++sessionChanges;
+    }
+}
+
+juce::MemoryBlock SplitMixProcessor::capturePresetPayload()
+{
+    const int h = heardSide.load();
+    const bool hasB = sideBCreated.load();
+    captureSideParams (*sides[(size_t) h]);
+
+    auto xml = std::make_unique<juce::XmlElement> (presetTag.toString());
+    xml->setAttribute (presetVersionKey.toString(), splitmix::Presets::presetFormatVersion);
+    xml->setAttribute (pluginVersionKey.toString(), SPLIT_MIX_VERSION_STRING);
+    xml->setAttribute (heardKey.toString(), h == 1 ? "B" : "A");
+
+    juce::Array<juce::MemoryBlock> parts;
+    appendSideXml (*xml, *sides[(size_t) h], parts, true);
+    if (hasB)
+    {
+        auto* other = xml->createNewChildElement (sideTag.toString());
+        appendSideXml (*other, *sides[(size_t) (1 - h)], parts, true);
+    }
+
+    const auto attachPluginStates = [&] (juce::XmlElement& parent, Side& side)
+    {
+        for (auto* slotXml : parent.getChildWithTagNameIterator (slotTag.toString()))
+            if (slotXml->getStringAttribute (sourceKey.toString()) == "plugin" && ! slotXml->hasAttribute (statePartKey.toString()))
+            {
+                auto& slot = slotXml->getStringAttribute (layerKey.toString()) == "room" ? side.room : side.amp;
+                slotXml->setAttribute (statePartKey.toString(), parts.size());
+                parts.add (slot.getStateForProject());
+            }
+    };
+    attachPluginStates (*xml, *sides[(size_t) h]);
+    if (auto* otherXml = xml->getChildByName (sideTag.toString()))
+        attachPluginStates (*otherXml, *sides[(size_t) (1 - h)]);
+
+    juce::MemoryBlock dest;
+    juce::MemoryOutputStream out (dest, false);
+    out.write (partsMagic, sizeof (partsMagic));
+    const auto text = xml->toString (juce::XmlElement::TextFormat().withoutHeader().singleLine());
+    out.writeInt ((int) text.getNumBytesAsUTF8());
+    out.write (text.toRawUTF8(), text.getNumBytesAsUTF8());
+    out.writeInt (parts.size());
+    for (const auto& part : parts)
+    {
+        out.writeInt ((int) part.getSize());
+        out.write (part.getData(), part.getSize());
+    }
+    return dest;
+}
+
+bool SplitMixProcessor::applyPresetPayload (const juce::MemoryBlock& payload, juce::String& error)
+{
+    if (payload.getSize() < 12 || payload.getSize() > 128u * 1024u * 1024u)
+    {
+        error = "That preset file is damaged.";
+        return false;
+    }
+
+    juce::Array<juce::MemoryBlock> parts;
+    auto xml = readProject (payload.getData(), (int) payload.getSize(), &parts);
+    if (xml == nullptr)
+    {
+        error = "That preset file is damaged.";
+        return false;
+    }
+    if (! splitmix::Presets::validatePresetXml (*xml, state, error))
+        return false;
+
+    // Parse the heard side's parameters BEFORE mutating anything, so any error leaves sound untouched.
+    const auto ids = splitmix::params::allIdsInOrder();
+    std::vector<float> heardValues ((size_t) ids.size(), 0.0f);
+    {
+        auto paramTree = juce::ValueTree::fromXml (*xml);
+        splitmix::cleanStateNumbers (paramTree);
+        for (int i = 0; i < ids.size(); ++i)
+            if (auto* p = state.getParameter (ids[i]))
+            {
+                auto child = paramTree.getChildWithProperty (idKey, ids[i]);
+                if (child.isValid() && child.hasProperty (valueKey))
+                    heardValues[(size_t) i] = (float) (double) child.getProperty (valueKey);
+                else
+                    heardValues[(size_t) i] = p->convertFrom0to1 (p->getDefaultValue());
+            }
+    }
+
+    const ScopedIntCounter suppressHist (suppressHistory);
+    const ScopedAtomicCounter suppressEd (suppressPresetEdited);
+
+    pendingSide = -1;
+    for (int k = 0; k < 3; ++k)
+        dropFileReads (k);
+
+    const int h = xml->getStringAttribute (heardKey.toString()) == "B" ? 1 : 0;
+    const auto* otherXml = xml->getChildByName (sideTag.toString());
+    const bool hasB = otherXml != nullptr || h == 1;
+
+    sides[(size_t) h]->amp.setActive (true);
+    sides[(size_t) h]->room.setActive (true);
+    sides[(size_t) (1 - h)]->amp.setActive (false);
+    sides[(size_t) (1 - h)]->room.setActive (false);
+
+    heardSide.store (h);
+    sideBCreated.store (hasB);
+    ampSwitch.setTarget (&sides[(size_t) h]->amp);
+    roomSwitch.setTarget (&sides[(size_t) h]->room);
+
+    applyParamsVector (heardValues);
+    restoreOneSide (*sides[(size_t) h], *xml, parts, true, true);
+    if (otherXml != nullptr)
+    {
+        restoreOneSide (*sides[(size_t) (1 - h)], *otherXml, parts, false, true);
+    }
+    else
+    {
+        auto& other = *sides[(size_t) (1 - h)];
+        other.amp.unload();
+        other.room.unload();
+        other.sources = { splitmix::Source::builtIn, splitmix::Source::builtIn };
+        other.files = {};
+        other.cabFile = {};
+        other.cabKeep = -1.0f;
+        other.pluginCurve = {};
+        other.captureLatency.store (0, std::memory_order_relaxed);
+        captureSideParams (other);
+    }
+
+    history.clearAll();
+    presetDirtyFromParam.store (false, std::memory_order_relaxed);
+    slotChanged();
+    markProjectChanged();
+    ++sessionChanges;
+    return true;
+}
+
+void SplitMixProcessor::applyBuiltInPreset (const splitmix::Presets::BuiltIn& builtIn)
+{
+    const ScopedIntCounter suppressHist (suppressHistory);
+    const ScopedAtomicCounter suppressEd (suppressPresetEdited);
+
+    pendingSide = -1;
+    for (int k = 0; k < 3; ++k)
+        dropFileReads (k);
+
+    for (auto& side : sides)
+    {
+        side->amp.setActive (false);
+        side->room.setActive (false);
+        side->amp.unload();
+        side->room.unload();
+        side->sources = { splitmix::Source::builtIn, splitmix::Source::builtIn };
+        side->files = {};
+        side->cabFile = {};
+        side->cabKeep = -1.0f;
+        side->pluginCurve = {};
+        side->captureLatency.store (0, std::memory_order_relaxed);
+    }
+
+    heardSide.store (0);
+    sideBCreated.store (false);
+    sides[0]->amp.setActive (true);
+    sides[0]->room.setActive (true);
+    ampSwitch.setTarget (&sides[0]->amp);
+    roomSwitch.setTarget (&sides[0]->room);
+
+    engine.setUserCapture (nullptr);
+    engine.setUserRoom (nullptr);
+    engine.setUserCab (nullptr);
+    engine.setPluginCurve ({});
+
+    const auto ids = splitmix::params::allIdsInOrder();
+    std::vector<float> values ((size_t) ids.size(), 0.0f);
+    for (int i = 0; i < ids.size(); ++i)
+        if (auto* p = state.getParameter (ids[i]))
+            values[(size_t) i] = p->convertFrom0to1 (p->getDefaultValue());
+
+    for (const auto& [paramId, val] : builtIn.values)
+    {
+        const auto idx = ids.indexOf (paramId);
+        if (idx >= 0)
+            values[(size_t) idx] = val;
+    }
+
+    applyParamsVector (values);
+    captureSideParams (*sides[0]);
+    sides[1]->params = sides[0]->params;
+
+    history.clearAll();
+    presetDirtyFromParam.store (false, std::memory_order_relaxed);
+    slotChanged();
+    markProjectChanged();
+    ++sessionChanges;
+}
+
+std::vector<splitmix::Session::PresetEntry> SplitMixProcessor::getPresets() const { return presets.list(); }
+juce::String SplitMixProcessor::getCurrentPresetName() const { return presets.currentName(); }
+bool SplitMixProcessor::isCurrentPresetEdited() const { return presets.isCurrentEdited(); }
+
+void SplitMixProcessor::loadPreset (const juce::String& targetId)
+{
+    juce::String msg;
+    const bool ok = presets.load (targetId,
+                                  [this] { return capturePresetPayload(); },
+                                  [this] (const juce::MemoryBlock& bytes, juce::String& err) { return applyPresetPayload (bytes, err); },
+                                  [this] (const splitmix::Presets::BuiltIn& b) { applyBuiltInPreset (b); },
+                                  msg);
+    if (! ok && msg.isNotEmpty())
+        message (msg);
+    rebuildRecord();
+    ++sessionChanges;
+}
+
+void SplitMixProcessor::stepPreset (int delta)
+{
+    juce::String msg;
+    const bool ok = presets.step (delta,
+                                  [this] { return capturePresetPayload(); },
+                                  [this] (const juce::MemoryBlock& bytes, juce::String& err) { return applyPresetPayload (bytes, err); },
+                                  [this] (const splitmix::Presets::BuiltIn& b) { applyBuiltInPreset (b); },
+                                  msg);
+    if (! ok && msg.isNotEmpty())
+        message (msg);
+    rebuildRecord();
+    ++sessionChanges;
+}
+
+juce::String SplitMixProcessor::savePreset()
+{
+    const auto msg = presets.save ([this] { return capturePresetPayload(); });
+    rebuildRecord();
+    markProjectChanged();
+    ++sessionChanges;
+    return msg;
+}
+
+juce::String SplitMixProcessor::savePresetAsNew()
+{
+    const auto msg = presets.saveAsNew ([this] { return capturePresetPayload(); });
+    rebuildRecord();
+    markProjectChanged();
+    ++sessionChanges;
+    return msg;
+}
+
+juce::String SplitMixProcessor::renamePreset (const juce::String& targetId, const juce::String& newName)
+{
+    const auto err = presets.rename (targetId, newName);
+    if (err.isEmpty())
+    {
+        rebuildRecord();
+        markProjectChanged();
+        ++sessionChanges;
+    }
+    return err;
+}
+
+bool SplitMixProcessor::deletePreset (const juce::String& targetId, juce::String& outMessage)
+{
+    const bool ok = presets.remove (targetId, outMessage);
+    if (ok)
+    {
+        rebuildRecord();
+        markProjectChanged();
+        ++sessionChanges;
+    }
+    return ok;
+}
+
+bool SplitMixProcessor::undoDeletePreset()
+{
+    const bool ok = presets.undoRemove ([this] (const juce::MemoryBlock& bytes, juce::String& err)
+    {
+        return applyPresetPayload (bytes, err);
+    });
+    if (ok)
+    {
+        rebuildRecord();
+        markProjectChanged();
+        ++sessionChanges;
+    }
+    return ok;
+}
+
+void SplitMixProcessor::revealPresetFolder() { presets.revealFolder(); }
+
+void SplitMixProcessor::refreshPresets()
+{
+    presets.refresh();
+    ++sessionChanges;
+}
+
+//------------------------------------------------------------------------------
+std::vector<splitmix::Session::MidiLinkInfo> SplitMixProcessor::getMidiLinks() const
+{
+    midiMap->reloadIfChanged();
+    return midiMap->listLinks();
+}
+
+juce::String SplitMixProcessor::getMidiLinkLabel (const juce::String& paramId) const
+{
+    const auto idx = splitmix::midi::indexForParam (paramId);
+    return idx >= 0 ? midiMap->getLink (idx).label() : juce::String();
+}
+
+juce::String SplitMixProcessor::getMidiLearningParam() const { return midiRouter.getLearningParam(); }
+bool SplitMixProcessor::isMidiLearnHintDue() const { return midiRouter.isLearnHintDue(); }
+
+void SplitMixProcessor::startMidiLearn (const juce::String& paramId)
+{
+    midiRouter.startLearn (paramId, *midiMap);
+    ++sessionChanges;
+}
+
+void SplitMixProcessor::cancelMidiLearn()
+{
+    midiRouter.cancelLearn();
+    ++sessionChanges;
+}
+
+void SplitMixProcessor::clearMidiLink (const juce::String& paramId)
+{
+    const auto idx = splitmix::midi::indexForParam (paramId);
+    if (idx >= 0)
+    {
+        midiMap->clearLink (idx);
+        ++sessionChanges;
+    }
+}
+
+void SplitMixProcessor::clearAllMidiLinks()
+{
+    midiMap->clearAll();
+    ++sessionChanges;
+}
 
 double SplitMixProcessor::getTailLengthSeconds() const
 {
@@ -1397,6 +2016,14 @@ void SplitMixProcessor::timerCallback()
     const auto latency = engine.getLatencySamples();
     if (latency != getLatencySamples())
         setLatencySamples (latency);
+
+    // Incoming MIDI controls and Learn completion (message thread, 30 Hz).
+    if (midiRouter.tick (state, *midiMap))
+        ++sessionChanges;
+
+    // Any parameter change (including DAW automation) sets the Edited dot on the preset.
+    if (presetDirtyFromParam.exchange (false, std::memory_order_relaxed))
+        markPresetEdited();
 }
 
 void SplitMixProcessor::setExtraOutputOn (int layer, bool shouldBeOn)

@@ -105,6 +105,14 @@ void setReal (SplitMixProcessor& p, const char* paramId, float value)
     param->setValueNotifyingHost (param->convertTo0to1 (value));
 }
 
+void gestureReal (SplitMixProcessor& p, const char* paramId, float value)
+{
+    auto* param = p.getState().getParameter (paramId);
+    param->beginChangeGesture();
+    param->setValueNotifyingHost (param->convertTo0to1 (value));
+    param->endChangeGesture();
+}
+
 float getReal (SplitMixProcessor& p, const char* paramId)
 {
     auto* param = p.getState().getParameter (paramId);
@@ -733,6 +741,411 @@ void testSides()
     restored.hearSide (0);
     check (about (getReal (restored, id::cleanLevel), 80.0f, 0.5f), "restored side A has Clean 80%");
 }
+
+//==============================================================================
+// Undo and redo: gestures, coalescing, explicit groups, slot + plugin settings, exclusions, per-side.
+void testUndoRedo()
+{
+    std::cout << "\nUndo and redo\n";
+    SplitMixProcessor proc;
+    prepare (proc);
+
+    check (! proc.canUndo() && ! proc.canRedo(), "undo and redo start empty");
+
+    // 1. Single drag -> undo -> redo.
+    const float initialClean = getReal (proc, id::cleanLevel);
+    gestureReal (proc, id::cleanLevel, 42.0f);
+    check (proc.canUndo() && ! proc.canRedo(), "gesture pushes an undo step");
+    proc.undo();
+    check (about (getReal (proc, id::cleanLevel), initialClean, 0.2f), "undo restores Clean level");
+    check (! proc.canUndo() && proc.canRedo(), "undo moves step to redo");
+    proc.redo();
+    check (about (getReal (proc, id::cleanLevel), 42.0f, 0.2f), "redo restores Clean level");
+
+    // 2. Rapid wheel/key coalescing on same param within 500 ms -> 1 step; after 550 ms -> 2nd step.
+    const float initialAmp = getReal (proc, id::ampLevel);
+    gestureReal (proc, id::ampLevel, 25.0f);
+    gestureReal (proc, id::ampLevel, 35.0f);
+    proc.undo();
+    check (about (getReal (proc, id::ampLevel), initialAmp, 0.5f), "rapid steps on the same control coalesce into one undo step");
+    proc.redo();
+    check (about (getReal (proc, id::ampLevel), 35.0f, 0.5f), "redo restores coalesced end value");
+
+    pump (560);
+    gestureReal (proc, id::ampLevel, 55.0f);
+    proc.undo();
+    check (about (getReal (proc, id::ampLevel), 35.0f, 0.5f), "step after 500 ms is its own undo step");
+
+    // 3. Explicit group (e.g. Level match handover: Output + Level match switch = 1 step).
+    const float outBefore = getReal (proc, id::output);
+    const float lmBefore = getReal (proc, id::levelMatch);
+    proc.beginUndoGroup();
+    gestureReal (proc, id::output, 3.5f);
+    gestureReal (proc, id::levelMatch, 0.0f);
+    proc.endUndoGroup();
+    proc.undo();
+    check (about (getReal (proc, id::output), outBefore, 0.1f) && about (getReal (proc, id::levelMatch), lmBefore, 0.1f),
+           "explicit undo group restores Output and Level match in one step");
+
+    // 4. Bypass is ignored by undo history.
+    proc.redo();
+    const float lmNow = getReal (proc, id::levelMatch);
+    gestureReal (proc, id::bypass, 1.0f);
+    proc.undo();
+    check (about (getReal (proc, id::bypass), 1.0f, 0.1f) && ! about (getReal (proc, id::levelMatch), lmNow, 0.1f),
+           "Bypass is ignored by undo");
+    gestureReal (proc, id::bypass, 0.0f);
+
+    // 5. Slot undo/redo keeps plugin settings, and plugin-window knob moves do not push Split Mix undo steps.
+    const auto desc = testDelay (proc.getPluginList());
+    if (desc.has_value())
+    {
+        const float cabBefore = getReal (proc, id::ampCab);
+        proc.loadPlugin (splitmix::amp, *desc);
+        check (waitFor ([&] { return proc.getSlotInfo (splitmix::amp).status == Status::playing; }, 5000), "plugin loaded for undo test");
+        check (about (getReal (proc, id::ampCab), 0.0f, 0.1f), "loading amp plugin turned Cab off");
+
+        // Link knob 1 to Gain, then move Gain inside the plugin window: must NOT add a Split Mix undo step.
+        auto* gain = pluginParameter (proc.getHostedSlot (splitmix::amp).getInstance(), "Gain");
+        if (gain != nullptr)
+        {
+            gain->setValueNotifyingHost (0.33f);
+            pump (120);
+        }
+
+        // Remove plugin -> undo brings plugin AND Gain=0.33 back!
+        proc.removeFromSlot (splitmix::amp);
+        check (proc.getSlotInfo (splitmix::amp).status == Status::empty, "plugin removed from Amp slot");
+        proc.undo();
+        check (waitFor ([&] { return proc.getSlotInfo (splitmix::amp).status == Status::playing; }, 5000), "undo restores removed plugin");
+        auto* restoredGain = pluginParameter (proc.getHostedSlot (splitmix::amp).getInstance(), "Gain");
+        check (restoredGain != nullptr && about (restoredGain->getValue(), 0.33f, 0.03f), "undo restores plugin's own settings");
+
+        // Undo the loadPlugin step -> built-in + original Cab back in 1 step!
+        proc.undo();
+        check (proc.getSlotInfo (splitmix::amp).source == splitmix::Source::builtIn
+               && about (getReal (proc, id::ampCab), cabBefore, 0.1f),
+               "undoing plugin load restores built-in amp and previous Cab in one step");
+    }
+
+    // 6. Per-side stacks: B has its own independent undo list.
+    proc.hearSide (1);
+    check (! proc.canUndo(), "side B starts with its own empty undo list");
+    gestureReal (proc, id::cleanLevel, 15.0f);
+    check (proc.canUndo(), "side B records its own undo step");
+    proc.hearSide (0);
+    check (proc.canUndo() && about (getReal (proc, id::cleanLevel), 42.0f, 0.2f), "side A kept its own stack and value");
+    proc.hearSide (1);
+    proc.undo();
+    check (about (getReal (proc, id::cleanLevel), 42.0f, 0.2f), "undo on side B affects only side B");
+}
+
+//==============================================================================
+// Presets: built-ins, save, load, validation, safe names, rename, delete + undo, step away/back, missing plugin.
+void testPresets (const juce::File& presetFolder)
+{
+    std::cout << "\nPresets\n";
+    presetFolder.deleteRecursively();
+    presetFolder.createDirectory();
+
+    SplitMixProcessor proc;
+    prepare (proc);
+
+    check (proc.getCurrentPresetName() == "Default" && ! proc.isCurrentPresetEdited(), "fresh processor starts on Default with no Edited dot");
+
+    // Bypass and extra outputs must NOT set the Edited dot.
+    gestureReal (proc, id::bypass, 1.0f);
+    proc.setExtraOutputOn (splitmix::clean, true);
+    pump (80);
+    check (! proc.isCurrentPresetEdited(), "Bypass and extra outputs do not mark the preset Edited");
+    gestureReal (proc, id::bypass, 0.0f);
+
+    // Sound change sets the Edited dot.
+    gestureReal (proc, id::cleanLevel, 33.0f);
+    pump (80);
+    check (proc.isCurrentPresetEdited(), "changing a sound control marks the preset Edited");
+
+    // Every built-in preset loads cleanly.
+    const auto& builtIns = splitmix::Presets::builtIns();
+    check (builtIns.size() >= 10, "at least 10 built-in presets exist (" + juce::String ((int) builtIns.size()) + ")");
+    for (const auto& b : builtIns)
+    {
+        proc.loadPreset ("builtin:" + b.name);
+        check (proc.getCurrentPresetName() == b.name, "built-in preset loads: " + b.name);
+    }
+
+    // Save on a built-in preset creates a new user copy; A/B and plugins round-trip into a fresh processor.
+    proc.loadPreset ("builtin:Default");
+    gestureReal (proc, id::cleanLevel, 77.0f);
+    proc.hearSide (1);
+    gestureReal (proc, id::cleanLevel, 22.0f);
+    const auto saveMsg = proc.savePreset();
+    check (saveMsg.contains ("Default 2") && proc.getCurrentPresetName() == "Default 2" && ! proc.isCurrentPresetEdited(),
+           "saving a built-in creates user copy \"Default 2\" (" + saveMsg + ")");
+    check (presetFolder.getChildFile ("Default 2.splitmix").existsAsFile(), "preset file written to disk");
+
+    // Load in a fresh processor; Bypass and extra outputs must remain untouched!
+    SplitMixProcessor fresh;
+    prepare (fresh);
+    gestureReal (fresh, id::bypass, 1.0f);
+    fresh.setExtraOutputOn (splitmix::room, true);
+    fresh.loadPreset ("user:Default 2");
+    check (fresh.getHeardSide() == 1 && about (getReal (fresh, id::cleanLevel), 22.0f, 0.5f), "fresh processor loads saved preset with side B heard");
+    fresh.hearSide (0);
+    check (about (getReal (fresh, id::cleanLevel), 77.0f, 0.5f), "saved preset keeps side A too");
+    check (about (getReal (fresh, id::bypass), 1.0f, 0.1f) && fresh.isExtraOutputOn (splitmix::room),
+           "loading a preset leaves Bypass and extra outputs untouched");
+
+    // Stepping away and stepping back keeps in-memory edits.
+    gestureReal (proc, id::ampDrive, 9.0f);
+    pump (80);
+    check (proc.isCurrentPresetEdited(), "edited Default 2 has Edited dot");
+    proc.stepPreset (1);
+    check (proc.getCurrentPresetName() != "Default 2", "stepPreset moves to next preset");
+    proc.stepPreset (-1);
+    check (proc.getCurrentPresetName() == "Default 2" && proc.isCurrentPresetEdited() && about (getReal (proc, id::ampDrive), 9.0f, 0.2f),
+           "stepping back restores in-memory edits");
+
+    // Name validation & case-insensitive collision.
+    juce::String why;
+    check (! splitmix::Presets::isValidName ("", why), "rejects empty name");
+    check (! splitmix::Presets::isValidName (" lead", why), "rejects leading space");
+    check (! splitmix::Presets::isValidName ("trail ", why), "rejects trailing space");
+    check (! splitmix::Presets::isValidName (".hidden", why), "rejects leading dot");
+    check (! splitmix::Presets::isValidName ("bad/name", why), "rejects slash");
+    check (! splitmix::Presets::isValidName ("CON", why), "rejects Windows reserved CON");
+    check (! splitmix::Presets::isValidName ("Default", why), "rejects built-in name");
+    check (splitmix::Presets::isValidName ("Warm Lead 1", why), "accepts normal name");
+
+    // Atomic rename updates file on disk and active selection.
+    check (proc.renamePreset ("user:Default 2", "My Synth").isEmpty(), "rename succeeds");
+    check (proc.getCurrentPresetName() == "My Synth" && presetFolder.getChildFile ("My Synth.splitmix").existsAsFile()
+           && ! presetFolder.getChildFile ("Default 2.splitmix").exists(),
+           "renamed file on disk and active name updated");
+    proc.savePresetAsNew();
+    check (proc.renamePreset ("user:My Synth 2", "my synth").isNotEmpty(), "case-insensitive collision refused");
+
+    // Delete + Undo delete restores exact file.
+    juce::String delMsg;
+    check (proc.deletePreset ("user:My Synth", delMsg) && delMsg.contains ("Tap here"), "delete returns undo message");
+    check (! presetFolder.getChildFile ("My Synth.splitmix").exists(), "deleted preset removed from disk");
+    check (proc.undoDeletePreset() && presetFolder.getChildFile ("My Synth.splitmix").existsAsFile(), "undoDelete restores exact file");
+
+    // Damaged, wrong-tag, newer-version and out-of-range preset files are rejected without touching sound!
+    proc.loadPreset ("builtin:Default");
+    gestureReal (proc, id::cleanLevel, 61.0f);
+    const auto writeBad = [&] (const juce::String& name, const juce::String& xmlText)
+    {
+        const auto f = presetFolder.getChildFile (name + ".splitmix");
+        juce::MemoryBlock block;
+        juce::MemoryOutputStream out (block, false);
+        out.write ("SMX1", 4);
+        out.writeInt ((int) xmlText.getNumBytesAsUTF8());
+        out.write (xmlText.toRawUTF8(), xmlText.getNumBytesAsUTF8());
+        out.writeInt (0);
+        splitmix::Presets::writeFileAtomically (f, block);
+        proc.refreshPresets();
+        while (proc.takeSlotMessage().isNotEmpty()) {}
+        proc.loadPreset ("user:" + name);
+        return proc.takeSlotMessage();
+    };
+    presetFolder.getChildFile ("Garbage.splitmix").replaceWithText ("not a preset at all");
+    proc.refreshPresets();
+    while (proc.takeSlotMessage().isNotEmpty()) {}
+    proc.loadPreset ("user:Garbage");
+    check (proc.takeSlotMessage().isNotEmpty() && about (getReal (proc, id::cleanLevel), 61.0f, 0.2f), "garbage preset rejected untouched");
+
+    const auto newerMsg = writeBad ("NewerVer", R"(<SplitMixPreset presetVersion="99" heard="A"><PARAM id="clean_level" value="10"/></SplitMixPreset>)");
+    check (newerMsg.contains ("newer version") && about (getReal (proc, id::cleanLevel), 61.0f, 0.2f), "newer presetVersion rejected untouched");
+
+    const auto rangeMsg = writeBad ("BadRange", R"(<SplitMixPreset presetVersion="1" heard="A"><PARAM id="clean_level" value="999"/></SplitMixPreset>)");
+    check (rangeMsg.contains ("out-of-range") && about (getReal (proc, id::cleanLevel), 61.0f, 0.2f), "out-of-range value rejected untouched");
+
+    // Decimal comma inside preset XML loads cleanly.
+    const auto commaMsg = writeBad ("CommaPreset", R"(<SplitMixPreset presetVersion="1" heard="A"><PARAM id="clean_level" value="44,5"/></SplitMixPreset>)");
+    check (commaMsg.isEmpty() && about (getReal (proc, id::cleanLevel), 44.5f, 0.3f), "decimal comma preset loads cleanly");
+
+    // Missing plugin in a preset: loads the rest, slot shows Not installed.
+    const auto missingMsg = writeBad ("MissingPlug",
+        R"(<SplitMixPreset presetVersion="1" heard="A"><PARAM id="clean_level" value="52"/><SLOT layer="amp" source="plugin"><PLUGIN name="GoneAmp" pluginFormatName="VST3" file="/no/such/GoneAmp.vst3" uniqueId="12345"/></SLOT></SplitMixPreset>)");
+    check (missingMsg.isEmpty() && about (getReal (proc, id::cleanLevel), 52.0f, 0.3f)
+           && proc.getSlotInfo (splitmix::amp).status == Status::missing,
+           "missing plugin in preset loads the rest and marks slot Not installed");
+}
+
+//==============================================================================
+// MIDI learn: continuous CC, fast CC press < 33 ms, Note-On vel 0 ignored, synth notes ignored
+// while learning continuous, Note-On toggle, Cab step, persistence, zero audio-thread allocations.
+void testMidiLearn (const juce::File& midiFile)
+{
+    std::cout << "\nMIDI learn\n";
+    midiFile.deleteFile();
+
+    SplitMixProcessor proc;
+    prepare (proc);
+    proc.clearAllMidiLinks();
+
+    const auto feedMidi = [&] (const juce::MidiBuffer& inMidi, bool countAlloc = false)
+    {
+        juce::AudioBuffer<float> buf (2, 128);
+        buf.clear();
+        juce::MidiBuffer midi (inMidi);
+        countingAllocations = countAlloc;
+        proc.processBlock (buf, midi);
+        countingAllocations = false;
+    };
+
+    // 1. Continuous control: synth Note-On is ignored while learning; CC 21 on ch 2 is learned.
+    proc.startMidiLearn (id::cleanLevel);
+    check (proc.getMidiLearningParam() == id::cleanLevel, "Learn armed for Clean level");
+    {
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+        feedMidi (m);
+        pump (60);
+        check (proc.getMidiLearningParam() == id::cleanLevel, "synth Note-On does not hijack continuous Learn");
+    }
+    {
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::controllerEvent (2, 21, 90), 0);
+        feedMidi (m);
+        pump (60);
+        check (proc.getMidiLearningParam().isEmpty() && proc.getMidiLinkLabel (id::cleanLevel) == "CC 21, ch 2",
+               "continuous Learn captures CC 21, ch 2 (" + proc.getMidiLinkLabel (id::cleanLevel) + ")");
+    }
+    {
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::controllerEvent (2, 21, 64), 0);
+        feedMidi (m);
+        pump (60);
+        check (about (getReal (proc, id::cleanLevel), 100.0f * (64.0f / 127.0f), 1.0f),
+               "CC 21 moves Clean level (" + juce::String (getReal (proc, id::cleanLevel), 1) + "%)");
+    }
+
+    // 2. Toggle control (Amp mute): fast CC press (< 33 ms, 127 then 0 in one block!) learns and toggles.
+    proc.startMidiLearn (id::ampMute);
+    {
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::controllerEvent (1, 30, 127), 0);
+        m.addEvent (juce::MidiMessage::controllerEvent (1, 30, 0), 10);
+        feedMidi (m);
+        pump (60);
+        check (proc.getMidiLinkLabel (id::ampMute) == "CC 30", "Mute learned CC 30");
+    }
+    {
+        check (getReal (proc, id::ampMute) < 0.5f, "Amp mute starts off");
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::controllerEvent (1, 30, 127), 0);
+        m.addEvent (juce::MidiMessage::controllerEvent (1, 30, 0), 5);
+        feedMidi (m);
+        pump (60);
+        check (getReal (proc, id::ampMute) >= 0.5f, "fast CC press (< 33 ms) flips Amp mute on");
+        feedMidi (m);
+        pump (60);
+        check (getReal (proc, id::ampMute) < 0.5f, "second fast CC press flips Amp mute off");
+    }
+
+    // 3. Note-On vel 0 ignored; Note-On vel > 0 learns and toggles Clean solo.
+    proc.startMidiLearn (id::cleanSolo);
+    {
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 0), 0);
+        feedMidi (m);
+        pump (60);
+        check (proc.getMidiLearningParam() == id::cleanSolo, "Note-On velocity 0 ignored during Learn");
+    }
+    {
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+        feedMidi (m);
+        pump (60);
+        check (proc.getMidiLinkLabel (id::cleanSolo) == "Note C3", "Clean solo learned Note C3 (" + proc.getMidiLinkLabel (id::cleanSolo) + ")");
+    }
+    {
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+        feedMidi (m);
+        pump (60);
+        check (getReal (proc, id::cleanSolo) >= 0.5f, "Note C3 toggles Clean solo on");
+    }
+
+    // 4. Cab steps on press.
+    proc.startMidiLearn (id::ampCab);
+    {
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::noteOn (1, 62, (juce::uint8) 100), 0);
+        feedMidi (m);
+        pump (60);
+        check (proc.getMidiLinkLabel (id::ampCab) == "Note D3", "Cab learned Note D3");
+    }
+    {
+        const int before = juce::roundToInt (getReal (proc, id::ampCab));
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::noteOn (1, 62, (juce::uint8) 100), 0);
+        feedMidi (m);
+        pump (60);
+        const int after = juce::roundToInt (getReal (proc, id::ampCab));
+        check (after == (before + 1) % 4, "Note D3 steps Cab (" + juce::String (before) + " -> " + juce::String (after) + ")");
+    }
+
+    // 5. Persistence: a fresh MidiMap on the same file sees all links.
+    {
+        splitmix::MidiMap reloaded (midiFile);
+        const auto links = reloaded.listLinks();
+        check (links.size() == 4, "fresh MidiMap reloads all 4 persisted links (" + juce::String ((int) links.size()) + ")");
+    }
+
+    // 6. Zero allocations on the audio thread when processing dense MIDI.
+    {
+        juce::MidiBuffer m;
+        for (int i = 0; i < 16; ++i)
+        {
+            m.addEvent (juce::MidiMessage::controllerEvent (2, 21, (i * 7) & 127), i);
+            m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), i + 20);
+        }
+        allocationsWhilePlaying.store (0);
+        feedMidi (m, true);
+        check (allocationsWhilePlaying.load() == 0, "zero audio-thread allocations in processBlock with MIDI (" + juce::String (allocationsWhilePlaying.load()) + ")");
+    }
+    proc.clearAllMidiLinks();
+}
+
+//==============================================================================
+// Custom VST3 plugin folders persisted in PluginList <FOLDERS>.
+void testPluginFolders()
+{
+    std::cout << "\nPlugin folders\n";
+    const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                          .getChildFile ("split-mix-folders-test-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    temp.createDirectory();
+    const auto extraFolder = temp.getChildFile ("ExtraVST3");
+    extraFolder.createDirectory();
+
+    auto opts = testOptions();
+    opts.listFile = temp.getChildFile ("plugins.xml");
+    opts.vst3Folders = juce::FileSearchPath();
+
+    {
+        PluginList list (opts);
+        check (list.getUserFolders().isEmpty(), "custom plugin folders start empty");
+        list.addUserFolder (extraFolder);
+        check (list.getUserFolders().size() == 1 && list.getUserFolders()[0] == extraFolder.getFullPathName(), "addUserFolder stores folder");
+        list.addUserFolder (extraFolder);
+        check (list.getUserFolders().size() == 1, "duplicate addUserFolder is ignored");
+    }
+    {
+        PluginList reloaded (opts);
+        check (reloaded.getUserFolders().size() == 1 && reloaded.getUserFolders()[0] == extraFolder.getFullPathName(),
+               "custom plugin folders persist across PluginList reload");
+        reloaded.removeUserFolder (extraFolder.getFullPathName());
+        check (reloaded.getUserFolders().isEmpty(), "removeUserFolder removes folder");
+    }
+    {
+        PluginList reloaded2 (opts);
+        check (reloaded2.getUserFolders().isEmpty(), "removed plugin folder stays removed after reload");
+    }
+    temp.deleteRecursively();
+}
 } // namespace
 
 // "--ir-folder <folder>": reads every WAV and AIFF file under a folder as a room recording and as
@@ -776,6 +1189,13 @@ int main (int argc, char* argv[])
     if (argc == 3 && juce::String (argv[1]) == "--ir-folder")
         return checkImpulseFolder (juce::File (juce::String (argv[2])));
 
+    const auto testTemp = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                              .getChildFile ("split-mix-host-phase5-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    const auto presetDir = testTemp.getChildFile ("presets");
+    const auto midiFile = testTemp.getChildFile ("midi.xml");
+    splitmix::Presets::useOptionsForTests ({ presetDir, true });
+    splitmix::MidiMap::useFileForTests (midiFile);
+
     testScan();
     PluginList::useOptionsForTests (testOptions());
     testLoadAndTiming();
@@ -783,8 +1203,15 @@ int main (int argc, char* argv[])
     testMissingAndPedal();
     testFiles();
     testSides();
+    testUndoRedo();
+    testPresets (presetDir);
+    testMidiLearn (midiFile);
+    testPluginFolders();
 
     pump (200);
+    splitmix::Presets::clearTestOptions();
+    splitmix::MidiMap::clearTestFile();
+    testTemp.deleteRecursively();
     std::cout << "\n" << (checks - failures) << " of " << checks << " checks passed\n";
     return failures == 0 ? 0 : 1;
 }

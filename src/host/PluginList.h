@@ -70,6 +70,11 @@ public:
     void noteUsed (int slot, const juce::PluginDescription&);
     std::vector<juce::PluginDescription> getRecent (int slot) const;
 
+    // Extra VST3 folders chosen by the user in Settings (phase 5). The next scan looks in them too.
+    juce::StringArray getUserFolders() const;
+    bool addUserFolder (const juce::File&);
+    void removeUserFolder (const juce::String& path);
+
     // Plugins whose level curve could not be measured (Level match then catches up slowly).
     bool isNotMeasured (const juce::PluginDescription&) const;
     void setNotMeasured (const juce::PluginDescription&);
@@ -99,6 +104,7 @@ private:
     juce::CriticalSection lock;   // guards everything below and the file
     juce::StringArray notMeasured;
     std::array<juce::StringArray, 2> recent;
+    juce::StringArray userFolders;
     juce::String note;
     bool scannedOnce = false;
 
