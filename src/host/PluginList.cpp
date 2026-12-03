@@ -36,6 +36,12 @@ bool isEffectAudioUnit (const juce::String& identifier)
     return type == "aufx" || type == "aumf";
 }
 
+// Split Mix itself is never checked or offered: it cannot load itself.
+bool isOwnFile (const juce::String& identifier)
+{
+    return identifier.endsWith ("/Split Mix.vst3") || identifier.endsWith ("\\Split Mix.vst3") || identifier.endsWith (",Spmx,Nmld");
+}
+
 juce::String keyOf (const juce::PluginDescription& d)
 {
     return (d.name + "|" + d.manufacturerName).toLowerCase();
@@ -54,6 +60,24 @@ public:
     bool findPluginTypesFor (juce::AudioPluginFormat& format, juce::OwnedArray<juce::PluginDescription>& result,
                              const juce::String& identifier) override
     {
+        // A plugin is skipped only when the helper failed on it twice: once can be bad luck (the
+        // system busy, a plugin's first start), and a plugin that really crashes does it again.
+        // A plugin that hangs is not tried twice: that would double the wait.
+        bool hung = false;
+        if (checkOnce (format, result, identifier, hung))
+            return true;
+        if (hung || stop.load())
+            return ! hung;
+        result.clear();
+        return checkOnce (format, result, identifier, hung);
+    }
+
+    std::atomic<bool> stop { false };
+
+private:
+    bool checkOnce (juce::AudioPluginFormat& format, juce::OwnedArray<juce::PluginDescription>& result,
+                    const juce::String& identifier, bool& hung)
+    {
         if (stop.load())
             return true;
 
@@ -65,8 +89,10 @@ public:
             return true;
         }
 
+        // A name of its own for each check: several run at once, and a shared name made good
+        // plugins look as if they had crashed (the first real scan, 2026-12-02).
         const auto out = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                             .getNonexistentChildFile ("split-mix-scan", ".xml", false);
+                             .getChildFile ("split-mix-scan-" + juce::Uuid().toString() + ".xml");
         const auto part = out.getSiblingFile (out.getFileName() + ".part");
 
         juce::StringArray command;
@@ -91,6 +117,7 @@ public:
                     juce::Thread::sleep (10);
                 out.deleteFile();
                 part.deleteFile();
+                hung = tooLong;
                 return ! tooLong;
             }
             juce::Thread::sleep (10);
@@ -111,9 +138,6 @@ public:
         return true;
     }
 
-    std::atomic<bool> stop { false };
-
-private:
     PluginList& owner;
 };
 
@@ -165,7 +189,7 @@ public:
             const auto folders = (! au && owner.options.vst3Folders.getNumPaths() > 0) ? owner.options.vst3Folders
                                                                                       : format->getDefaultLocationsToSearch();
             for (const auto& id : format->searchPathsForPlugins (folders, true, false))
-                if (! au || isEffectAudioUnit (id))
+                if ((! au || isEffectAudioUnit (id)) && ! isOwnFile (id))
                     items.push_back ({ format, id });
         }
 

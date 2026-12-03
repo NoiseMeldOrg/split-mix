@@ -98,6 +98,9 @@ int main (int argc, char* argv[])
     }
 
     const juce::ScopedJuceInitialiser_GUI juceRunning;
+   #if JUCE_MAC
+    juce::Process::setDockIconVisible (false);   // and the Info.plist built in says so from the start
+   #endif
     const auto result = scan (args[1], args[2], juce::File (args[3]));
 
     // Quit at once: unloading some plugins at exit crashes or hangs, and the result is written.

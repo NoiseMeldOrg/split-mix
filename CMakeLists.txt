@@ -84,7 +84,10 @@ target_link_libraries(SplitMixScanner
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 if(APPLE)
+    # No Dock icon while it checks a plugin: an Info.plist with LSUIElement, built into the program.
     target_link_libraries(SplitMixScanner PRIVATE "-framework AudioUnit")
+    target_link_options(SplitMixScanner PRIVATE "LINKER:-sectcreate,__TEXT,__info_plist,${CMAKE_CURRENT_SOURCE_DIR}/tools/scanner/Info.plist")
+    set_property(TARGET SplitMixScanner APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/scanner/Info.plist")
 endif()
 
 clap_juce_extensions_plugin(TARGET SplitMix
@@ -341,7 +344,8 @@ if(SPLIT_MIX_TESTS)
         SPLIT_MIX_TEST_SCANNER="$<TARGET_FILE:SplitMixScanner>"
         SPLIT_MIX_TEST_DELAY_FOLDER="${CMAKE_BINARY_DIR}/SplitMixTestDelay_artefacts/$<CONFIG>/VST3"
         SPLIT_MIX_TEST_BAD_FOLDER="${SPLIT_MIX_BAD_PLUGINS}"
-        SPLIT_MIX_TEST_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/resources/sounds/test")
+        SPLIT_MIX_TEST_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/resources/sounds/test"
+        SPLIT_MIX_NAM_EXAMPLES="${NAM_DIR}/example_models")
     target_link_libraries(SplitMixHostTests
         PRIVATE
             SplitMixAssets

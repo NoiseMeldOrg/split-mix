@@ -7,6 +7,7 @@
 #include "PluginProcessor.h"
 #include "Parameters.h"
 #include "host/PluginList.h"
+#include "engine/UserSounds.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -518,15 +519,63 @@ void testFiles()
     waitFor ([&] { return ! proc.isReadingFile(); }, 20000);
     check (proc.takeSlotMessage().contains ("not an amp capture"), "a sound file is not taken for a capture");
 
+    // NAM's own example captures: a standard WaveNet plays; the slimmable kinds are refused.
+    const juce::File examples (SPLIT_MIX_NAM_EXAMPLES);
+    for (const auto& [name, plays] : { std::pair<const char*, bool> { "wavenet_a1_standard.nam", true }, { "lstm.nam", true },
+                                       { "slimmable_wavenet.nam", false }, { "slimmable_container.nam", false } })
+    {
+        juce::MemoryBlock bytes;
+        examples.getChildFile (name).loadFileAsData (bytes);
+        juce::String problem;
+        const auto capture = splitmix::user::readCapture (bytes, name, problem);
+        check ((capture != nullptr) == plays, juce::String (name) + (plays ? " plays" : " is refused") + (problem.isNotEmpty() ? " (" + problem + ")" : juce::String()));
+    }
+
     // Remove: the slot is empty and its layer silent.
     proc.removeFromSlot (splitmix::room);
     check (proc.getSlotInfo (splitmix::room).status == Status::empty, "Remove leaves the Room slot empty");
 }
 } // namespace
 
-int main()
+// "--ir-folder <folder>": reads every WAV and AIFF file under a folder as a room recording and as
+// a cab file, and says which ones Split Mix refuses and why. Not part of ctest: for a real
+// collection of impulse responses on this computer.
+int checkImpulseFolder (const juce::File& folder)
+{
+    int total = 0, roomRefused = 0, cabRefused = 0;
+    double slowest = 0.0;
+    juce::String slowestName;
+    for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*.wav;*.aif;*.aiff;*.WAV;*.AIF;*.AIFF"))
+    {
+        const auto file = entry.getFile();
+        juce::MemoryBlock bytes;
+        if (! file.loadFileAsData (bytes))
+            continue;
+        ++total;
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        juce::String problem;
+        const auto room = splitmix::user::readImpulse (bytes, file.getFileName(), true, problem);
+        const auto ms = juce::Time::getMillisecondCounterHiRes() - start;
+        if (ms > slowest) { slowest = ms; slowestName = file.getFileName(); }
+        if (room == nullptr)
+        {
+            ++roomRefused;
+            std::cout << "room refused: " << file.getRelativePathFrom (folder) << ": " << problem << "\n";
+        }
+        juce::String cabProblem;
+        if (splitmix::user::readImpulse (bytes, file.getFileName(), false, cabProblem) == nullptr)
+            ++cabRefused;
+    }
+    std::cout << total << " files: " << roomRefused << " refused as a room, " << cabRefused << " as a cab. Slowest read "
+              << juce::String (slowest, 0) << " ms (" << slowestName << ")\n";
+    return 0;
+}
+
+int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (argc == 3 && juce::String (argv[1]) == "--ir-folder")
+        return checkImpulseFolder (juce::File (juce::String (argv[2])));
 
     testScan();
     PluginList::useOptionsForTests (testOptions());

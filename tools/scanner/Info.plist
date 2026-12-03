@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Built into the Mac scanner helper (CMakeLists.txt). LSUIElement keeps it out of the Dock
+     while it checks a plugin: without it, each check showed an "exec" icon (phase 4). -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.noisemeld.splitmix.scanner</string>
+    <key>CFBundleName</key>
+    <string>Split Mix Scanner</string>
+    <key>LSUIElement</key>
+    <true/>
+</dict>
+</plist>
