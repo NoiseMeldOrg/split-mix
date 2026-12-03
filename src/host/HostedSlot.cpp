@@ -7,6 +7,13 @@
 #if JUCE_MAC
  #include <AudioToolbox/AudioToolbox.h>
 #endif
+#if JUCE_WINDOWS
+ #include <windows.h>
+#else
+ #include <cerrno>
+ #include <csignal>
+ #include <unistd.h>
+#endif
 
 namespace splitmix::host
 {
@@ -388,6 +395,43 @@ juce::String pedalIdOf (const juce::String& line)
     return line.upToFirstOccurrenceOf ("\t", false, false);
 }
 
+juce::int64 thisProcess()
+{
+   #if JUCE_WINDOWS
+    return (juce::int64) GetCurrentProcessId();
+   #else
+    return (juce::int64) getpid();
+   #endif
+}
+
+bool processIsRunning (juce::int64 pid)
+{
+    if (pid <= 0)
+        return false;
+   #if JUCE_WINDOWS
+    const auto handle = OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD) pid);
+    if (handle == nullptr)
+        return false;
+    DWORD code = 0;
+    const bool running = GetExitCodeProcess (handle, &code) != 0 && code == STILL_ACTIVE;
+    CloseHandle (handle);
+    return running;
+   #else
+    return kill ((pid_t) pid, 0) == 0 || errno == EPERM;
+   #endif
+}
+
+// A line is a crash when its load is not under way: not one of this process's, and its process
+// (another DAW, or Bitwig hosting plugins one per process) has gone (review finding 18).
+// A line with no process id (an older Split Mix) counts as a crash.
+bool lineIsLeftOver (const juce::String& line, const juce::StringArray& live)
+{
+    if (live.contains (line))
+        return false;
+    const auto pid = line.fromFirstOccurrenceOf ("\t", false, false).upToFirstOccurrenceOf ("\t", false, false).getLargeIntValue();
+    return pid == thisProcess() || ! processIsRunning (pid);
+}
+
 juce::StringArray readPedal (const juce::File& file)
 {
     juce::StringArray lines;
@@ -407,7 +451,7 @@ bool HostedSlot::pedalHas (const juce::String& id) const
 {
     const juce::ScopedLock sl (pedalLock());
     for (const auto& line : readPedal (pedalFile()))
-        if (pedalIdOf (line) == id && ! livePedals().contains (line))
+        if (pedalIdOf (line) == id && lineIsLeftOver (line, livePedals()))
             return true;
     return false;
 }
@@ -417,7 +461,7 @@ juce::String HostedSlot::pedalStart (const juce::String& id) const
     // A plugin that crashes the DAW while it loads leaves its line here. The next project load
     // then shows it as "It did not load" instead of crashing again.
     const juce::ScopedLock sl (pedalLock());
-    const auto line = id + "\t" + juce::Uuid().toString();
+    const auto line = id + "\t" + juce::String (thisProcess()) + "\t" + juce::Uuid().toString();
     auto lines = readPedal (pedalFile());
     lines.add (line);
     writePedal (pedalFile(), lines);
@@ -444,7 +488,7 @@ void HostedSlot::pedalClearStale (const juce::String& id) const
     const juce::ScopedLock sl (pedalLock());
     auto lines = readPedal (pedalFile());
     for (int i = lines.size(); --i >= 0;)
-        if (pedalIdOf (lines[i]) == id && ! livePedals().contains (lines[i]))
+        if (pedalIdOf (lines[i]) == id && lineIsLeftOver (lines[i], livePedals()))
             lines.remove (i);
     writePedal (pedalFile(), lines);
 }
@@ -922,7 +966,9 @@ void HostedSlot::syncKnobsFromPlugin (juce::uint32 now)
                     knobInGesture[ki] = true;
                     gestureFromPlugin[ki] = false;
                 }
-                pushedToKnob[ki].store (value);   // before the knob moves: the audio thread skips it
+                // Before the knob moves, the value it will hold (snapped to its 0.1 step): the
+                // audio thread skips that one value once (review findings 4 and 17).
+                pushedToKnob[ki].store (knob->convertTo0to1 (knob->convertFrom0to1 (value)));
                 knob->setValueNotifyingHost (value);
                 knobMovedAt[ki] = now;
             }
@@ -1078,8 +1124,10 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
         if (std::abs (v - live->lastSent[(size_t) k].load (std::memory_order_relaxed)) <= 1.0e-5f)
             continue;
         live->lastSent[(size_t) k].store (v, std::memory_order_relaxed);
-        if (std::abs (v - pushedToKnob[(size_t) k].load()) <= 1.0e-5f)
-            continue;   // the plugin's own move, given to the knob: never sent back
+        // The plugin's own move, given to the knob, is not sent back. Once: the next change of
+        // the knob, whatever it is, is the DAW's.
+        if (std::abs (v - pushedToKnob[(size_t) k].exchange (-2.0f)) <= 1.0e-6f)
+            continue;
        #if JUCE_MAC
         if (live->au != nullptr)
         {

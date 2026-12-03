@@ -424,7 +424,8 @@ void testSaveAndLinks()
         gain->beginChangeGesture();
         for (int step = 1; step <= 40; ++step)
         {
-            gain->setValueNotifyingHost (0.2f + 0.015f * (float) step);
+            // Steps between the DAW knob's own 0.001 marks, as a real drag gives.
+            gain->setValueNotifyingHost (0.2f + 0.01537f * (float) step);
             for (int t = 0; t < 5; ++t)
             {
                 pump (2);
@@ -440,14 +441,30 @@ void testSaveAndLinks()
         audio.join();
         proc.removeListener (&gestures);
         check (! backwards, "a drag in the plugin's window never jumps back while sound plays");
-        check (about (knob->getValue(), 0.8f, 0.01f), "the DAW knob ends where the drag ended (" + juce::String (knob->getValue(), 3) + ")");
+        check (about (knob->getValue(), 0.8148f, 0.002f), "the DAW knob ends where the drag ended (" + juce::String (knob->getValue(), 4) + ")");
         check (gestures.begins.load() == 1 && gestures.ends.load() == 1,
                "the DAW gets one gesture for the drag (" + juce::String (gestures.begins.load()) + " begun, "
                + juce::String (gestures.ends.load()) + " ended)");
     }
 
-    // Save, then load into a new copy of Split Mix.
+    // The DAW moves the knob away and back to the plugin's last value: the plugin follows both
+    // times (review finding 17: the skip of the plugin's own move happens once).
+    {
+        const auto end = knob->getValue();
+        knob->setValueNotifyingHost (0.5f);
+        silenceThen (proc, 0.05);
+        check (about (gain->getValue(), 0.5f, 0.002f), "the DAW knob moves Gain away (" + juce::String (gain->getValue(), 4) + ")");
+        knob->setValueNotifyingHost (end);
+        silenceThen (proc, 0.05);
+        check (about (gain->getValue(), end, 0.002f), "and back to where the plugin had it (" + juce::String (gain->getValue(), 4) + ")");
+    }
+
+    // Save, then load into a new copy of Split Mix. A VST3 takes a new value in its next block,
+    // so a moment of sound plays first, as in a DAW. The plugin's own report of the knob's last
+    // move (sent back to the host on a 60 Hz timer) is let in first, so it cannot land on top.
+    pump (200);
     gain->setValueNotifyingHost (0.8f);
+    silenceThen (proc, 0.05);
     pump (100);
     juce::MemoryBlock saved;
     proc.getStateInformation (saved);
@@ -459,7 +476,7 @@ void testSaveAndLinks()
            "the project brings back the amp plugin");
     check (other.getSlotInfo (splitmix::room).status == Status::playing, "and the room plugin");
     auto* otherGain = pluginParameter (other.getHostedSlot (splitmix::amp).getInstance(), "Gain");
-    check (otherGain != nullptr && about (otherGain->getValue(), 0.8f, 0.01f), "with its settings (Gain 0.8)");
+    check (otherGain != nullptr && about (otherGain->getValue(), 0.8f, 0.01f), "with its settings (Gain 0.8: " + juce::String (otherGain != nullptr ? otherGain->getValue() : -1.0f, 4) + ")");
     check (other.getKnobInfo (splitmix::amp, 0).linked && other.getKnobInfo (splitmix::amp, 0).control == "Gain", "and its knob link");
     auto* otherKnob = other.getState().getParameter (splitmix::params::knobId (true, 1));
     otherKnob->setValueNotifyingHost (0.4f);

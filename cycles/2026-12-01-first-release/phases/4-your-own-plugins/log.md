@@ -122,6 +122,17 @@ Review round 1 (`review.md`) found 5 must-fix faults and 11 nice-to-haves. All 5
 | 15: two small thread slips | `rate` and `offline` are atomics. A prepare from another thread no longer touches `owned`: it holds the slot silent and asks the message thread. `getTailLengthSeconds` reads the slots' atomics, not `sources`. |
 | 16: the host tests played on the message thread | `play()` runs the blocks on a thread of their own while the main thread runs the message loop. The allocation check still passes. |
 
-Found while fixing: the measuring thread moved the curve away before it checked it, so every measure counted as failed. Fixed in `Measurer::run`.
+A slip made and caught while fixing finding 8 (not in round 1's code): the new `Measurer::run` moved the curve away before it checked it, so every measure counted as failed. The host test caught it before the commit.
 
-After these: `ctest` 4 of 4. The screen test has 237 of 237 checks, the host test 85 of 85, the engine test 91 of 91, and there are no warnings.
+Review round 2 found finding 4 still open and three new ones:
+
+| Finding | What changed |
+|---|---|
+| 4, must-fix: the echo was still there | The DAW knob holds values snapped to its 0.1 step, and the check compared the plugin's raw value. The timer now stores the knob's snapped value (`convertTo0to1 (convertFrom0to1 (value))`). The drag test now uses steps between the knob's marks; with the old line put back for one run, it fails. |
+| 17, must-fix: the plugin's last move was skipped forever | The skip is one-shot: the audio thread takes the stored value with an `exchange` on the knob's next change, whatever it is. New host test: the DAW moves the knob away and back to the plugin's last value, and the plugin follows both times. |
+| 18: a load in another DAW process looked like a crash | Each pedal line holds its process id. A line counts as a crash only when it is not this process's load under way and its process is gone (Bitwig can host plugins one per process). An older line with no id still counts. |
+| 19: the log blamed round 1's code for the curve slip | Corrected above: the slip was made and caught during the fixing. |
+
+The save test then failed 4 times in 6 runs: right after the DAW knob moved Gain, the test plugin's own report of that move came back to the host on JUCE's 60 Hz timer and landed on top of the test's next setting. The test now waits 200 ms and plays a moment of sound before it saves; 10 runs in a row passed. In a DAW this needs a move in the plugin's window within about 16 ms of an automation move, and the cost is that one stale value reaches the DAW knob.
+
+After round 1 and round 2: `ctest` 4 of 4. The screen test has 237 of 237 checks, the host test 87 of 87, the engine test 91 of 91, and there are no warnings. The screen and host tests passed 3 more runs in a row. pluginval (VST3 and AU, strictness 10) and auval passed on `3618c60`.
