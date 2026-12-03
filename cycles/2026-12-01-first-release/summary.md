@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 4 building (2026-12-02). Michael said go on the plan. The plan is [phases/4-your-own-plugins/plan.md](phases/4-your-own-plugins/plan.md).
-**Next step:** Build phase 4 in the plan's order (mockup, scanner, engine, plugin side, screen, tests), write `log.md`, then the review.
+**Status:** Phase 4 built, in review (2026-12-02). The log is [phases/4-your-own-plugins/log.md](phases/4-your-own-plugins/log.md).
+**Next step:** A separate reviewer writes `phases/4-your-own-plugins/review.md`; fix what it finds; then Michael's go for phase 5.
 
 ## Goal
 
@@ -15,7 +15,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
 3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
    - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - done, go given 2026-12-02 ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
-4. [Your own plugins and files](phases/4-your-own-plugins/) - building ([plan](phases/4-your-own-plugins/plan.md))
+4. [Your own plugins and files](phases/4-your-own-plugins/) - built, in review ([plan](phases/4-your-own-plugins/plan.md), [log](phases/4-your-own-plugins/log.md), [pictures](phases/4-your-own-plugins/screenshots/))
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
 
@@ -105,6 +105,15 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## What went wrong
 
+- Phase 4: the first real scan in Bitwig skipped 10 good plugins. All helpers wrote to one result file name, so one check read another's result. Each check now has its own file, and a crash gets one retry.
+- Phase 4: each scanner helper showed an "exec" icon in the Dock. A console app needs an Info.plist with `LSUIElement` (linked into the binary with `-sectcreate`) and `setDockIconVisible (false)`.
+- Phase 4: the scan made Blue Cat's Remote Control ask Michael for credentials twice. Warn Michael before a scan; some plugins ask for a license when they are loaded.
+- Phase 4: "Knobs for the DAW" opened its sheet from inside its own button's click, and the old sheet deleted the button while it ran. A sheet now opens the next one on the next timer tick.
+- Phase 4: in Bitwig, the first click on a plugin window often only brings it forward, and three clicks on "Look for plugins again" did nothing until one did. Take a picture after each click before the next step. Bitwig's file box took no Command-A or Return from `cliclick`, and a screen-text tool on this Mac takes Command-Shift-G. Ask Michael to pick a file.
+- Phase 4: typing "crystal" once went to Bitwig, because the click on the tab had not landed. Look for the caret in a picture before typing.
+- Phase 4: a Playwright Chrome window (about:blank) was left open on Michael's screen. Close the browser when a check is done.
+- Phase 4: the mockup's new class `.nm` was already the logo's class. The same lesson as 3b's `.pair`: search the kit for a name before using it.
+
 - Phase 3b: Michael picked Flat, then Screen, the same afternoon. Show candidates as live pages early and expect a second look before locking.
 - Phase 3b: two faults since phase 3 were found by Michael in the mockup, and were in the plugin too: the panels ran 24 points past the bottom of the window (`.grid` had a fixed height plus its padding), and the A and B groove was 50 points tall (44 plus its padding). Check that a box with padding has `box-sizing: border-box`, and that the window's parts add up to its height.
 - Phase 3b: design pages 2 and 6 used a page style named `.pair`, which is also the meter's own class, so the meters on those pages were empty. Give page styles names the kit does not use.
@@ -144,13 +153,12 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 ## Open questions
 
 - **For phase 5 (undo):** a tap on Level match changes two DAW parameters (Output, then the switch). It must be one undo step. A DAW that reads automation on Output also overwrites the handed-over gain at once (phase 3b review, finding 14).
-- **Phase 3's open touch fault** (review finding 15): a tap that stops a list still gliding after a flick also presses the control under the finger. Proposed for phase 4, which adds the long plugin lists. Not fixed in 3b.
-- **The Windows build time:** run 46967554579 (on a warm sccache) shows it; the reviewer estimated 18 to 22 minutes. Run 46961199808 filled the cache and took 32.5 minutes.
+- **The Windows build time:** 22 minutes on a warm cache (run 46967554579). Phase 4's first run took 50 minutes (run 47003198476), because the hosting settings changed every file. Check that the next run is back near 22.
 
 
 - Idea (Michael, 2026-12-02): a third look, Screen with a light Mix panel (`phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`). Not in phase 3b, which ships two looks. It is on the roadmap's "Later" list. Ask Michael which phase gets it.
 - The idea notes for phase 3b are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git. Leave it untracked unless Michael says otherwise.
-- The screen has not been seen in a DAW window. Restart Bitwig once, then open Split Mix: the window, the space bar after a click in it, and a change of window size in Settings. Reaper too.
+- The screen was used in Bitwig's CLAP in phase 4. Still not seen: the VST3 and AU in a DAW, the space bar after a click in the window, a change of window size in Settings, and Reaper.
 - The microphone question comes back each time the standalone app opens its sound device, in this unsigned build. Check that the signed app of phase 6 asks only once.
 - Real touch is untested: Michael tries the Windows build from GitHub on the Lenovo with a touch monitor (hold a finger still on a bar for two seconds; scroll Settings with a finger that starts on the Window size row; two fingers on two bars).
 - Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.

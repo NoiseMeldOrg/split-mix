@@ -29,13 +29,14 @@ Decided on 2026-12-01, before any code. Phase 1 pinned the versions on the same 
 | Tone controls | A tilt: a low shelf and a high shelf around 800 Hz, ±6 dB at the ends, one after the amp and one after the room | One control that goes from darker to brighter. |
 | Pan and Width | Width scales the side signal (mid and side), then an equal-power balance pan: unity on both sides at the centre | A mono amp has no side signal, so Width does nothing to it, as the design says. |
 | Extra outputs | Three optional stereo buses, Clean, Amp and Room, off by default. Each carries exactly what its layer adds to the main mix (Michael's choice, 2026-12-01) | In AU all buses are always on (JUCE), in CLAP all ports are always stereo; both are fine. |
-| Plugins loaded in the slots | VST3 on every system, AU on the Mac, through JUCE's hosting classes | CLAP and LV2 hosting are out of version 1. |
-| Plugin scan | In a separate process | A plugin that crashes while it is scanned must not take the DAW down. |
+| Plugins loaded in the slots | VST3 on every system, AU on the Mac, through JUCE's hosting classes. Effects only: instruments, MIDI-only plugins and Split Mix itself are left out. | CLAP and LV2 hosting are out of version 1. |
+| Plugin scan | In a separate process. See "Hosting the user's plugins" below. | A plugin that crashes while it is scanned must not take the DAW down. |
+| User files (phase 4) | Amp captures (`.nam`, WaveNet, LSTM and Linear only), room recordings (WAV or AIFF, up to 12 s) and cab files (WAV or AIFF, up to 1 s, level matched to the built-in 2x12). Read in `src/engine/UserSounds.*`. A copy of each file is saved inside the project. | Michael's choice, 2026-12-02: a project still plays on another computer. |
 
 Sound rules that the code must keep:
 
 - The audio callback never waits: no memory allocation, no locks, no files, no network, no logging.
-- The clean path is delayed to match the amp path, and the total delay is reported to the DAW. Both update when a loaded plugin changes its delay.
+- The clean path is delayed to match the amp path, and the total delay is reported to the DAW. Both update when a loaded plugin changes its delay. Up to 1 s per slot (`Engine::maxSlotDelaySeconds`). Clean has two taps: the amp's delay for the room's feed, the amp's plus the room's for the Clean layer. The Amp layer waits for the room. Bypass's dry sound and the Drive value used for the amp's curve wait too. A change of delay dips the sound for about 30 ms.
 - The built-in amp and room add no delay at 48 kHz. At other rates the amp's rate conversion adds a small, reported delay.
 - Input trims the sound before the split. Drive changes only the level into the amp.
 - The room is fed from the amp before the Amp bar (pre-fader).
@@ -49,6 +50,23 @@ Sound rules that the code must keep:
 - The engine (`src/engine/`) has no JUCE plugin code in it, so the tests and the renderer build it on its own.
 - NAM's model types register themselves from static objects. In the plugin, JUCE puts the code into a static library, and the linker dropped those files: the plugin crashed with "No config parser registered for architecture: WaveNet" while the tests worked. `BuiltInSounds.cpp` now registers WaveNet, LSTM and Linear by hand when they are missing. Run pluginval on the plugin itself, not only the tests, after any change to how NAM is built.
 - The test sounds are made by `tools/test-sounds/` and listed in `design/content-permissions.md`.
+
+## Hosting the user's plugins (phase 4)
+
+The code is in `src/host/`. Tests: `tests/HostTests.cpp`, with three test plugins in `tests/plugins/` that are built only for the tests and never shipped.
+
+| Piece | Choice | Why |
+|---|---|---|
+| The scanner helper | `tools/scanner/`, a small console app (`SplitMixScanner`) that checks one plugin per launch and writes what it found to a result file with a unique name. It sits in every bundle: `Contents/Helpers` on the Mac, beside the plugin's binary elsewhere. On the Mac it has an Info.plist with `LSUIElement`, so it shows no Dock icon, and the build signs it ad hoc, then the bundle again. Under Rosetta it runs through `/usr/bin/arch -x86_64`. | A crash or a hang kills only the helper. |
+| The scan | `PluginList` runs up to 4 helpers at once. A check gets 30 s, then the helper is killed. A crash gets one retry (a busy system can fail once). A crash or a time-out marks the file as skipped. A missing helper skips nothing and says why. One scan at a time on the computer (an InterProcessLock). The list is `Noise Meld/Split Mix plugins.xml` in the user's settings folder. | First real scan, 2026-12-02: a shared result file made 10 good plugins look like crashes. Each check now has its own file. |
+| When it scans | Never when the window opens. The first time the user opens "Your plugins", then only new or changed files. "Look for plugins again" checks the skipped ones once more. | pluginval opens the window many times. |
+| Handing a plugin to the audio thread | `HostedSlot` makes the instance on the message thread and prepares it before use. The audio thread finds it through an atomic pointer and marks it "in use"; a timer deletes an old one only after the audio thread lets go. A playing instance is never prepared or released: for a reload or a delay change it is swapped out, prepared, and swapped back. | No lock and no delete on the audio thread. |
+| Drive compensation for an amp plugin | A second copy, made on the message thread and run on a worker thread, measures the plugin's level curve (as `measureCurve` does for the built-in voices). It measures again 1.5 s after the plugin's own controls stop moving. If no copy can be made, or it takes over 10 s, the plugin is remembered as "not measured" and Level match uses the slow 3 s catch-up. | Michael's choice, 2026-12-02: "what is best for the mixer". |
+| Knob links | Eight DAW knobs per slot ("Amp knob 1" and so on, phase 1 ids). A link is made by moving a control in the plugin. DAW to plugin on the audio thread (VST3 through JUCE, AU through `AudioUnitSetParameter`). Plugin to DAW through atomics and a timer, with a gesture. A change goes the other way only when it is bigger than 0.0015, so the two never fight. | So the DAW can automate the user's plugin. |
+| Saved state | Version 3: `SMX1`, then XML, then binary parts (the files, gzip'd, and each plugin's state). Older projects load with built-in slots. A missing plugin keeps its saved state, so saving again loses nothing. | |
+| Load pedal | `Noise Meld/Split Mix loading.txt` names a plugin while it loads from a project. If the DAW crashed during that load, the plugin opens as "It did not load" next time. | So one bad plugin does not crash every reopen. |
+| Search box on the Mac | While the box is in use, an NSEvent local monitor (`src/ui/KeyMonitor_mac.mm`) takes the keys meant for our window and feeds them to the box. Command shortcuts pass, except paste and select all. | `EDITOR_WANTS_KEYBOARD_FOCUS` is `FALSE`, so the VST3 and CLAP windows refuse keys. Checked in Bitwig CLAP, 2026-12-02. |
+| Signing note for phase 6 | The helper needs `com.apple.security.cs.disable-library-validation` when it is notarized, or it can load no one else's plugins. | |
 
 ## Identity
 
@@ -96,6 +114,9 @@ Confirmed in phase 3 (2026-12-02). The code is in `src/ui/`.
 | Plugin check | pluginval 1.0.4 at strictness 5 on every build (VST3, and the AU on the Mac), `auval` for the AU, clap-validator 0.4.1 for the CLAP on Linux | Free tools that load a plugin the way a strict DAW does. Locally, the phase 1 build also passed pluginval at strictness 10. |
 | Parameter guard | `tests/ParameterListTest.cpp`, run by `ctest` on every build | It compares the parameter list, and the order Logic sees for the AU, with `tests/*.golden.txt`. Saved automation depends on both. |
 | Screen test | `tests/UiTests.cpp`, run by `ctest` on every build | It builds the screen with no window and sends it touches: the mix bar rules, every control, the sheets and Help mode. With `--shots <folder>` it saves pictures of the screen, and with `--cost` it times the drawing. |
+| Host test | `tests/HostTests.cpp`, run by `ctest` on every build | Scans test plugins that crash and hang, loads one with a known delay, checks timing, saving, links and user files. `SplitMixHostTests --ir-folder <folder>` reads a whole folder of impulse responses and says which ones Split Mix refuses. |
+| Local checks | `scripts/check-local.sh` runs pluginval 1.0.4 at strictness 10 on the VST3 and the AU, and `auval`. Run `scripts/install-local.sh` first. | Before a phase is called done. |
+| Mockup pictures | `design/mockup/shot.py` takes pictures of the mockup in headless Chrome (`--theme`, `--style`, `--state`, `--js`). `design/mockup/measure.py` prints where the mockup's parts are. | So a later agent does not work this out again. |
 | Test machines | Mac mini M2 Pro (Bitwig, Reaper), Lenovo (Windows), Dell (Debian) | Michael's own machines. |
 
 ## Installers
