@@ -45,9 +45,9 @@
     <li><b>Filter.</b> The Amp and the Room each have one, like a DJ filter. The middle is off, and it starts there. Turn it up for a low cut, from 20 to 500 Hz: in the Amp it sits before the amp, so the amp stays tight and the Clean layer carries the low end. Turn it down for a high cut, from 20 kHz down to 1 kHz: in the Amp it sits after the amp, to tame its fizz. In the Room the whole Filter sits after the room. The tile's name follows its side: Filter, Low cut or High cut.</li>
     <li><b>Input.</b> It trims the sound before the split, so it feeds all three layers. Set it once, so the In meter shows a healthy level. More Input also gives the amp more crunch.</li>
     <li><b>Drive.</b> It pushes only the amp. More Drive gives more crunch, and the clean sound stays as it was.</li>
-    <li><b>Tone.</b> Each panel has one. It makes that layer darker or brighter, after the amp or after the room.</li>
+    <li><b>Tone.</b> The Amp panel has a Tone tile that makes the amp layer darker or brighter after the amp. (Room tone stays a DAW parameter; the Room panel puts Stretch in its tile.)</li>
     <li><b>Cab.</b> A speaker cabinet after the amp: off, one, two or four speakers. Tap it to step. Press and hold it to load your own cab file. Loading your own amp plugin turns Cab off, because most amp plugins have their own. Going back to a built-in amp brings Cab back to what it was. Stepping through the built-in amps never changes Cab.</li>
-    <li><b>Size and Distance.</b> Size sets how long the room rings. It works for the built-in rooms and for a room file. With your own reverb plugin, Size is dim and says "In plugin". Distance moves the microphone away from the amp, and shows as metres and milliseconds.</li>
+    <li><b>Size, Distance and Stretch.</b> Size sets how long the room rings, and Stretch plays the room recording slower or faster (50% to 200%). Both work for the built-in rooms and for a room file. With your own reverb plugin, Size and Stretch are dim and say "In plugin". Distance moves the microphone away from the amp, and shows as metres and milliseconds.</li>
     <li><b>The room hears the amp before the Amp bar</b> (pre-fader). So the Amp bar and Amp Mute do not change the room. The button between the two panels says this, and a tap on it lets the room hear the clean sound too.</li>
     <li><b>Level match.</b> With it on, the bars, Drive, Tone, Cab and the room controls change the sound, not the loudness. The small number beside the switch shows how much it turns the mix up or down. With it off, higher bars and more Drive make a louder mix.</li>
     <li><b>Level match never touches Input or Output.</b> They are plain volume controls, on or off. With both at 0 dB, the plugin is as loud as when it is bypassed, so you can switch it on and off and compare fairly.</li>
@@ -83,7 +83,7 @@
     ['Filter','Down cuts the highs, up cuts the lows. The middle is off.',v=>IC.filt(v,R),[.1,.5,.9].map(v=>[v,TM.T.rfilt.text(v)])],
     ['Size','How long the room rings. The tail gets longer.',v=>IC.decay(v,R),pct],
     ['Distance','How far the microphone is from the amp.',v=>IC.dist(v,R),[0,.5,1].map(v=>[v,TM.T.dist.text(v)])],
-    ['Tone','Darker or brighter. The line tips around its middle.',v=>IC.tilt(v,R),tone]]);
+    ['Stretch','Plays the room recording slower or faster, from 50% to 200%.',v=>IC.stretch(v,R),[0,.5,1].map(v=>[v,TM.T.stretch.text(v)])]]);
   TM.barDemo(document.getElementById('bd-l'),'light'); TM.barDemo(document.getElementById('bd-d'),'dark');
 })();
 </script>

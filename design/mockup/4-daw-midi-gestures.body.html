@@ -18,7 +18,7 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
   <p class="lede">Split Mix works as soon as it opens: a neural amp and a room are built in. The arrows step through the built-in sounds. The name is a button with a small arrow: a tap opens a list, where you pick a built-in sound, your own plugin, or a file. A long name is cut short with three dots, and the panels never change width.</p>
   <div class="units">
     <div><div id="u1"></div><p><b>Built in.</b> The default. No other plugin is needed, and it adds no delay.</p></div>
-    <div><div id="u2"></div><p><b>Your plugin.</b> The top line shows the maker and any delay it adds. Open plugin shows the plugin's own window. Size says "In plugin".</p></div>
+    <div><div id="u2"></div><p><b>Your plugin.</b> The top line shows the maker and any delay it adds. Open plugin shows the plugin's own window. Size and Stretch say "In plugin".</p></div>
     <div><div id="u3"></div><p><b>From a file.</b> An amp capture or a room recording that you loaded.</p></div>
     <div><div id="u4"></div><p><b>Off.</b> The switch turns a panel off. Its layer goes silent, and its mix bar says Off.</p></div>
     <div><div id="u5"></div><p><b>Empty.</b> Nothing is loaded. The button says what to do.</p></div>
@@ -28,7 +28,7 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
 
   <h2>DAW and MIDI control</h2>
   <ul>
-    <li>Every control is a plugin parameter: the three levels, Pan, Width, Mute and Solo for each layer, Input, Output, Level match, Bypass, the Amp panel (Filter, Drive, Tone, Cab, Flip, mono or stereo), the Room panel (Filter, Size, Distance, Tone, Flip), the Amp and Room switches, what the room hears, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
+    <li>Every control is a plugin parameter: the three levels, Pan, Width, Mute and Solo for each layer, Input, Output, Level match, Bypass, the Amp panel (Filter, Drive, Tone, Cab, Flip, mono or stereo), the Room panel (Filter, Size, Distance, Stretch, Room tone, Flip), the Amp and Room switches, what the room hears, and the built-in amp and room choice. A DAW can automate each one and map it to a controller.</li>
     <li>Split Mix also has its own MIDI learn. Press and hold a tile, or tap the name under a bar. Tap Learn, then move a knob on your controller. Nothing is linked until you do. Settings lists every link, and each one can be cleared.</li>
     <li>A DAW cannot see inside a plugin you load in a panel. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin. You link each knob to a control in that plugin.</li>
     <li>Timing: the clean sound waits so it lines up with the amp, and Split Mix tells the DAW its total delay. The built-in amp and room add no delay.</li>

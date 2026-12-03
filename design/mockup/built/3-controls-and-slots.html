@@ -263,6 +263,7 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .seg button{ flex:1; height:40px; border-radius:20px; font-weight:500!important; color:var(--muted); white-space:nowrap; padding:0 10px!important; }
 .seg button.on{ background:var(--tile)!important; color:var(--ink); box-shadow:2px 2px 6px var(--lo),-2px -2px 6px var(--hi); }
 .search{ width:100%; box-sizing:border-box; height:44px; border-radius:22px; border:0; padding:0 18px; margin:10px 0 4px; font:inherit; color:var(--ink); background:transparent; outline:none; }
+.search.renbox{ flex:1; width:auto; height:40px; margin:0; }
 .search::placeholder{ color:var(--muted); }
 .grp-t{ font-size:12px; color:var(--muted); margin:12px 0 4px 14px; }
 .list{ display:grid; gap:4px; }
@@ -301,6 +302,7 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .toast{ position:absolute; left:50%; top:12px; transform:translate(-50%,-10px); opacity:0; pointer-events:none; max-width:560px;
   background:var(--ink); color:var(--bg); font-size:12px; font-weight:500; padding:13px 18px; border-radius:22px; transition:opacity .2s, transform .2s; z-index:30; text-align:center; line-height:1.3; }
 .toast.show{ opacity:1; transform:translate(-50%,0); }
+.toast.act{ pointer-events:auto; cursor:pointer; }
 
 /* The display across the top: a scope, or the blend of the last 8 seconds. A tap switches. */
 .band{ margin:0 24px 12px; height:96px; border-radius:18px; background:var(--scr-bg); position:relative; overflow:hidden; cursor:pointer;
@@ -510,6 +512,13 @@ const IC={
     const x=46+34*v;
     return sv(`<path d="M12 43 L25 35 V65 L12 57 Z" fill="${col}"/><line x1="31" y1="50" x2="${f1(x-12)}" y2="50" stroke="${col}" stroke-width="3" stroke-dasharray="2 6" opacity=".6"/><circle cx="${f1(x)}" cy="46" r="8.5" stroke="${col}" stroke-width="4.5"/><line x1="${f1(x)}" y1="55" x2="${f1(x)}" y2="72" stroke="${col}" stroke-width="4"/>`);
   },
+  stretch(v,col='var(--ink)'){
+    /* A room wave between two vertical bars. The bars and wave stretch wider from 50% to 200%. */
+    const half=16+20*v, x0=50-half, x1=50+half, w0=x0+7, w1=x1-7;
+    let d='';
+    for(let i=0;i<=48;i++){const t=i/48, x=w0+(w1-w0)*t, y=50-18*Math.sin(t*Math.PI*4); d+=(i?'L':'M')+f1(x)+' '+f1(y);}
+    return sv(`<line x1="12" y1="50" x2="88" y2="50" stroke="${col}" stroke-width="2" opacity=".25" stroke-dasharray="3 6"/><line x1="${f1(x0)}" y1="26" x2="${f1(x0)}" y2="74" stroke="${col}" stroke-width="4.5"/><line x1="${f1(x1)}" y1="26" x2="${f1(x1)}" y2="74" stroke="${col}" stroke-width="4.5"/><path d="${d}" stroke="${col}" stroke-width="4.5"/>`);
+  },
   logo(){
     /* The Split Mix logo: the 1987 horn, with one sound wave per layer. */
     const arc=(r,col)=>{const a=Math.PI/4.2,x1=50+r*Math.cos(-a),y1=50+r*Math.sin(-a),x2=50+r*Math.cos(a),y2=50+r*Math.sin(a);
@@ -553,6 +562,7 @@ const toneText=v=>{const n=Math.round((v-0.5)*200); return n===0?'Flat':n>0?'Bri
 const distText=v=>{const ms=Math.round(v*60), m=ms*0.343; return (m<10?m.toFixed(1):Math.round(m))+' m, '+ms+' ms';};
 const panText=v=>{const n=Math.round(Math.abs(v)*100); return n===0?'Center':(v<0?'Left ':'Right ')+n;};
 const widText=v=>{const n=Math.round(v*100); return n===0?'Mono':n+'%';};
+const stretchText=v=>Math.round(50*Math.pow(4,v))+'%';
 const builtin=(k,i)=>({src:'builtin',i,name:B[k][i].name,note:B[k][i].note,lat:0,on:true,state:'loaded'});
 
 /* Every tile: its label, its icon, its value text, its default and one small step. */
@@ -566,11 +576,12 @@ const T={
   size:{label:'Size',aria:'Room size',icon:v=>IC.decay(v,'var(--room-line)'),text:fmtPct,def:.5,fine:.01},
   dist:{label:'Distance',aria:'Room distance',icon:v=>IC.dist(v,'var(--room-line)'),text:distText,def:.15,fine:1/60},
   rtone:{label:'Tone',aria:'Room tone',icon:v=>IC.tilt(v,'var(--room-line)'),text:toneText,def:.5,fine:.01},
+  stretch:{label:'Stretch',aria:'Room stretch',icon:v=>IC.stretch(v,'var(--room-line)'),text:stretchText,def:.5,fine:.01},
   rfilt:{label:'Filter',name:filtName,aria:'Room filter',icon:v=>IC.filt(v,'var(--room-line)'),text:filtText,def:.5,fine:.01}
 };
 const DEF={clean:.7,amp:.6,room:.35};
-const UNIT={amp:{title:'Amp',tiles:['afilt','drive','atone','cab'],pick:'Choose an amp',what:'amp'},room:{title:'Room',tiles:['rfilt','size','dist','rtone'],pick:'Choose a room',what:'room'}};
-const ALLKEYS=KEYS.concat(Object.keys(T),['pan_clean','pan_amp','pan_room','wid_clean','wid_amp','wid_room']);
+const UNIT={amp:{title:'Amp',tiles:['afilt','drive','atone','cab'],pick:'Choose an amp',what:'amp'},room:{title:'Room',tiles:['rfilt','size','dist','stretch'],pick:'Choose a room',what:'room'}};
+const ALLKEYS=KEYS.concat(Object.keys(T),['pan_clean','pan_amp','pan_room','wid_clean','wid_amp','wid_room','mute_clean','mute_amp','mute_room','solo_clean','solo_amp','solo_room']);
 
 /* What each thing does, in one or two plain sentences. Help mode shows these. */
 const H={
@@ -604,6 +615,7 @@ const H={
   size:'Size sets how long the room rings.',
   dist:'Distance moves the microphone away from the amp.',
   rtone:'Tone makes the room layer darker or brighter.',
+  stretch:'Stretch plays the room recording slower or faster, from 50% to 200%. Slower makes it bigger and darker; faster makes it smaller and brighter.',
   rfilt:'Filter. Turn it up to cut the lows of the room, or down to cut its highs. The middle is off.',
   feed:'What the room hears. It hears the amp before the Amp bar (pre-fader). Tap to add the clean sound.',
   match:'Level match keeps the mix as loud as the input while you move the bars, the amp and the room. The number shows what it adds. Switch it off, and Output takes over that gain, so the level does not jump. Switch it on, and Output gives it back.',
@@ -624,7 +636,8 @@ function initState(){
     slots:{amp:builtin('amp',0),room:builtin('room',0)},ampStereo:false,cabFile:null,cabFromFile:false,cabKeep:null,
     presets:FACTORY.map(p=>({name:p[0],own:p[1]})),preset:0,dirty:{},
     outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'screen',view:'scope',
-    midi:{},learn:null,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
+    midi:{},learn:null,learnHint:false,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
+    folders:[],renaming:null,
     scan:false,q:''};
   Object.keys(T).forEach(k=>S[k]=T[k].def);
   return S;
@@ -657,7 +670,7 @@ function paintUnit(u,S){const k=u.dataset.s, s=S.slots[k], ok=s.state==='loaded'
   const bi=ok&&s.src==='builtin';
   u.querySelectorAll('.step').forEach(b=>b.style.display=bi?'':'none');
   u.querySelector('.open').style.display=(ok&&s.src==='plugin')?'':'none';
-  u.querySelectorAll('.ctl').forEach(c=>{const inPlugin=c.dataset.k==='size'&&ok&&s.src==='plugin';
+  u.querySelectorAll('.ctl').forEach(c=>{const inPlugin=(c.dataset.k==='size'||c.dataset.k==='stretch')&&ok&&s.src==='plugin';
     paintCtl(c,S,inPlugin?'In plugin':null); c.classList.toggle('dis',inPlugin);});
 }
 
@@ -851,13 +864,13 @@ function plugin(el,opt={}){
     if(heard<1e-4) return {inLevel,out:-90,gain};
     return {inLevel, out:inLevel+20*Math.log10(heard)+(S.match?gain:0)+outDbOf(S.output), gain};
   }
-  /* One way to read and change any control: a layer level, a layer's pan or width, or a tile. */
+  /* One way to read and change any control: a layer level, a layer's pan or width, Mute/Solo, or a tile. */
   const isLayer=k=>KEYS.includes(k);
-  const kind=k=>isLayer(k)?'lv':k.slice(0,4)==='pan_'?'pan':k.slice(0,4)==='wid_'?'wid':'tile';
+  const kind=k=>isLayer(k)?'lv':k.slice(0,4)==='pan_'?'pan':k.slice(0,4)==='wid_'?'wid':k.slice(0,5)==='mute_'?'mute':k.slice(0,5)==='solo_'?'solo':'tile';
   const lay=k=>k.slice(4);
-  const cget=k=>({lv:()=>S.lv[k],pan:()=>S.pan[lay(k)],wid:()=>S.wid[lay(k)],tile:()=>S[k]})[kind(k)]();
-  const textAt=(k,v)=>({lv:fmtPct,pan:panText,wid:widText,tile:x=>k==='cab'&&S.cabFromFile?'File':T[k].text(x)})[kind(k)](v);
-  const clabel=k=>({lv:()=>NAME[k]+' level',pan:()=>NAME[lay(k)]+' pan',wid:()=>NAME[lay(k)]+' width',tile:()=>T[k].aria||T[k].label})[kind(k)]();
+  const cget=k=>({lv:()=>S.lv[k],pan:()=>S.pan[lay(k)],wid:()=>S.wid[lay(k)],mute:()=>S.mute[k.slice(5)],solo:()=>S.solo[k.slice(5)],tile:()=>S[k]})[kind(k)]();
+  const textAt=(k,v)=>({lv:fmtPct,pan:panText,wid:widText,mute:x=>x?'On':'Off',solo:x=>x?'On':'Off',tile:x=>k==='cab'&&S.cabFromFile?'File':T[k].text(x)})[kind(k)](v);
+  const clabel=k=>({lv:()=>NAME[k]+' level',pan:()=>NAME[lay(k)]+' pan',wid:()=>NAME[lay(k)]+' width',mute:()=>NAME[k.slice(5)]+' mute',solo:()=>NAME[k.slice(5)]+' solo',tile:()=>T[k].aria||T[k].label})[kind(k)]();
   const cdef=k=>({lv:()=>DEF[k],pan:()=>0,wid:()=>1,tile:()=>T[k].def})[kind(k)]();
   const cfine=k=>({lv:()=>.01,pan:()=>.05,wid:()=>.05,tile:()=>T[k].fine})[kind(k)]();
   function cset(k,v){ const t=kind(k);
@@ -914,7 +927,9 @@ function plugin(el,opt={}){
   if(opt.live) startLive(root,S,snd);
 
   let tt; const tEl=$('.toast');
-  function toast(m){ if(S.help) return; tEl.textContent=m; tEl.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>tEl.classList.remove('show'),5000);}
+  function toast(m,onTap){ if(S.help) return; tEl.textContent=m; tEl.classList.add('show'); tEl.classList.toggle('act',!!onTap);
+    tEl.onclick=onTap?()=>{tEl.classList.remove('show','act'); tEl.onclick=null; onTap();}:null;
+    clearTimeout(tt); tt=setTimeout(()=>{tEl.classList.remove('show','act'); tEl.onclick=null;},5000);}
   /* Help mode: every tap explains, and nothing changes. */
   function hint(target){ const h=target&&target.closest?target.closest('[data-help]'):null;
     $$('.helpt').forEach(x=>x.classList.remove('helpt')); if(h) h.classList.add('helpt');
@@ -923,7 +938,7 @@ function plugin(el,opt={}){
 
   /* Sheets. Each one has the same size and the same top, and stays open until Done. */
   const wrap=$('.sheet-wrap'), sheet=$('.sheet');
-  function close(){wrap.classList.remove('open'); S.learn=null; S.linking=null;}
+  function close(){wrap.classList.remove('open'); S.learn=null; S.learnHint=false; S.linking=null; S.renaming=null;}
   function show(title,body,foot,cls){
     sheet.className='sheet '+(cls||'');
     sheet.innerHTML=`<div class="sh-top"><b>${title}</b><button class="done raised">Done</button></div>${body}${foot?`<div class="foot">${foot}</div>`:''}`;
@@ -933,14 +948,18 @@ function plugin(el,opt={}){
   const rowp=(name,sub,right,sel,data)=>`<button class="rowp ${sel?'sel':''}" ${data}><div><b>${name}</b><span>${sub}</span></div><span>${right||''}</span><span class="ck">${sel?'✓':''}</span></button>`;
   const segs=(key,opts,sel)=>`<div class="seg inset" data-g="${key}">${opts.map((n,i)=>`<button class="${i===sel?'on':''}" data-v="${i}">${n}</button>`).join('')}</div>`;
   /* One row of a control sheet: the value, a minus and a plus, and MIDI learn. */
+  const LEARN_HINT='No MIDI reached Split Mix yet. Send your controller to this track in your DAW.';
   function prow(k,again,note){ const cc=S.midi[k], ln=S.learn===k;
-    return `<div class="tg rowk ${ln?'learn':''}"><div><b>${clabel(k).replace(/^(Clean|Amp|Room) /,'').replace(/^./,c=>c.toUpperCase())}: ${textAt(k,cget(k))}</b><span>${note||(ln?'Now move a knob on your controller.':cc!=null?'Linked to CC '+cc:'Not linked to MIDI')}</span></div>
+    return `<div class="tg rowk ${ln?'learn':''}"><div><b>${clabel(k).replace(/^(Clean|Amp|Room) /,'').replace(/^./,c=>c.toUpperCase())}: ${textAt(k,cget(k))}</b><span>${note||(ln?(S.learnHint?LEARN_HINT:'Now move a knob on your controller.'):cc!=null?'Linked to CC '+cc:'Not linked to MIDI')}</span></div>
       <div class="acts"><button class="pm raised" data-k="${k}" data-d="-1" aria-label="A little less">−</button><button class="pm raised" data-k="${k}" data-d="1" aria-label="A little more">+</button><button class="link" data-learn="${k}">${ln?'Cancel':cc!=null?'Clear':'Learn'}</button></div></div>`; }
+  function midiOnlyRow(k,title){ const cc=S.midi[k], ln=S.learn===k;
+    return `<div class="tg rowk ${ln?'learn':''}"><div><b>${title}</b><span>${ln?(S.learnHint?LEARN_HINT:'Now press a button or key on your controller.'):cc!=null?'Linked to CC '+cc:'Not linked to MIDI'}</span></div>
+      <div class="acts"><button class="link" data-learn="${k}">${ln?'Cancel':cc!=null?'Clear':'Learn'}</button></div></div>`; }
   function wireRows(again){
     sheet.querySelectorAll('.pm').forEach(b=>b.onclick=()=>{const k=b.dataset.k; mark(); cset(k,cget(k)+(+b.dataset.d)*cfine(k)); paint(); again();});
     sheet.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>{const k=b.dataset.learn;
-      if(S.learn===k){S.learn=null; again(); return;} if(S.midi[k]!=null){delete S.midi[k]; again(); return;}
-      S.learn=k; again(); setTimeout(()=>{ if(S.learn===k){S.midi[k]=20+ALLKEYS.indexOf(k); S.learn=null; if(wrap.classList.contains('open')) again();} },1600);});
+      if(S.learn===k){S.learn=null; S.learnHint=false; again(); return;} if(S.midi[k]!=null){delete S.midi[k]; again(); return;}
+      S.learn=k; S.learnHint=false; again(); setTimeout(()=>{ if(S.learn===k){S.midi[k]=20+ALLKEYS.indexOf(k); S.learn=null; S.learnHint=false; if(wrap.classList.contains('open')) again();} },1600);});
   }
 
   function setSlot(k,next){
@@ -1002,11 +1021,12 @@ function plugin(el,opt={}){
       dirty(); paint(); cabSheet();});
     wireRows(again);
   }
-  /* One layer: exact steps for its level, its pan and its width. */
+  /* One layer: exact steps for its level, its pan and its width, plus Mute and Solo MIDI learn. */
   function layerSheet(k){
     const again=()=>layerSheet(k), mono=k==='amp'&&!S.ampStereo;
     show(NAME[k]+' layer',`<div class="body"><div class="set"><div class="grp">
         ${prow(k,again)}${prow('pan_'+k,again)}${prow('wid_'+k,again,mono?'The amp runs in mono, so Width does nothing. Choose Stereo in the amp list.':null)}
+        ${midiOnlyRow('mute_'+k,'Mute')}${midiOnlyRow('solo_'+k,'Solo')}
       </div><p class="note">Pan moves the layer left or right. Width makes it narrower or wider. On a mono track, Pan and Width do nothing.</p></div></div>`,
       `<button class="link" data-a="reset">Reset this layer</button>`);
     wireRows(again);
@@ -1021,7 +1041,7 @@ function plugin(el,opt={}){
       <div class="big">${textAt(k,cget(k))}</div>
       <div class="stp"><button class="pm raised" data-k="${k}" data-d="-1" aria-label="A little less">−</button><button class="pm raised" data-k="${k}" data-d="1" aria-label="A little more">+</button></div>
       <button class="link" data-a="reset">Reset to ${textAt(k,cdef(k))}</button>
-      <div class="set wide"><div class="grp"><b>MIDI</b><div class="tg rowk ${learning?'learn':''}"><div><b>${cc!=null?'Linked to CC '+cc:'Not linked'}</b><span>${learning?'Now move a knob or a fader on your controller.':'Link this control to a knob on your controller.'}</span></div>
+      <div class="set wide"><div class="grp"><b>MIDI</b><div class="tg rowk ${learning?'learn':''}"><div><b>${cc!=null?'Linked to CC '+cc:'Not linked'}</b><span>${learning?(S.learnHint?LEARN_HINT:'Now move a knob or a fader on your controller.'):'Link this control to a knob on your controller.'}</span></div>
         <div class="acts"><button class="val raised" data-learn="${k}">${learning?'Cancel':cc!=null?'Clear':'Learn'}</button></div></div></div></div>
     </div></div>`);
     wireRows(again);
@@ -1029,18 +1049,25 @@ function plugin(el,opt={}){
   }
 
   function presets(){
-    const row=(p,i)=>`<div class="tg ${i===S.preset?'rowk learn':'rowk'}"><button class="link" style="text-decoration:none;color:var(--ink)!important;flex:1;text-align:left" data-load="${i}"><b>${i===S.preset?'✓ ':''}${p.name}</b>${S.dirty[p.name]?' <span style="display:inline">Edited</span>':''}</button>${p.own?`<div class="acts"><button class="link" data-ren="${i}">Rename</button><button class="link" data-del="${i}">Delete</button></div>`:''}</div>`;
+    const row=(p,i)=>{
+      if(S.renaming===i) return `<div class="tg rowk"><input class="search inset renbox" type="text" value="${p.name.replace(/"/g,'&quot;')}" aria-label="Preset name"><div class="acts"><button class="val raised" data-rensave="${i}">Save</button><button class="link" data-rencancel="1">Cancel</button></div></div>`;
+      return `<div class="tg ${i===S.preset?'rowk learn':'rowk'}"><button class="link" style="text-decoration:none;color:var(--ink)!important;flex:1;text-align:left" data-load="${i}"><b>${i===S.preset?'✓ ':''}${p.name}</b>${S.dirty[p.name]?' <span style="display:inline">Edited</span>':''}</button>${p.own?`<div class="acts"><button class="link" data-ren="${i}">Rename</button><button class="link" data-del="${i}">Delete</button></div>`:''}</div>`;
+    };
     const own=S.presets.map((p,i)=>[p,i]).filter(x=>x[0].own), fac=S.presets.map((p,i)=>[p,i]).filter(x=>!x[0].own);
     show('Presets',`<div class="body"><div class="set">
       <div class="grp"><b>Yours</b>${own.length?own.map(x=>row(x[0],x[1])).join(''):'<p class="note">You have no presets yet. Tap Save as new to keep the sound you hear now.</p>'}</div>
       <div class="grp"><b>Built in</b>${fac.map(x=>row(x[0],x[1])).join('')}</div>
       <p class="note">A change you make is kept with its preset until you close the project, even when you step to another preset and back. Save keeps it for good. Each of your presets is one file, so you can copy and share it.</p></div></div>`,
       `<button class="val raised" data-a="save">Save</button><button class="val raised" data-a="saveas">Save as new</button><span style="flex:1"></span><button class="link" data-a="folder">Show the preset folder</button>`);
-    sheet.querySelectorAll('[data-load]').forEach(b=>b.onclick=()=>{S.preset=+b.dataset.load; paint(); presets();});
-    sheet.querySelectorAll('[data-ren]').forEach(b=>b.onclick=()=>toast('A box opens where you type the new name.'));
-    sheet.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const i=+b.dataset.del, n=S.presets[i].name; S.presets.splice(i,1); if(S.preset>=i) S.preset=Math.max(0,S.preset-1); paint(); presets(); toast('Deleted "'+n+'". Tap here to bring it back.');});
-    sheet.querySelector('[data-a="save"]').onclick=()=>{save(); presets();};
-    sheet.querySelector('[data-a="saveas"]').onclick=()=>{saveAs(); presets();};
+    sheet.querySelectorAll('[data-load]').forEach(b=>b.onclick=()=>{S.renaming=null; S.preset=+b.dataset.load; paint(); presets();});
+    sheet.querySelectorAll('[data-ren]').forEach(b=>b.onclick=()=>{S.renaming=+b.dataset.ren; presets(); const inp=sheet.querySelector('.renbox'); if(inp){inp.focus(); inp.select();}});
+    sheet.querySelectorAll('[data-rensave]').forEach(b=>b.onclick=()=>{const i=+b.dataset.rensave, inp=sheet.querySelector('.renbox'), nv=(inp?inp.value:'').trim();
+      if(nv){const old=S.presets[i].name; S.presets[i].name=nv; if(S.dirty[old]){S.dirty[nv]=true; delete S.dirty[old];}} S.renaming=null; paint(); presets();});
+    sheet.querySelectorAll('[data-rencancel]').forEach(b=>b.onclick=()=>{S.renaming=null; presets();});
+    sheet.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const i=+b.dataset.del, item=S.presets[i], n=item.name; S.renaming=null; S.presets.splice(i,1); if(S.preset>=i) S.preset=Math.max(0,S.preset-1); paint(); presets();
+      toast('Deleted "'+n+'". Tap here to bring it back.',()=>{S.presets.splice(i,0,item); S.preset=i; paint(); if(wrap.classList.contains('open')) presets();});});
+    sheet.querySelector('[data-a="save"]').onclick=()=>{S.renaming=null; save(); presets();};
+    sheet.querySelector('[data-a="saveas"]').onclick=()=>{S.renaming=null; saveAs(); presets();};
     sheet.querySelector('[data-a="folder"]').onclick=()=>toast('Opens the folder on your disk where the preset files are.');
   }
   function saveAs(){const base=curName().replace(/ \d+$/,''); let n=2; while(S.presets.some(p=>p.name===base+' '+n)) n++;
@@ -1078,6 +1105,7 @@ function plugin(el,opt={}){
       <div class="grp"><b>MIDI control</b>${linked.length?linked.map(k=>`<div class="tg rowk"><div><b>${clabel(k)}</b><span>CC ${S.midi[k]}</span></div><button class="link" data-m="${k}">Clear</button></div>`).join('')+`<button class="link" data-m="*">Clear all</button>`:''}
         <p class="note">${linked.length?'':'Nothing is linked yet. '}To link a tile, press and hold it (or right click it), then tap Learn. To link a mix bar, tap its name. Every control is also a plugin parameter, so your DAW can automate and map it.</p></div>
       <div class="grp"><b>Knobs for your own plugins</b><div class="tg"><span>Amp plugin</span><button class="val raised" data-kn="amp">8 knobs</button></div><div class="tg"><span>Room plugin</span><button class="val raised" data-kn="room">8 knobs</button></div></div>
+      <div class="grp"><b>Plugin folders</b>${S.folders.map((f,i)=>`<div class="tg rowk"><div><b>${f}</b><span>Extra VST3 folder</span></div><button class="link" data-rf="${i}">Remove</button></div>`).join('')}<div class="tg"><span>Add another folder for VST3 plugins</span><button class="val raised" data-af="1">Add a folder</button></div><p class="note">Split Mix looks in the system's usual VST3 folders plus any folders you add here. The next scan checks them too.</p></div>
       <div class="grp"><b>About</b><div class="tg"><span>Version, licenses, updates and support</span><button class="val raised" data-about="1">About Split Mix</button></div></div>
       <p class="note">${lat?`The clean sound waits ${lat} ms so it lines up with the amp. The DAW is told about the delay.`:'The amp adds no delay, so the clean sound plays as is.'}</p>
     </div></div>`);
@@ -1085,6 +1113,8 @@ function plugin(el,opt={}){
     sheet.querySelectorAll('[data-dev]').forEach(b=>b.onclick=()=>toast('Opens the list of choices'));
     sheet.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ if(b.dataset.m==='*') S.midi={}; else delete S.midi[b.dataset.m]; settings();});
     sheet.querySelectorAll('[data-kn]').forEach(b=>b.onclick=()=>knobs(b.dataset.kn));
+    sheet.querySelectorAll('[data-rf]').forEach(b=>b.onclick=()=>{S.folders.splice(+b.dataset.rf,1); settings();});
+    sheet.querySelector('[data-af]').onclick=()=>{S.folders.push('/Users/michael/Plugins/VST3'); settings();};
     sheet.querySelector('[data-about]').onclick=about;
     sheet.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       const key=g.dataset.g, v=+b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
@@ -1313,9 +1343,9 @@ window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
     <li><b>Filter.</b> The Amp and the Room each have one, like a DJ filter. The middle is off, and it starts there. Turn it up for a low cut, from 20 to 500 Hz: in the Amp it sits before the amp, so the amp stays tight and the Clean layer carries the low end. Turn it down for a high cut, from 20 kHz down to 1 kHz: in the Amp it sits after the amp, to tame its fizz. In the Room the whole Filter sits after the room. The tile's name follows its side: Filter, Low cut or High cut.</li>
     <li><b>Input.</b> It trims the sound before the split, so it feeds all three layers. Set it once, so the In meter shows a healthy level. More Input also gives the amp more crunch.</li>
     <li><b>Drive.</b> It pushes only the amp. More Drive gives more crunch, and the clean sound stays as it was.</li>
-    <li><b>Tone.</b> Each panel has one. It makes that layer darker or brighter, after the amp or after the room.</li>
+    <li><b>Tone.</b> The Amp panel has a Tone tile that makes the amp layer darker or brighter after the amp. (Room tone stays a DAW parameter; the Room panel puts Stretch in its tile.)</li>
     <li><b>Cab.</b> A speaker cabinet after the amp: off, one, two or four speakers. Tap it to step. Press and hold it to load your own cab file. Loading your own amp plugin turns Cab off, because most amp plugins have their own. Going back to a built-in amp brings Cab back to what it was. Stepping through the built-in amps never changes Cab.</li>
-    <li><b>Size and Distance.</b> Size sets how long the room rings. It works for the built-in rooms and for a room file. With your own reverb plugin, Size is dim and says "In plugin". Distance moves the microphone away from the amp, and shows as metres and milliseconds.</li>
+    <li><b>Size, Distance and Stretch.</b> Size sets how long the room rings, and Stretch plays the room recording slower or faster (50% to 200%). Both work for the built-in rooms and for a room file. With your own reverb plugin, Size and Stretch are dim and say "In plugin". Distance moves the microphone away from the amp, and shows as metres and milliseconds.</li>
     <li><b>The room hears the amp before the Amp bar</b> (pre-fader). So the Amp bar and Amp Mute do not change the room. The button between the two panels says this, and a tap on it lets the room hear the clean sound too.</li>
     <li><b>Level match.</b> With it on, the bars, Drive, Tone, Cab and the room controls change the sound, not the loudness. The small number beside the switch shows how much it turns the mix up or down. With it off, higher bars and more Drive make a louder mix.</li>
     <li><b>Level match never touches Input or Output.</b> They are plain volume controls, on or off. With both at 0 dB, the plugin is as loud as when it is bypassed, so you can switch it on and off and compare fairly.</li>
@@ -1351,7 +1381,7 @@ window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
     ['Filter','Down cuts the highs, up cuts the lows. The middle is off.',v=>IC.filt(v,R),[.1,.5,.9].map(v=>[v,TM.T.rfilt.text(v)])],
     ['Size','How long the room rings. The tail gets longer.',v=>IC.decay(v,R),pct],
     ['Distance','How far the microphone is from the amp.',v=>IC.dist(v,R),[0,.5,1].map(v=>[v,TM.T.dist.text(v)])],
-    ['Tone','Darker or brighter. The line tips around its middle.',v=>IC.tilt(v,R),tone]]);
+    ['Stretch','Plays the room recording slower or faster, from 50% to 200%.',v=>IC.stretch(v,R),[0,.5,1].map(v=>[v,TM.T.stretch.text(v)])]]);
   TM.barDemo(document.getElementById('bd-l'),'light'); TM.barDemo(document.getElementById('bd-d'),'dark');
 })();
 </script>

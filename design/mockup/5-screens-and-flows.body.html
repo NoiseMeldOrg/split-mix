@@ -26,8 +26,8 @@
   add(mn,'Bypassed','The power button is gray, the bars go pale, and the Out meter shows the sound that comes in.',h=>TM.mount(h,{interactive:true,state:{bypass:true,theme:'dark'}}));
   add(mn,'On a mono track','The In meter shows one bar. Here the amp also runs in stereo, the amp is flipped, and the Room is panned.',h=>TM.mount(h,{interactive:true,state:{chIn:1,ampStereo:true,flip:{amp:true},pan:{room:.3},afilt:.75}}));
   const cells=[
-    ['One layer','Tap the name under a bar. Minus and plus move the level, the pan and the width one exact step. Learn links each one to a knob on your controller.',a=>a.layerSheet('amp'),{state:{pan:{amp:-.2},midi:{amp:21}}}],
-    ['One tile','Press and hold a tile, or right click it.',a=>a.ctlSheet('drive'),{state:{midi:{drive:24}}}],
+    ['One layer','Tap the name under a bar. Minus and plus move the level, the pan and the width one exact step. Learn links each one, plus Mute and Solo, to your controller.',a=>a.layerSheet('amp'),{state:{pan:{amp:-.2},midi:{amp:21,mute_amp:41}}}],
+    ['One tile','Press and hold a tile, or right click it. After 5 seconds of Learn with no MIDI, a hint tells you how to route your controller.',a=>a.ctlSheet('drive'),{state:{learn:'drive',learnHint:true}}],
     ['The cabinet','Press and hold Cab. Pick a built-in cabinet, or load your own cab file.',a=>a.cabSheet(),{state:{cabFile:'my-cab.wav',cabFromFile:true}}],
     ['Choose the amp: built in','At the bottom, choose mono or stereo for the amp.',a=>a.picker('amp',0),{state:{ampStereo:true}}],
     ['Choose a sound: your plugins','A search field and the plugins you used lately come first. A pick loads at once and the sheet stays open, so you can try several.',a=>a.picker('room',1),{state:{slots:{room:{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0}}}}],
@@ -35,7 +35,8 @@
     ['Choose a sound: from a file','Load an amp capture or a room recording from the disk.',a=>a.picker('room',2),{state:{slots:{room:{src:'file',name:'my-room.wav'}}}}],
     ['Knobs for the DAW','Reached from the picker and from Settings. Tap Link, then move a control in the plugin\'s own window.',a=>a.knobs('amp'),{state:{slots:{amp:guitar},links:{amp:['Gain','Bass']}}}],
     ['Presets','Tap the preset name. A dot marks a preset with unsaved changes. Each of your presets is one file that you can copy and share.',a=>a.presets(),{state:{dirty:{'Dry amp only':true},preset:3}}],
-    ['Settings','Window size comes first, because a touch screen needs it most. The bottom fades when more is below.',a=>a.settings(),{state:{midi:{amp:21,drive:24}}}],
+    ['Rename a preset','Tapping Rename turns that row into a name box with Save and Cancel.',a=>a.presets(),{state:{preset:3,renaming:3}}],
+    ['Settings','Window size comes first, because a touch screen needs it most. Scroll down for MIDI control, extra plugin folders and About.',a=>a.settings(),{state:{midi:{amp:21,drive:24,mute_amp:41},folders:['/Users/michael/Plugins/VST3']}}],
     ['Settings in the standalone app','The same sheet, with the sound and MIDI devices at the top.',a=>a.settings(),{standalone:true,state:{theme:'dark'}}],
     ['About','Tap the name split mix, or go through Settings. Check for updates opens the web page. Split Mix never goes online by itself.',a=>a.about(),{state:{theme:'dark'}}],
     ['Licenses and credits','Reached from About.',a=>a.licenses(),{}]
