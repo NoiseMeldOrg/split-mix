@@ -1,0 +1,182 @@
+#pragma once
+
+#include "PluginList.h"
+#include "engine/AmpCurve.h"
+#include "engine/External.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <array>
+#include <atomic>
+
+// One slot's own plugin: the user's amp plugin or reverb plugin (phase 4).
+//
+// Threads:
+// - Loading, saving, the plugin's window and the links happen on the message thread. A plugin is
+//   made, given its settings and prepared there, then handed to the audio thread by a pointer
+//   swap with an "in use" mark (no lock). A plugin the audio thread may still use is never
+//   prepared, released or deleted: it is swapped out first, and a timer deletes it once the audio
+//   thread has let go.
+// - process() runs on the audio thread and never waits.
+// - The amp slot measures its plugin's level curve with a second copy of the plugin, on a worker
+//   thread, so Level match can follow Drive at once (Michael, 2026-12-02).
+
+namespace splitmix::host
+{
+class PluginWindow;
+
+class HostedSlot final : public ExternalProcessor,
+                         private juce::AudioProcessorListener,
+                         private juce::Timer
+{
+public:
+    enum class Status { empty, loading, playing, missing, failed };
+    static constexpr int numKnobs = 8;
+    static constexpr int blockSize = 1024;   // the engine never sends more (Engine::maxChunk)
+
+    // One knob link: which control of the plugin a DAW knob turns. Saved by the plugin's
+    // parameter id, so it survives a new version of the plugin that adds controls.
+    struct Link
+    {
+        juce::String paramId;
+        juce::String name;
+        bool isLinked() const { return paramId.isNotEmpty(); }
+    };
+
+    // `title`: "Amp" or "Room". `measure`: measure the plugin's level curve (the amp slot).
+    HostedSlot (const juce::String& title, bool measure, PluginList&);
+    ~HostedSlot() override;
+
+    // The DAW's eight knobs for this slot ("Amp knob 1" to 8). Set once.
+    void setKnobs (const std::array<juce::RangedAudioParameter*, numKnobs>&);
+
+    // Split Mix's own prepareToPlay and releaseResources, with the DAW's audio stopped.
+    void prepare (double sampleRate, bool nonRealtime);
+    void release();
+
+    // Message thread. Loads a plugin, with its saved settings and links when it comes from a
+    // project. A plugin that stopped the DAW the last time it loaded from a project is not tried
+    // again from a project; a pick in the list always tries.
+    void load (const juce::PluginDescription&, const juce::MemoryBlock& savedState = {},
+               const std::array<Link, numKnobs>& savedLinks = {}, bool fromProject = false);
+    void unload();
+
+    // A project's settings for the plugin already playing here (same plugin): applied to it as
+    // it is, with no reload. Returns false when another plugin plays; then load() it.
+    bool applyState (const juce::PluginDescription&, const juce::MemoryBlock& savedState, const std::array<Link, numKnobs>& savedLinks);
+
+    Status getStatus() const noexcept { return status.load(); }
+    bool isPlaying() const noexcept { return status.load() == Status::playing; }
+    const juce::PluginDescription& getDescription() const noexcept { return description; }
+    juce::String getError() const { return error; }
+    double getLatencyMs() const;
+    double getTailSeconds() const noexcept { return tailSeconds.load(); }
+
+    // Audio thread (read once per block): what the plugin the audio thread uses delays its sound.
+    int getActiveLatency() const noexcept { return activeLatency.load(); }
+
+    // For the project: the plugin's settings. On the message thread they are read fresh; from
+    // another thread, or while it loads, the last copy (or the project's own, for a missing plugin).
+    juce::MemoryBlock getStateForProject();
+
+    // Knob links. Message thread.
+    const std::array<Link, numKnobs>& getLinks() const noexcept { return links; }
+    void startLinking (int knob);   // the next control moved in the plugin's window is linked
+    void cancelLinking();
+    int getLinkingKnob() const noexcept { return linking.load(); }
+    void clearLink (int knob);
+
+    // The plugin's own window.
+    void openWindow();
+    void closeWindow();
+    bool isWindowOpen() const noexcept { return window != nullptr; }
+
+    std::function<void()> onChange;              // status, links or delay changed (message thread)
+    std::function<void (AmpCurve)> onCurve;      // a measured level curve; empty: not measured
+    std::function<void()> onSettingsChanged;     // the user changed the plugin's settings or a link
+
+    // Audio thread: the DAW's position for this block, passed on to the plugin.
+    void setBlockPosition (const juce::Optional<juce::AudioPlayHead::PositionInfo>&) noexcept;
+
+    // ExternalProcessor (audio thread).
+    bool process (juce::AudioBuffer<float>& io, int n, bool mono, int offset) noexcept override;
+
+    // For the tests: the instance that plays now (message thread), and a wait for loads.
+    juce::AudioPluginInstance* getInstance() const noexcept;
+    bool isMeasuring() const noexcept { return measuring.load(); }
+
+private:
+    struct Live;
+    class PlayHead;
+    class Measurer;
+
+    void finishLoad (std::unique_ptr<juce::AudioPluginInstance>, const juce::String& loadError, int generation);
+    void prepareLive (Live&);
+    void install (std::unique_ptr<Live>);
+    void swapOutAndWait (Live&);
+    void sweepRetired();
+    void resolveLinks (Live&);
+    void resolveLink (Live&, int knob);
+    void refreshCache();
+    void setStatus (Status, const juce::String& message = {});
+    void startMeasure();
+    void finishMeasure (AmpCurve, bool ok, bool stale);
+    void changed();
+
+    // juce::AudioProcessorListener: may be called on any thread, so they only set atomics.
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value) override;
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override;
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index) override;
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override {}
+
+    void timerCallback() override;
+
+    juce::File pedalFile() const;
+    bool pedalHas (const juce::String& id) const;
+    void pedalSet (const juce::String& id, bool on) const;
+
+    const juce::String title;
+    const bool measures;
+    PluginList& pluginList;
+    std::shared_ptr<std::atomic<bool>> alive;
+
+    double rate = 0.0;
+    bool offline = false;
+
+    std::atomic<Status> status { Status::empty };
+    juce::PluginDescription description;
+    juce::String error;
+    int loadGeneration = 0;
+    juce::MemoryBlock projectState;     // the saved settings, kept while missing, failed or loading
+    juce::MemoryBlock cachedState;      // the last settings read on the message thread
+    juce::CriticalSection cacheLock;    // guards both, as a save can come from any thread
+    std::atomic<bool> stateDirty { false };
+    std::atomic<double> tailSeconds { 0.0 };
+
+    std::unique_ptr<Live> owned;                 // what `current` points to
+    std::vector<std::unique_ptr<Live>> retired;  // swapped out, deleted once the audio thread let go
+    std::atomic<Live*> current { nullptr };
+    std::atomic<Live*> inUse { nullptr };
+    std::atomic<int> activeLatency { 0 };
+    std::unique_ptr<PlayHead> playHead;
+    Live* heard = nullptr;      // audio thread: the plugin heard last, for a fade-in on a new one
+    float fadeIn = 1.0f;
+
+    std::array<juce::RangedAudioParameter*, numKnobs> knobs {};
+    std::array<Link, numKnobs> links;
+    std::array<std::atomic<int>, numKnobs> linkIndex;          // the plugin's parameter index, or -1
+    std::array<std::atomic<float>, numKnobs> fromPlugin;        // the linked control's newest value
+    std::array<std::atomic<bool>, numKnobs> fromPluginNew;
+    std::atomic<int> linking { -1 }, touchedByGesture { -1 }, touchedByValue { -1 };
+    std::atomic<juce::uint32> lastPluginChange { 0 };
+
+    std::unique_ptr<PluginWindow> window;
+
+    std::unique_ptr<juce::AudioPluginInstance> measureCopy;
+    std::unique_ptr<Measurer> measurer;
+    std::atomic<bool> measuring { false };
+    juce::uint32 measuredAt = 0;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HostedSlot)
+};
+} // namespace splitmix::host

@@ -3,16 +3,23 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "engine/Engine.h"
+#include "engine/UserSounds.h"
+#include "host/HostedSlot.h"
+#include "host/PluginList.h"
+#include "host/Slots.h"
 
 #include <array>
 
 // Split Mix: one sound, played clean, through an amp and through a room.
-// The sound itself is in engine/; this class connects it to the DAW.
-class SplitMixProcessor final : public juce::AudioProcessor
+// The sound itself is in engine/; this class connects it to the DAW. Since phase 4 it also holds
+// the Amp and Room slots: the user's own plugins (host/HostedSlot) and files (engine/UserSounds).
+class SplitMixProcessor final : public juce::AudioProcessor,
+                                public splitmix::host::Slots,
+                                private juce::Timer
 {
 public:
     SplitMixProcessor();
-    ~SplitMixProcessor() override = default;
+    ~SplitMixProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -30,7 +37,8 @@ public:
     bool acceptsMidi() const override { return true; }   // for MIDI learn in phase 5
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 3.0; }   // the longest room rings about 3 s
+    // The longest built-in room rings about 3 s; the user's own plugins add their own tails.
+    double getTailLengthSeconds() const override;
 
     // One program. Presets are Split Mix's own, in phase 5.
     int getNumPrograms() override { return 1; }
@@ -49,7 +57,39 @@ public:
     // The saved state carries this number, so a later version can read an older project.
     // 2 (phase 3b): "Amp low cut" became "Amp filter". An older project's low cut is dropped,
     // and its Amp filter starts in the middle (flat).
-    static constexpr int stateVersion = 2;
+    // 3 (phase 4): the slots (the user's plugins with their settings and knob links, and the
+    // user's files) are saved too, after the XML, as binary parts (see getStateInformation).
+    // An older project loads with built-in slots.
+    static constexpr int stateVersion = 3;
+
+    // Reads a saved project: its XML, and (from phase 4 on) its binary parts. A project from
+    // before phase 4 is JUCE's plain XML block. Returns nullptr when it is neither.
+    static std::unique_ptr<juce::XmlElement> readProject (const void* data, int sizeInBytes,
+                                                          juce::Array<juce::MemoryBlock>* parts = nullptr);
+
+    // Slots (see host/Slots.h). Message thread.
+    Info getSlotInfo (int layer) const override;
+    splitmix::host::PluginList& getPluginList() override { return *pluginList; }
+    void useBuiltIn (int layer) override;
+    void loadPlugin (int layer, const juce::PluginDescription&) override;
+    void loadFile (int layer, const juce::File&) override;
+    void removeFromSlot (int layer) override;
+    void openPluginWindow (int layer) override;
+    void loadCabFile (const juce::File&) override;
+    juce::String getCabFileName() const override;
+    KnobInfo getKnobInfo (int layer, int knob) const override;
+    void startLinking (int layer, int knob) override;
+    void cancelLinking (int layer) override;
+    void clearLink (int layer, int knob) override;
+    juce::String takeSlotMessage() override;
+    int getSlotChangeCount() const override { return slotChanges.load(); }
+
+    // Closes the user's plugin windows (when Split Mix's own window closes).
+    void closePluginWindows();
+
+    // For the tests: the slot of a layer, and whether a file is still being read.
+    splitmix::host::HostedSlot& getHostedSlot (int layer) { return layer == splitmix::amp ? ampSlot : roomSlot; }
+    bool isReadingFile() const noexcept { return filesReading.load() > 0; }
 
     float getLevelMatchDb() const noexcept { return engine.getLevelMatchDb(); }
 
@@ -68,6 +108,37 @@ public:
 
 private:
     static BusesProperties makeBuses();
+
+    // What a slot holds, on the message thread. `files[0]` is the amp's capture, `files[1]` the
+    // room's recording; each keeps its compressed copy for the project.
+    struct SlotFile
+    {
+        std::shared_ptr<const splitmix::UserCapture> capture;
+        std::shared_ptr<const splitmix::UserImpulse> impulse;
+        juce::String name;
+        juce::MemoryBlock packed;   // the file, compressed, as the project keeps it
+        bool reading = false;
+        juce::String problem;
+    };
+
+    static int slotIndex (int layer) noexcept { return layer == splitmix::room ? 1 : 0; }
+    splitmix::host::HostedSlot& slotFor (int layer) { return slotIndex (layer) == 0 ? ampSlot : roomSlot; }
+    const splitmix::host::HostedSlot& slotFor (int layer) const { return slotIndex (layer) == 0 ? ampSlot : roomSlot; }
+
+    void setSource (int layer, splitmix::Source);
+    void updateEngineSlots();
+    void slotChanged();
+    void markProjectChanged();
+    void message (const juce::String&);
+    void cabOffForPlugin();
+    void cabBackFromPlugin();
+    void setFile (int layer, std::shared_ptr<const splitmix::UserCapture>, std::shared_ptr<const splitmix::UserImpulse>,
+                  const juce::String& name, juce::MemoryBlock packed);
+    void setCabFile (std::shared_ptr<const splitmix::UserImpulse>, const juce::String& name, juce::MemoryBlock packed);
+    void readFileInBackground (int layer, const juce::File&, bool cab);
+    void rebuildRecord();
+    void restoreSlots (const juce::XmlElement& slots, const juce::Array<juce::MemoryBlock>& parts);
+    void timerCallback() override;
 
     // The parameters' values, read once per block on the audio thread.
     splitmix::EngineParams readParams() const noexcept;
@@ -105,6 +176,32 @@ private:
     std::array<juce::SmoothedValue<float>, splitmix::numLayers> extraOutputGain;
 
     splitmix::Engine engine;
+
+    // The slots (phase 4). The plugin list is shared by every Split Mix in this DAW.
+    juce::SharedResourcePointer<splitmix::host::PluginList> pluginList;
+    splitmix::host::HostedSlot ampSlot, roomSlot;
+    std::array<splitmix::Source, 2> sources { splitmix::Source::builtIn, splitmix::Source::builtIn };
+    std::array<SlotFile, 2> files;
+    SlotFile cabFile;
+    float cabKeep = -1.0f;   // the Cab a user's amp plugin turned off, to bring back; -1: none
+
+    // Read by the audio thread at the start of each block.
+    std::array<std::atomic<int>, 2> engineSource { 0, 0 };
+    std::array<std::atomic<bool>, 2> slotPlays { true, true };
+    std::atomic<bool> cabFileReady { false };
+
+    // The slots as the project keeps them, rebuilt on the message thread at each change, so a
+    // save from any thread has them (the user's plugins' own settings are added at save time).
+    // A project loaded from another thread keeps its record until the message thread restores it.
+    juce::CriticalSection recordLock;
+    std::unique_ptr<juce::XmlElement> slotsRecord;
+    juce::Array<juce::MemoryBlock> recordParts;
+    bool restorePending = false;
+
+    juce::StringArray messages;
+    std::atomic<int> slotChanges { 0 }, filesReading { 0 };
+    juce::ThreadPool fileReader { juce::ThreadPoolOptions{}.withNumberOfThreads (1) };
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SplitMixProcessor)
 };

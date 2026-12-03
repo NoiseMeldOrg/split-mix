@@ -7,6 +7,7 @@
 // both themes, both styles, and the sizes 75%, 100% and 200%. With "--cost", it times the drawing.
 
 #include "PluginProcessor.h"
+#include "host/PluginList.h"
 #include "Parameters.h"
 #include "engine/FilterMap.h"
 #include "ui/Help.h"
@@ -1198,7 +1199,7 @@ void testOldProject()
     // A project saved before phase 3b: "amp_low_cut", and no filters. Made from today's state.
     juce::MemoryBlock saved;
     proc.getStateInformation (saved);
-    auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
+    auto xml = SplitMixProcessor::readProject (saved.getData(), (int) saved.getSize());
     for (auto* e : { xml->getChildByAttribute ("id", id::ampFilter), xml->getChildByAttribute ("id", id::roomFilter) })
         xml->removeChildElement (e, true);
     auto* old = xml->createNewChildElement ("PARAM");
@@ -1218,7 +1219,7 @@ void testOldProject()
 
     juce::MemoryBlock again;
     proc.getStateInformation (again);
-    const auto resaved = juce::AudioProcessor::getXmlFromBinary (again.getData(), (int) again.getSize());
+    const auto resaved = SplitMixProcessor::readProject (again.getData(), (int) again.getSize());
     check (resaved->getChildByAttribute ("id", "amp_low_cut") == nullptr, "the old Low cut is dropped, so a saved project no longer carries it");
 }
 
@@ -1488,6 +1489,16 @@ int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::StringArray args (argv + 1, argc - 1);
+
+    // The plugin list of these tests: a file of their own, and no folder to look in.
+    {
+        splitmix::host::PluginList::Options o;
+        o.listFile = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("split-mix-ui-tests").getChildFile ("plugins.xml");
+        o.listFile.getParentDirectory().deleteRecursively();
+        o.vst3Folders.add (o.listFile.getParentDirectory().getChildFile ("none"));
+        o.includeAU = false;
+        splitmix::host::PluginList::useOptionsForTests (o);
+    }
 
     testBars();
     testLiveBars();

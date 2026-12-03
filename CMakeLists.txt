@@ -62,9 +62,69 @@ juce_add_plugin(SplitMix
     MICROPHONE_PERMISSION_TEXT "Split Mix plays the sound from your audio interface through its amp and room."
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
+# Split Mix loads the user's own plugins: VST3 on every system, AU on the Mac (phase 4).
+target_compile_definitions(SplitMix PUBLIC JUCE_PLUGINHOST_VST3=1)
+if(APPLE)
+    set_target_properties(SplitMix PROPERTIES JUCE_PLUGINHOST_AU TRUE)
+    target_compile_definitions(SplitMix PUBLIC JUCE_PLUGINHOST_AU=1)
+    target_link_libraries(SplitMix PRIVATE "-framework AudioUnit" "-framework CoreAudioKit")
+endif()
+
+# The plugin scanner: a small program that checks one plugin in a process of its own, so a plugin
+# that crashes or hangs while it is checked never takes the DAW down (tools/scanner/Scanner.cpp).
+# It is copied into each format's bundle below; src/host/PluginList.cpp finds it there.
+juce_add_console_app(SplitMixScanner PRODUCT_NAME "SplitMixScanner")
+target_sources(SplitMixScanner PRIVATE tools/scanner/Scanner.cpp)
+target_compile_definitions(SplitMixScanner PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1
+    $<$<PLATFORM_ID:Darwin>:JUCE_PLUGINHOST_AU=1>)
+target_link_libraries(SplitMixScanner
+    PRIVATE
+        juce::juce_audio_processors_headless
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+if(APPLE)
+    target_link_libraries(SplitMixScanner PRIVATE "-framework AudioUnit")
+endif()
+
 clap_juce_extensions_plugin(TARGET SplitMix
     CLAP_ID "com.noisemeld.splitmix"
     CLAP_FEATURES audio-effect distortion reverb stereo mono)
+
+# Each format carries the scanner: in Contents/Helpers on the Mac, beside the plugin's binary in
+# the VST3 bundle and the LV2 folder elsewhere. A single-file CLAP on Windows and Linux uses the
+# VST3 bundle's copy (PluginList::findHelper).
+function(split_mix_add_scanner format_target)
+    if(NOT TARGET ${format_target})
+        return()
+    endif()
+    if(APPLE)
+        set(dest "$<TARGET_BUNDLE_CONTENT_DIR:${format_target}>/Helpers")
+    else()
+        set(dest "$<TARGET_FILE_DIR:${format_target}>")
+    endif()
+    add_dependencies(${format_target} SplitMixScanner)
+    add_custom_command(TARGET ${format_target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${dest}"
+        COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:SplitMixScanner>" "${dest}/"
+        VERBATIM)
+    # On the Mac the bundle is sealed again (ad hoc), so it stays whole with the helper inside.
+    # The real signing comes in phase 6.
+    if(APPLE)
+        add_custom_command(TARGET ${format_target} POST_BUILD
+            COMMAND codesign --force --sign - "${dest}/$<TARGET_FILE_NAME:SplitMixScanner>"
+            COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:${format_target}>"
+            VERBATIM)
+    endif()
+endfunction()
+
+split_mix_add_scanner(SplitMix_VST3)
+split_mix_add_scanner(SplitMix_AU)
+split_mix_add_scanner(SplitMix_Standalone)
+split_mix_add_scanner(SplitMix_LV2)
+if(APPLE)
+    split_mix_add_scanner(SplitMix_CLAP)
+endif()
 
 juce_add_binary_data(SplitMixAssets
     HEADER_NAME SplitMixAssets.h
@@ -123,6 +183,9 @@ endfunction()
 
 # The plugin's own code: the parameters, the processor and the screen (src/ui).
 set(SPLIT_MIX_PLUGIN_SOURCES
+    src/host/HostedSlot.cpp
+    src/host/PluginList.cpp
+    src/host/PluginWindow.cpp
     src/Parameters.cpp
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
@@ -213,6 +276,78 @@ if(SPLIT_MIX_TESTS)
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
     add_test(NAME ui COMMAND SplitMixUiTests)
+
+    # The screen and the host tests build the plugin's own code, which loads other plugins.
+    function(split_mix_add_hosting target)
+        target_compile_definitions(${target} PRIVATE JUCE_PLUGINHOST_VST3=1 $<$<PLATFORM_ID:Darwin>:JUCE_PLUGINHOST_AU=1>)
+        if(APPLE)
+            target_link_libraries(${target} PRIVATE "-framework AudioUnit" "-framework CoreAudioKit")
+        endif()
+    endfunction()
+    split_mix_add_hosting(SplitMixUiTests)
+
+    # Plugins for the host tests, never shipped and never installed: one with a known delay
+    # (JUCE), and two hand-written VST3 modules that crash or hang the moment they load.
+    juce_add_plugin(SplitMixTestDelay
+        PRODUCT_NAME "Split Mix Test Delay"
+        COMPANY_NAME "Noise Meld"
+        BUNDLE_ID "com.noisemeld.splitmixtestdelay"
+        PLUGIN_MANUFACTURER_CODE Nmld
+        PLUGIN_CODE SmTd
+        FORMATS VST3
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(SplitMixTestDelay PRIVATE tests/plugins/TestDelay.cpp)
+    target_compile_definitions(SplitMixTestDelay PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(SplitMixTestDelay
+        PRIVATE juce::juce_audio_utils
+        PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+    set(SPLIT_MIX_BAD_PLUGINS "${CMAKE_BINARY_DIR}/test-plugins")
+    foreach(kind Crash Hang)
+        set(bad SplitMixTest${kind})
+        add_library(${bad} MODULE tests/plugins/BadModule.cpp)
+        if(kind STREQUAL "Hang")
+            target_compile_definitions(${bad} PRIVATE SPLIT_MIX_TEST_HANG=1)
+        endif()
+        set(bundle "${SPLIT_MIX_BAD_PLUGINS}/Split Mix Test ${kind}.vst3")
+        if(APPLE)
+            set_target_properties(${bad} PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION vst3
+                OUTPUT_NAME "Split Mix Test ${kind}" LIBRARY_OUTPUT_DIRECTORY "${SPLIT_MIX_BAD_PLUGINS}"
+                MACOSX_BUNDLE_GUI_IDENTIFIER "com.noisemeld.splitmixtest${kind}")
+        elseif(WIN32)
+            set_target_properties(${bad} PROPERTIES PREFIX "" SUFFIX ".vst3" OUTPUT_NAME "Split Mix Test ${kind}"
+                LIBRARY_OUTPUT_DIRECTORY "${bundle}/Contents/x86_64-win")
+        else()
+            set_target_properties(${bad} PROPERTIES PREFIX "" SUFFIX ".so" OUTPUT_NAME "Split Mix Test ${kind}"
+                LIBRARY_OUTPUT_DIRECTORY "${bundle}/Contents/x86_64-linux")
+        endif()
+    endforeach()
+
+    # Scanning, loading, timing, saving and knob links with real plugins.
+    juce_add_console_app(SplitMixHostTests PRODUCT_NAME "SplitMixHostTests")
+    target_sources(SplitMixHostTests PRIVATE tests/HostTests.cpp ${SPLIT_MIX_PLUGIN_SOURCES})
+    split_mix_add_engine(SplitMixHostTests)
+    split_mix_add_hosting(SplitMixHostTests)
+    add_dependencies(SplitMixHostTests SplitMixScanner SplitMixTestDelay_VST3 SplitMixTestCrash SplitMixTestHang)
+    target_compile_definitions(SplitMixHostTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0 JUCE_USE_OPUS=0 JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_WINDOWS_MEDIA_FORMAT=0
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JucePlugin_Name="Split Mix"
+        SPLIT_MIX_VERSION_STRING="${SPLIT_MIX_VERSION}"
+        SPLIT_MIX_TEST_SCANNER="$<TARGET_FILE:SplitMixScanner>"
+        SPLIT_MIX_TEST_DELAY_FOLDER="${CMAKE_BINARY_DIR}/SplitMixTestDelay_artefacts/$<CONFIG>/VST3"
+        SPLIT_MIX_TEST_BAD_FOLDER="${SPLIT_MIX_BAD_PLUGINS}"
+        SPLIT_MIX_TEST_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/resources/sounds/test")
+    target_link_libraries(SplitMixHostTests
+        PRIVATE
+            SplitMixAssets
+            juce::juce_audio_utils
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+    add_test(NAME host COMMAND SplitMixHostTests)
 
     # Renders a WAV file through the engine. Used for the aliasing measurement.
     juce_add_console_app(SplitMixRender PRODUCT_NAME "SplitMixRender")

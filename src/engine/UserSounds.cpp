@@ -23,9 +23,11 @@ bool isSlimmable (const nlohmann::json& file)
     const auto layers = config->find ("layers");
     if (layers == config->end() || ! layers->is_array())
         return false;
+    // As NAM itself decides (wavenet/model.cpp): a "slimmable" object with a method. A null is not.
     for (const auto& layer : *layers)
-        if (layer.is_object() && layer.find ("slimmable") != layer.end())
-            return true;
+        if (layer.is_object())
+            if (const auto s = layer.find ("slimmable"); s != layer.end() && s->is_object() && ! s->value ("method", std::string()).empty())
+                return true;
     return false;
 }
 
@@ -65,8 +67,8 @@ std::shared_ptr<const UserCapture> readCapture (const juce::MemoryBlock& file, c
     try
     {
         const auto* text = static_cast<const char*> (file.getData());
-        const auto parsed = nlohmann::json::parse (text, text + file.getSize());
-        const auto arch = parsed.value ("architecture", std::string());
+        const auto parsed = nlohmann::json::parse (text, text + file.getSize(), nullptr, false);
+        const auto arch = parsed.is_object() ? parsed.value ("architecture", std::string()) : std::string();
         if (arch.empty())
         {
             error = "This is not an amp capture (.nam) file.";
