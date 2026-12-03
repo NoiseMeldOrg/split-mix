@@ -193,10 +193,13 @@ public:
                     items.push_back ({ format, id });
         }
 
-        // Plugins that are gone from the disk leave the list.
+        // Plugins that are gone from the disk leave the list, and the skipped note.
         for (const auto& type : owner.known.getTypes())
             if (auto* format = owner.formatFor (type); format == nullptr || ! format->doesPluginStillExist (type))
                 owner.known.removeType (type);
+        for (const auto& id : owner.known.getBlacklistedFiles())
+            if (juce::File::isAbsolutePath (id) && ! juce::File (id).exists())
+                owner.known.removeFromBlacklist (id);
 
         owner.toCheck.store ((int) items.size());
         owner.checked.store (0);

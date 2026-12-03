@@ -226,6 +226,25 @@ void testScan()
         check (again.getSkipped().size() == 2, "\"Look for plugins again\" tries the skipped ones once more, and skips them again");
     }
 
+    // A skipped plugin the user deleted leaves the skipped note at the next check.
+    {
+        auto xml = juce::parseXML (listFile);
+        auto* known = xml != nullptr ? xml->getChildByName ("KNOWNPLUGINS") : nullptr;
+        check (known != nullptr, "the list file has its plugins");
+        if (known != nullptr)
+        {
+            const auto gone = listFile.getParentDirectory().getChildFile ("Gone Plugin.vst3").getFullPathName();
+            known->createNewChildElement ("BLACKLISTED")->setAttribute ("id", gone);
+            xml->writeTo (listFile);
+        }
+        PluginList list (testOptions());
+        check (list.getSkipped().contains ("Gone Plugin"), "a deleted plugin is in the skipped note before the check");
+        list.startScan (false);
+        check (waitFor ([&] { return ! list.isScanning(); }, 30000), "the check finishes");
+        check (! list.getSkipped().contains ("Gone Plugin") && list.getSkipped().size() == 2,
+               "and leaves it after (" + list.getSkipped().joinIntoString (", ") + ")");
+    }
+
     // With no helper, nothing is skipped by mistake, and the list says why.
     {
         auto o = testOptions();
@@ -540,7 +559,7 @@ void testFiles()
 // "--ir-folder <folder>": reads every WAV and AIFF file under a folder as a room recording and as
 // a cab file, and says which ones Split Mix refuses and why. Not part of ctest: for a real
 // collection of impulse responses on this computer.
-int checkImpulseFolder (const juce::File& folder)
+static int checkImpulseFolder (const juce::File& folder)
 {
     int total = 0, roomRefused = 0, cabRefused = 0;
     double slowest = 0.0;
