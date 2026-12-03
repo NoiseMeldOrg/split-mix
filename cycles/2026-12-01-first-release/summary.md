@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 5 building (plan approved 2026-12-03).
-**Next step:** Finish phase 5, run the phase 5 review, and wait for Michael's go. Phase 5b (the A/B crossfader) is next.
+**Status:** Phase 5 done and reviewed (Round 2 Safe), waiting for Michael's go.
+**Next step:** Michael listens to the sound candidates, runs the open Bitwig/Reaper checks, and gives his go. Phase 5b (the A/B crossfader) is next.
 
 ## Goal
 
@@ -16,7 +16,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
    - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - done, go given 2026-12-02 ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
 4. [Your own plugins and files](phases/4-your-own-plugins/) - done, go given 2026-12-02 ([review](phases/4-your-own-plugins/review.md), [plan](phases/4-your-own-plugins/plan.md), [log](phases/4-your-own-plugins/log.md), [pictures](phases/4-your-own-plugins/screenshots/))
-5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - building ([plan](phases/5-presets-midi-settings/plan.md))
+5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - built and reviewed, waiting for go ([plan](phases/5-presets-midi-settings/plan.md), [log](phases/5-presets-midi-settings/log.md), [review](phases/5-presets-midi-settings/review.md), [pictures](phases/5-presets-midi-settings/screenshots/))
    - **5b.** [The A/B crossfader](phases/5b-ab-crossfader/) - not started (added 2026-12-02)
 6. [Installers and release](phases/6-installers-release/) - not started
 
@@ -111,6 +111,11 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## What went wrong
 
+- Phase 5 CI: inheriting from both `juce::AudioProcessor` and `juce::AudioProcessorListener` makes unqualified `ChangeDetails` ambiguous on GCC and MSVC, even though Clang on the Mac accepts it. Qualify `juce::AudioProcessor::ChangeDetails` in both header and source.
+- Phase 5 review: `juce::MidiBuffer::Iterator`'s `meta.getMessage()` allocates heap memory on SysEx messages over 8 bytes. Decode 3-byte CC and Note-On events directly from `meta.data[0..2]` on the audio thread.
+- Phase 5 review: calling `SearchBox::startTyping()` before `addAndMakeVisible()` and `setVisible(true)` silently drops `grabKeyboardFocus()` on Windows, Linux, AU and Standalone. Set a flag on `SheetPage` and call `startTyping()` from `SheetLayer::open()` once attached.
+- Phase 5 review: never capture a raw `SheetPage*` inside an async `FileChooser` callback (use `juce::Component::SafePointer<SheetPage>`), and never hold an in-process `CriticalSection` across an `InterProcessLock` or disk I/O.
+
 - Phase 4 review: a page rebuilt on a timer threw away the search box the user was typing in, and the screen test kept a pointer to the deleted box (CI crashed on Mac, failed on Linux, passed here). Refill a list in place; never rebuild a page that holds a text box in use. Look a widget up again after any tick in a test.
 - Phase 4 review: JUCE's `KnownPluginList` is not safe to read while another thread changes it (`getBlacklistedFiles` returns its live array). Scan into a private list and hand over under one lock.
 - Phase 4 review: a DAW knob snaps to its step (0.1 of 100), so comparing it with a plugin's raw value never matched. Compare with `convertTo0to1 (convertFrom0to1 (v))`. A test whose steps land on the marks hides this.
@@ -163,24 +168,17 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## Open questions
 
-- **For phase 5 (undo):** a tap on Level match changes two DAW parameters (Output, then the switch). It must be one undo step. A DAW that reads automation on Output also overwrites the handed-over gain at once (phase 3b review, finding 14).
 - **The Windows build time:** 15 to 29 minutes in phase 4's later runs (16 minutes in run 47027558245), under the 25-minute goal when the cache is warm.
-
-
+- **Sound candidates audition (waiting on Michael):** 7 real open-licensed rooms (Balance Mastering Hive + Ruhr University Bochum HybridReverb2), 5 CC0 4x12 cabinets (Jester Dyne), and 4 MIT virtual-circuit amp captures plus 3 synthetic cabinets (ToneTinkerer) are catalogued in `design/sound-candidates.md` with proofs in `design/permissions/` and listening WAV/NAM files in `/Volumes/Dock SSD/Source/Repos/NoiseMeldOrg/split-mix-sound-candidates/`. Real hardware `.nam` captures and real 1x12/2x12 cabs remain open gaps for Michael's decision. In-house test sounds remain bundled until Michael says yes to each sound.
+- **Live Bitwig and Reaper checks (waiting on Michael):** Phase 5 installed fresh VST3, AU, CLAP and Standalone builds from `b6114ad` locally, but did not drive Bitwig or Reaper live (no Bitwig MCP bridge in that session). Open checks: Phase 4's two checks (typing during scan finish, dragging a linked knob in Showtime), A/B switch with Showtime + a second amp plugin, save/restart/reload a preset, and MIDI CC/note routing in Bitwig (CLAP/VST3), Reaper (VST3/AU), and Standalone.
+- **The Gumroad page:** Michael makes it (account, listing, price "$0+"). `src/ui/Links.h` points Support to `https://noisemeld.com` until the Gumroad URL is ready.
 - Idea (Michael, 2026-12-02): a third look, Screen with a light Mix panel (`phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`). Not in phase 3b, which ships two looks. It is on the roadmap's "Later" list. Ask Michael which phase gets it.
 - The idea notes for phase 3b are in `design/ideas/2026-12-02-look-ideas/`, a folder of Michael's other thread that is not in git. Leave it untracked unless Michael says otherwise.
 - The screen was used in Bitwig's CLAP in phase 4. Still not seen: the VST3 and AU in a DAW, the space bar after a click in the window, a change of window size in Settings, and Reaper.
 - The microphone question comes back each time the standalone app opens its sound device, in this unsigned build. Check that the signed app of phase 6 asks only once.
 - Real touch is untested: Michael tries the Windows build from GitHub on the Lenovo with a touch monitor (hold a finger still on a bar for two seconds; scroll Settings with a finger that starts on the Window size row; two fingers on two bars).
-- Built-in amp sounds: which captures ship, and who gives permission? Needed by phase 5. Phases 2 to 4 use test sounds made in house. Waiting on Michael.
-- Built-in rooms and cabinets: record our own, or use recordings with an open license? Needed by phase 5. Waiting on Michael.
 - Azure Artifact Signing: Michael opens the Azure account and passes Microsoft's identity check, which takes a few business days. Which business name signs? Start at the beginning of phase 6. Waiting on Michael.
 - Mac signing: which Apple Developer team signs the installer? Needed by phase 6. Waiting on Michael.
-- The Gumroad page: Michael makes it (account, listing, price "$0+"). Phase 5 needs its link for the About box and the README.
 - **For phase 6 (Mac signing):** a scan in Bitwig (2026-12-02) made Blue Cat's Remote Control ask Michael for credentials (most likely its license in the keychain). The keychain remembers an "Always Allow" by the program's signature, and an unsigned helper gets a new one with each build. Check that the signed helper asks once at most.
-- **Left from the phase 4 review (nice-to-have 8):** the second copy of the user's amp plugin, for Level match's curve, is still made on the message thread while a project loads. A heavy plugin then loads twice, and a plugin with a license box may show it twice. Consider making the copy a few seconds after the load.
-- **Idea from Michael's question (2026-12-02):** a folder of capture files to step through with the arrows, like the built-in amps. Not asked for yet; offer it with plugin folders in phase 5.
 - **For phase 6 (Mac signing):** the plugin scanner helper must be signed with the entitlement `com.apple.security.cs.disable-library-validation`. Without it, a notarized helper can load no one else's plugins, and every plugin would be skipped.
-- The repo is private until phase 6, and a private repo has limited build time on GitHub. Only code changes start a build; since phase 3 a full run costs about 5 Mac, 51 Windows and 13 Linux minutes. Watch the minutes. The Windows job keeps no compiled files between runs; fixing that would save most of it.
-
-- MIDI into an effect plugin does not work the same in every DAW. Check what Bitwig, Reaper and Logic need. For the agent in phase 5.
+- The repo is private until phase 6, and a private repo has limited build time on GitHub. Only code changes start a build; watch the minutes.

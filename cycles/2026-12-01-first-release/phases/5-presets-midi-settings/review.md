@@ -124,3 +124,27 @@ Independent review of all Phase 5 commits (`0c620c6..db0c3ad`) against `AGENTS.m
 - **A/B architecture:** Fixed-lifetime `HostedSlot` members avoid lazy `unique_ptr` races; `SlotSwitch` fades smoothly without locks; `Engine`'s `ampPad` and `roomPad` run on every sample (preventing stale delay audio) and trigger `alignGain` dips on pad-only switches.
 - **Safe preset file handling:** Atomic temp-write + byte-count verification + single rename, case-insensitive collision checks across all platforms, reserved Windows device-name checks, and a proper COM `IFileOperation` + `RecycleOnlySink` on Windows to refuse permanent deletion when the Recycle Bin is off.
 - **UI and copy discipline:** Every header and sheet control meets the 44 pt touch target rule; `SearchBox` safely copies `onReturn`/`onEscape` before invoking them; `THIRD_PARTY.md` completeness is guarded automatically in `SplitMixUiTests`; and there are zero en dashes or em dashes across all Phase 5 files.
+
+---
+
+## Round 2
+
+Verified commit `b6114ad` against all 10 must-fix findings, all 9 nice-to-have items, and the `juce-review` checklist.
+
+### Verdict
+
+**Safe (approved).** Every must-fix finding and every nice-to-have item from Round 1 is cleanly fixed with no new regressions, no audio-thread violations, and regression tests covering SysEx zero-allocation, truncated `SMX1` payloads, out-of-range part references, active edited preset reloads, Delete-undo Edited preservation, and non-48 kHz `prepareToPlay()` latency.
+
+### Verification summary
+
+- **Must-fix 1 (`Sheets.cpp:1189-1196`):** `settingsPage` now captures `juce::Component::SafePointer<SheetPage>` in the async `chooseFolder` callback and checks `safePage != nullptr` before setting `wantsRebuild`. Resolved.
+- **Must-fix 2 (`Sheets.cpp:267, 1324, 1633-1638`):** `presetsPage` sets `page->autoStartTyping = true`, and `SheetLayer::open()` calls `page->search->startTyping()` after `addAndMakeVisible (*page)` and `setVisible (true)`, so `grabKeyboardFocus()` succeeds on every platform and format. Resolved.
+- **Must-fix 3 (`Midi.cpp:328-404`, `HostTests.cpp:1147-1159`):** `MidiRouter::processMidi()` decodes 3-byte CC (`0xb0`) and Note-On (`0x90`, vel > 0) directly from `meta.data[0..2]` and skips non-3-byte events (including SysEx) without calling `meta.getMessage()`. Regression test confirms zero allocations with 24-byte SysEx, CCs, and Notes. Resolved.
+- **Must-fix 4 (`Midi.h:133-138`, `Midi.cpp:325-326, 353-358, 390-395, 420-435, 514-529`):** `learningControl` and `learnGen` use acquire/release pairing, and `tick()` validates both `learnedGen == learnGen` and `learnedControl == learningControl` before accepting a captured message. Resolved.
+- **Must-fix 5 (`Midi.h:83-84`, `Midi.cpp:136-290`):** `lock` is never held across `InterProcessLock` or disk I/O (`loadFromDisk()` reads under `fileLock` first then updates under `lock`; writers serialize under `lock` first then write under `fileLock`), `fileLock.enter (2000)` is checked, and `lastPollMs`/`lastMtime` are guarded under `lock`. Resolved.
+- **Must-fix 6 (`PluginProcessor.cpp:552-575, 1761-1799`, `HostTests.cpp:975-999`):** `readProject()` rejects malformed or truncated `SMX1` payloads (bounds-checking `count`, remaining bytes, and part sizes), and `applyPresetPayload()` validates all `<SLOT part>`, `<SLOT statePart>`, and `<CABFILE part>` indices against `parts.size()` before mutating anything. Resolved.
+- **Must-fix 7 (`PluginProcessor.cpp:361-373`, `HostTests.cpp:1016-1022`):** `prepareToPlay()` posts `callAsync` for `updateCaptureLatencies()` when called off the message thread, and re-aligns `engine` immediately if `builtInAmpLatency` or capture latency changed at the new sample rate. Resolved.
+- **Must-fix 8 (`PluginProcessor.h:309`, `PluginProcessor.cpp:646, 667-671, 1819, 1871`):** `restoreGeneration` guards off-message-thread `callAsync(restoreSlots)` so stale state restores can never overwrite a newer project or preset load. Resolved.
+- **Must-fix 9 (`Presets.cpp:571-591`, `HostTests.cpp:1001-1011`):** `Presets::load()` returns early on `targetId == activeId` and erases `editedMemory` on restore so newer live edits are never reverted to an older snapshot. Resolved.
+- **Must-fix 10 (`PluginList.cpp:513-533`):** `removeUserFolder()` preserves cached VST3 plugins still covered by `options.vst3Folders` or default VST3 search paths before pruning. Resolved.
+- **All 9 nice-to-have items & `ChangeDetails` disambiguation:** All verified clean (`HostedSlot::quietKnobSync` + quiet-window guard in `syncKnobsFromPlugin()`, `DeletedBackup::wasActiveEdited`, `hearSide` loading guard, `finishHearSide` release/acquire ordering, `syncKnobsToHost` `lastSent` and `endKnobGestures` guard, Linux `MidiMap::defaultFile()` path alignment, single-pass `MidiMap::rebuildTables()`, `dropFileReads` in `applyHistorySnapshot()`, removed unused `History::recordSlotChange()`, `presetsPage` rename error re-focus, `layerPage` `monoAmp()` rebuild check, dynamic `licensesPage` row heights, `fileChooser.reset()` in `~SplitMixEditor()`, `Button` accessibility `lastClickWasKey`, `design/sound-candidates.md` license clarification, and `juce::AudioProcessor::ChangeDetails` qualification). Zero en dashes or em dashes across all modified files.

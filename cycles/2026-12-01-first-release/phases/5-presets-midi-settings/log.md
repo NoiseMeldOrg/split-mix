@@ -1,0 +1,91 @@
+# Phase 5 log: Presets, MIDI and settings
+
+**Built:** 2026-12-03. Housekeeping `2b25b48`, mockup `b25d9df`, Room stretch `6d86bc9`, A/B sides and state v4 `893a6b9`, undo/presets/MIDI/plugin folders `04c4ab3`, header and sheets `1c33f16`, sound candidates `db0c3ad`, docs `23c803b`, and review fixes plus Windows/Linux build fix in `b6114ad`. The approved plan is `plan.md` in this folder.
+
+## What's new in the plugin
+
+- **Presets.** Tap the preset bar in the header to open the list of your presets and 10 built-in presets, or step through them with the left and right arrows. Save, Save as new, inline Rename, Delete (with a tap-to-bring-it-back toast at the top), and Show the preset folder all work.
+- **Edited dot and safe stepping.** Changing any sound control, slot, or hosted plugin marks the preset Edited. If you step away and step back before closing the project, your edits come back. Bypass, extra outputs and MIDI links stay untouched.
+- **Undo and Redo.** Up to 60 steps per side (A and B each keep their own list). Grouped moves like a tap on Level match or Reset this layer undo in one step. Bypass and knobs turned inside your own plugin's window do not clutter Split Mix's undo list.
+- **A and B compare.** Tap A or B in the header to compare two full rigs. Each side can hold a different amp plugin, room plugin, capture or impulse response. Side B starts as a copy of A the first time you tap B. Both sides stay loaded and aligned to the larger delay, so switching is instant and stays in time.
+- **MIDI learn.** Tap Learn in any tile sheet, layer sheet (including Mute and Solo rows) or Cabinet sheet, then move a controller knob, fader or pad. Continuous controls learn CC only, so synth notes playing on the track never hijack Learn. Mute, Solo and Cab learn CC or notes. Links are shared per computer and survive restarts.
+- **Room stretch.** The Room panel's fourth tile is now Stretch (50% to 200% on a log scale, 100% in the middle), backed by a new DAW parameter, "Room stretch". It slows down or speeds up both built-in rooms and your own room files, and shows "In plugin" when a room plugin is loaded. "Room tone" stays in the DAW parameter list for automation.
+- **Settings.** Added "MIDI control" (clear one link or clear all), "Plugin folders" (add or remove custom VST3 folders), and "About" (version, Support, Check for updates, Licenses).
+- **About and Licenses.** Tapping the Split Mix name in the header or About in Settings opens the About sheet. Licenses lists all 20 third-party parts from `THIRD_PARTY.md` plus the bundled sounds.
+- **Sound candidates ready to audition.** Real open-licensed room recordings (including Balance Mastering's Hive club room and Ruhr University Bochum's HybridReverb2 rooms), CC0 4x12 cabinets (Jester Dyne Productions), and MIT virtual-circuit amp captures and gap-filler cabinets (ToneTinkerer) are catalogued in `design/sound-candidates.md` with saved license proofs in `design/permissions/` and listening files outside git. The in-house test sounds stay bundled until you listen and say yes to each candidate.
+
+## What was built
+
+| Part | Files |
+|---|---|
+| Mockup | `design/mockup/kit.js`, `kit.css`, `3-controls-and-slots.body.html`, `4-daw-midi-gestures.body.html`, `5-screens-and-flows.body.html`, rebuilt `design/mockup/built/*.html`: Stretch tile and icon, Mute/Solo MIDI learn rows, inline preset rename, 5 s Learn hint, Settings "Plugin folders" group. Five mockup shots in `screenshots/mockup-*.png`. |
+| Room stretch | `src/Parameters.*` (`id::roomStretch`, version hint 3, log2 `NormalisableRange`), `tests/parameters.golden.txt` and `tests/au-order.golden.txt` (+1 appended line each), `src/engine/EngineParams.h`, `src/engine/RoomStage.cpp` (12 s cap on stretched source buffer), `src/engine/Engine.cpp` (`IrWorker` tracks `wantedRoomStretch`), `src/ui/Icons.cpp` (`icons::stretch`), `src/ui/Screen.*`, `src/ui/Widgets.cpp`, `src/ui/Help.cpp`. |
+| A/B sides and timing | `src/host/SlotSwitch.*` (new: lock-free 15 ms crossfade wrapper per slot), `src/host/HostedSlot.*` (`setActive`, `syncKnobsToHost`, `quietUntil` / `quietKnobSync`, 2 s deferred curve measurement on project loads), `src/engine/AmpStage.*` (`getBuiltInLatency`, `getCaptureLatencyForRate`), `src/engine/Engine.*` (`ampPad`, `roomPad`, pad-change dip), `src/PluginProcessor.*` (fixed-lifetime `sides[0..1]`, `hearSide`, `finishHearSide`, State version 4 with `<SIDE>` and deduplicated binary parts). |
+| Session, Undo, Presets, MIDI | `src/Session.h` (new screen-to-processor contract), `src/History.*` (new: 60-step per-side undo/redo with real-time-safe listener, 500 ms wheel/key coalesce, grouped actions, full slot snapshots), `src/Presets.*` (new: 10 built-in presets, `.splitmix` SMX1 validation, cross-platform safe name rules, atomic temp-write + verify + rename, platform Trash with Windows `IFileOperation` Recycle Bin guard, delete-undo backup, in-memory edited map), `src/Midi.*` (new: process-wide `MidiMap` with `InterProcessLock`, per-instance `MidiRouter`, zero-allocation raw 3-byte MIDI decode on audio thread, rising-edge button press counters, 30 Hz message-thread gesture driver). |
+| Custom plugin folders | `src/host/PluginList.*`: `<FOLDERS>` persistence in `Split Mix plugins.xml`, scanning default VST3 locations plus user folders, pruning only non-default cached plugins when a custom folder is removed. |
+| Header, sheets, About, Licenses | `src/ui/Links.h` (new: support and release URLs), `src/ui/Licenses.*` (new: 20 third-party parts plus sound credits), `src/ui/Ui.*`, `src/PluginEditor.*` (folder picker, browser launch, safe chooser teardown), `src/ui/Screen.*` (live header preset bar, Undo/Redo, A/B, About trigger, clickable action toast), `src/ui/Sheets.cpp` (presets, about, licenses, Settings MIDI/folders/About, tile/layer/cabinet Learn rows and 5 s hint, `autoStartTyping`), `src/ui/Widgets.*` (`SearchBox` Return/Escape callbacks, accessibility click flag). |
+| Sound research | `design/sound-candidates.md` (new), `design/permissions/` (new: license proofs for Balance Mastering, HybridReverb2, Jester Dyne Emerald & Brutal, ToneTinkerer). Listening folder outside git at `/Volumes/Dock SSD/Source/Repos/NoiseMeldOrg/split-mix-sound-candidates/`. |
+| Tests and docs | `tests/EngineTests.cpp` (`testRoomStretch`, `testPadAlignment`), `tests/HostTests.cpp` (`testSides`, `testUndoRedo`, `testPresets`, `testMidi`, `testPluginFolders`, plus 6 review regression tests), `tests/UiTests.cpp` (header, sheets, MIDI Learn, Settings groups, Stretch tile, `THIRD_PARTY.md` completeness guard), `CMakeLists.txt`, `agent-os/product/tech-stack.md`, `agent-os/product/roadmap.md`, `README.md`. |
+
+## Checks run
+
+| Check | Result |
+|---|---|
+| `ctest --test-dir build` on the Mac | 4 of 4 passed: ParameterListTest (51 parameters, 1 new line appended), EngineTests (97 checks), HostTests (194 checks), UiTests (272 checks, including `THIRD_PARTY.md` 20-part check). Zero compiler warnings. |
+| `scripts/check-local.sh` on `b6114ad` | `pluginval` 1.0.4 strictness 10: VST3 SUCCESS, AU SUCCESS. `auval -v aumf Spmx Nmld`: AU VALIDATION SUCCEEDED. |
+| GitHub Actions CI | Run `47050916462` (`db0c3ad`): Mac passed (6m25s); Windows and Linux caught unqualified `ChangeDetails` ambiguity. Run `47053602685` (`b6114ad`): all three passed green: Mac (5m29s, tests + VST3 pluginval + AU), Linux (20m35s, tests + VST3 pluginval + CLAP clap-validator), Windows (31m4s, tests + VST3 pluginval). |
+| Sound candidates verification | `SplitMixHostTests --ir-folder` on all 15 candidate room and cabinet WAVs: 15 of 15 loaded, 0 refused. All 4 ToneTinkerer `.nam` files verified as standard 48 kHz WaveNet. |
+| Pictures | 5 mockup shots (`screenshots/mockup-*.png`) and 16 plugin shots (`screenshots/plugin/*.png`: main light/dark, presets, preset inline rename, tile Learn, layer MIDI rows, Settings Phase 5, About, Licenses, all in both themes), visually inspected. |
+
+## Decisions the PRD did not settle
+
+These are also in `plan.md` and `summary.md`:
+
+- **Lazy Side B creation:** Side B is created on first tap as a copy of A, so a hosted plugin opens a second instance only when the user actually uses B.
+- **Undo scope:** Covers Split Mix parameters and slot changes, 60 steps per side. Excludes Bypass, extra outputs, MIDI links, settings, preset file actions, and knobs moved inside a hosted plugin's window. Loading a preset or project clears both lists.
+- **Preset scope and location:** Saves both A and B, hosted plugins with settings, and embedded files in `.splitmix` (`SMX1` container with root `SplitMixPreset`). Leaves Bypass, extra outputs and MIDI links alone. Stored in `~/Library/Audio/Presets/Noise Meld/Split Mix` on Mac and `Documents/Noise Meld/Split Mix/Presets` on Windows and Linux.
+- **MIDI Learn rules:** Continuous controls learn CC (0 to 119) only so synth notes on the track cannot hijack Learn. Mute, Solo and Cab learn CC (rising edge >= 64) or Note-On (velocity > 0).
+- **Stretch scale:** 50% to 200% on a log2 scale (`50 * 4^n`) so 100% sits in the middle, matching the mockup.
+- **Support link placeholder:** `src/ui/Links.h` points Support to `https://noisemeld.com` until Michael provides the Gumroad URL.
+- **Real sounds gated on audition:** The in-house test sounds stay bundled until Michael listens to `split-mix-sound-candidates/` and approves each slot (especially real hardware amp captures and 1x12/2x12 cabinets).
+
+## Where the work left the PRD, and why
+
+- **Final sounds stay in audition staging.** The PRD's Phase 5 ends with final sounds bundled, and the approved plan explicitly allowed the rest of Phase 5 to finish with the test sounds while the candidates wait for Michael's ears (`plan.md` line 41). Swapping approved files in is straightforward once Michael picks them.
+- **Live Bitwig and Reaper checks were not run autonomously.** The `bitwig` MCP bridge was not attached in this session, and driving Bitwig via mouse/keyboard automation while Michael may be at the Mac risks taking over his screen. Fresh VST3, AU, CLAP and Standalone builds from `b6114ad` are installed in `~/Library/Audio/Plug-Ins/` and `/Applications/` for Michael to try directly.
+
+## What the next phase needs to know
+
+- **Phase 5b (A/B crossfader):** Both sides already have fixed-lifetime `HostedSlot`s (`sides[0..1]`), aligned `ampPad`/`roomPad` delay pads, and `SlotSwitch` wrappers. For morphing between 0% and 100%, `SlotSwitch` and `Engine` can run both sides concurrently only while the morph parameter is strictly between 0 and 1, keeping zero extra CPU cost at the ends.
+- **Swapping in final sounds:** When Michael approves candidates from `design/sound-candidates.md` (or provides hardware captures/permissions), resample to 48 kHz, trim, level-check, compute `rt60Seconds` with `user::measureRingSeconds()`, place in `resources/sounds/`, update `BuiltInSounds.cpp`, `design/content-permissions.md`, and `src/ui/Licenses.cpp`, re-measure startup curve calibration and aliasing, and re-tune the 10 built-in presets.
+- **Support URL:** Replace `kSupportUrl` in `src/ui/Links.h` once the Gumroad listing is live.
+- **State version:** Now version 4 (`<SIDE>` for the unheard side, shared file parts deduplicated). Older version 3 projects load cleanly as Side A only.
+- **Parameter count:** Now 51 parameters (`room_stretch` added at the end with `phase5Version = 3`). Phase 5b's "A/B morph" goes after it with version hint 4.
+
+## Not checked by the builder
+
+- **Live Bitwig checks (fresh CLAP/VST3/AU installed from `b6114ad`):**
+  1. Phase 4's two open checks: typing in the search box while a quick scan finishes, and dragging a linked control in UADx Showtime's window.
+  2. A/B compare with UADx Showtime on A and another amp plugin on B: switch sides, listen for gaps, verify reported latency stays steady.
+  3. Save a preset, restart Bitwig, and reload it.
+  4. Send MIDI CC and notes from a clip or controller to Split Mix (CLAP and VST3 in Bitwig, VST3 and AU in Reaper, and Standalone) and confirm how each DAW routes MIDI into an audio effect.
+- **Listening to sound candidates:** Open files from `/Volumes/Dock SSD/Source/Repos/NoiseMeldOrg/split-mix-sound-candidates/` (`rooms/`, `cabs/`, `amps/`) via **From a file** and decide which ones to bundle (plus whether to request hardware `.nam` permissions or capture in house).
+- **Windows and Linux in a real DAW**, and **real touch** on the Lenovo.
+
+## Fixed after the review
+
+Independent code review (`review.md`) Round 1 found 10 must-fix bugs and 9 nice-to-have items. All 19 items were fixed in `b6114ad`, along with a `ChangeDetails` qualification fix for GCC/MSVC and a `-Wshadow` cleanup, plus 6 new regression tests in `tests/HostTests.cpp`. Round 2 verified every item and issued **Verdict: Safe (approved)**.
+
+| Finding | What changed |
+|---|---|
+| 1, must-fix: raw `SheetPage*` use-after-free in Settings "Add a folder" async callback | Captured `juce::Component::SafePointer<SheetPage>` in `Sheets.cpp` and checked `safePage != nullptr` before setting `wantsRebuild`. |
+| 2, must-fix: inline preset Rename called `startTyping()` before `page` was attached | Added `SheetPage::autoStartTyping` and started typing in `SheetLayer::open()` after `addAndMakeVisible` and `setVisible(true)`. |
+| 3, must-fix: audio-thread heap allocation on SysEx in `MidiRouter::processMidi()` | Decoded 3-byte CC and Note-On directly from `meta.data[0..2]` and skipped non-3-byte messages without calling `meta.getMessage()`. Added zero-alloc SysEx regression test. |
+| 4, must-fix: memory ordering and cancel/re-arm race in `MidiRouter` Learn | Paired `learningControl` with acquire/release and stamped each Learn arm with `learnGen` + `learnedControl`, verifying both in `tick()`. |
+| 5, must-fix: lock-order inversion and unguarded `lastMtime`/`lastPollMs` in `MidiMap` | Separated `CriticalSection` from `InterProcessLock` and disk I/O (serialize/parse outside the other lock), checked `fileLock.enter(2000)`, and guarded `lastPollMs`/`lastMtime` under `lock`. |
+| 6, must-fix: truncated `SMX1` preset files passed validation and mutated active sound | Added strict bounds checks on `SMX1` part counts/sizes in `readProject()` and validated every `<SLOT part>`, `<SLOT statePart>`, and `<CABFILE part>` index before mutating anything in `applyPresetPayload()`. Added regression tests. |
+| 7, must-fix: stale latency in `prepareToPlay()` and skipped off-thread capture update | Re-synced `engine` when built-in or capture latency changes at a new sample rate, and posted `callAsync` for `updateCaptureLatencies()` when `prepareToPlay()` runs off the message thread. Added 44.1 kHz latency regression test. |
+| 8, must-fix: out-of-order `callAsync` race in off-thread `setStateInformation()` | Added atomic `restoreGeneration` incremented on state/preset loads and checked before applying deferred `restoreSlots()`. |
+| 9, must-fix: clicking already-active edited preset reverted newer edits | `Presets::load()` returns early on `targetId == activeId` and erases restored `editedMemory` entries. Added regression test. |
+| 10, must-fix: removing a custom VST3 folder overlapping a default folder pruned system plugins | `PluginList::removeUserFolder()` checks active default/configured VST3 search paths before pruning cached plugins. |
+| Nice-to-haves 1 to 9 | Fixed all 9: quiet-window knob sync suppression (`HostedSlot::quietKnobSync`), `DeletedBackup::wasActiveEdited` (+ regression test), `hearSide` double-tap guard during async loads, `finishHearSide` release-after-target-swap ordering, `syncKnobsToHost` exact `lastSent` and `endKnobGestures` guard, Linux `MidiMap::defaultFile()` path alignment, single-pass `MidiMap::rebuildTables()`, `dropFileReads` in `applyHistorySnapshot()` + removed unused `History::recordSlotChange()`, and all 6 UI/doc polish items (rename error re-focus, `monoAmp()` rebuild check, measured `licensesPage` row heights, `fileChooser.reset()` in `~SplitMixEditor`, accessibility `lastClickWasKey`, and CC BY-SA 4.0 clarification in `sound-candidates.md`). |
