@@ -23,6 +23,7 @@ Version 1.0 is free and open source. It runs as VST3, AU and CLAP, as LV2 on Lin
 - A paid version. The open source license allows a price. A closed version, with code that is not public, needs a JUCE license first.
 - A plugins page on noisemeld.com, with Split Mix on it (Michael, 2026-12-02). A job for the website repo. Michael's model is Riverflux Audio: a page per plugin whose Download button goes to a free Gumroad listing.
 - A third look: Screen with a light Mix panel, so in the light theme only the display stays dark (Michael's idea, 2026-12-02). The picture is `cycles/2026-12-01-first-release/phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`. Since phase 3b a look is a palette in `src/ui/Theme.cpp` plus a few branches in the `box::` functions, so this is a small job. The mockup comes first.
+- A folder of amp capture files to step through with the arrows, like the built-in amps (Michael, 2026-12-02).
 
 ## Possibly later
 

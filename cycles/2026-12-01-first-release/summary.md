@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 4 done, go given 2026-12-02. Phase 5 is next.
-**Next step:** In a fresh session: "review the newest cycle and start phase 5". Plan it in plan mode with Michael, then build. Phase 5 now includes A and B with different plugins on each side; the crossfader is phase 5b.
+**Status:** Phase 5 building (plan approved 2026-12-03).
+**Next step:** Finish phase 5, run the phase 5 review, and wait for Michael's go. Phase 5b (the A/B crossfader) is next.
 
 ## Goal
 
@@ -16,7 +16,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
    - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - done, go given 2026-12-02 ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
 4. [Your own plugins and files](phases/4-your-own-plugins/) - done, go given 2026-12-02 ([review](phases/4-your-own-plugins/review.md), [plan](phases/4-your-own-plugins/plan.md), [log](phases/4-your-own-plugins/log.md), [pictures](phases/4-your-own-plugins/screenshots/))
-5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
+5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - building ([plan](phases/5-presets-midi-settings/plan.md))
    - **5b.** [The A/B crossfader](phases/5b-ab-crossfader/) - not started (added 2026-12-02)
 6. [Installers and release](phases/6-installers-release/) - not started
 
@@ -104,6 +104,9 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-02 (phase 4 gate): Michael said go on phase 4. He did not report the two optional checks in Bitwig after the review fixes (typing in the search box while the check runs; a drag of a linked control in Showtime's window). Phase 5 can try them early.
 - 2026-12-02 (phase 4 gate): **A and B can hold different amp and room plugins** (Michael asked). Both sides stay loaded, so the switch is instant; only the side heard runs; the DAW gets the larger delay of the two. Built in phase 5 with A and B. **An A/B crossfader** comes in a new **phase 5b** (Michael chose option 1, against putting both in phase 5): one new DAW parameter, "A/B morph"; controls slide, and what cannot slide (two different plugins, built-in amps, cabinets, rooms or files) runs twice and crossfades, only while the fader is between the ends. Mockup first.
 - 2026-12-02: A plugins page on the Noise Meld website, some day (Michael). It is a job for the website repo, on the roadmap's "Later" list.
+- 2026-12-03 (phase 5 plan): Final sounds are real first: the Hive club room from Michael's folder plus open-licensed real amp captures, rooms and cabinets from the web; code-made sounds only fill gaps. The test sounds stay in until Michael listens and says yes to each candidate.
+- 2026-12-03 (phase 5 plan): A folder of capture files to step through with the arrows goes on the roadmap's Later list.
+- 2026-12-03 (phase 5 plan): B is created on first tap as a copy of A. Undo covers Split Mix's own controls and slot changes (one list per side; not knobs inside a hosted plugin's window). Presets save both A and B, plugins and files, and leave Bypass, extra outputs and MIDI links alone (`~/Library/Audio/Presets/Noise Meld/Split Mix` on Mac, `Documents/Noise Meld/Split Mix/Presets` on Windows and Linux, `.splitmix`). Continuous MIDI controls learn CC only; Mute, Solo and Cab learn CC or note. Stretch runs 50% to 200% on a log2 scale with 100% in the middle.
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
