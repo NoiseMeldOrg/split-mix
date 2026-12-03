@@ -69,6 +69,7 @@ public:
 
     // Slots (see host/Slots.h). Message thread.
     Info getSlotInfo (int layer) const override;
+    juce::PluginDescription getPluginDescription (int layer) const override { return slotFor (layer).getDescription(); }
     splitmix::host::PluginList& getPluginList() override { return *pluginList; }
     void useBuiltIn (int layer) override;
     void loadPlugin (int layer, const juce::PluginDescription&) override;

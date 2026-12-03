@@ -201,13 +201,20 @@ MixBars::MixBars (Ui& u)
             auto& params = ui.params();
             const auto area = b.box();
             const auto font = ui.fonts().text (14.0f, 500);
-            const juce::String name (layerNames[k]);
+
+            // With the user's own plugin in its slot, the name is the plugin's, cut short with dots
+            // (phase 4, Michael's choice). The panel title stays Amp or Room, as the DAW's names do.
+            juce::String name (layerNames[k]);
+            if (k != cleanLayer && params.slots != nullptr)
+                if (const auto info = params.slots->getSlotInfo (k);
+                    info.source == Source::plugin && info.status == host::Slots::Status::playing && info.name.isNotEmpty())
+                    name = info.name;
 
             // The name with a small arrow, then the value under it (in a value window in the Screen style).
-            const auto w = textWidth (font, name);
+            const auto w = juce::jmin (80.0f, textWidth (font, name));
             const auto left = area.getCentreX() - (w + 4.0f + 10.0f) * 0.5f;
             const auto top = area.getY() + 1.75f;
-            drawText (g, font, p.ink, name, { left, top, w + 1.0f, 17.5f }, juce::Justification::centredLeft);
+            drawText (g, font, p.ink, name, { left, top, w + 1.0f, 17.5f }, juce::Justification::centredLeft, true);
             icons::line (g, { left + w + 4.0f, top + 3.75f, 10.0f, 10.0f }, icons::Line::down, p.muted);
 
             const bool off = ! params.panelOn (k);
@@ -305,7 +312,7 @@ void MixBars::refresh()
     for (size_t k = 0; k < 3; ++k)
         now << level[k].norm() << "|" << params.pan[k].real() << "|" << (int) params.mute[k].on() << (int) params.solo[k].on() << (int) params.panelOn ((int) k)
             << (int) params.audible ((int) k);
-    now << (int) bypassed;
+    now << (int) bypassed << "|" << (params.slots != nullptr ? params.slots->getSlotChangeCount() : 0);
     static const juce::Identifier shownKey ("shown");
     for (size_t k = 0; k < 3; ++k)
     {

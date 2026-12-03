@@ -30,7 +30,10 @@ SplitMixEditor::SplitMixEditor (SplitMixProcessor& p)
 
 SplitMixEditor::~SplitMixEditor()
 {
+    keyMonitor.stop();
     settings->removeChangeListener (this);
+    // The user's plugin windows close with Split Mix's own (phase 4).
+    splitMix.closePluginWindows();
 }
 
 void SplitMixEditor::parentHierarchyChanged()
@@ -116,4 +119,35 @@ juce::AudioDeviceManager* SplitMixEditor::audioDevices()
         return &holder->deviceManager;
    #endif
     return nullptr;
+}
+
+//==============================================================================
+// The slots (phase 4).
+splitmix::host::Slots& SplitMixEditor::slots()
+{
+    return splitMix;
+}
+
+void SplitMixEditor::chooseFile (const juce::String& title, const juce::String& patterns, std::function<void (const juce::File&)> chosen)
+{
+    // The system's file chooser, from the folder used last time (or the home folder).
+    static juce::File lastFolder = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+    fileChooser = std::make_unique<juce::FileChooser> (title, lastFolder, patterns);
+    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [chosen] (const juce::FileChooser& chooser)
+                              {
+                                  const auto file = chooser.getResult();
+                                  if (! file.existsAsFile())
+                                      return;
+                                  lastFolder = file.getParentDirectory();
+                                  chosen (file);
+                              });
+}
+
+void SplitMixEditor::keysForTyping (juce::Component* target)
+{
+    if (target != nullptr)
+        keyMonitor.start (*this, *target);
+    else
+        keyMonitor.stop();
 }

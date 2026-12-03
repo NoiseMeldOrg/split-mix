@@ -32,6 +32,7 @@ public:
 
     // Finds a button of the open sheet by its text. For the tests.
     Button* findButton (const juce::String& text) const;
+    SearchBox* findSearch() const;
     Segmented* findSegmented (int index) const;
 
     static juce::Rectangle<float> sheetBox() { return { 180.0f, 62.0f, 600.0f, 520.0f }; }

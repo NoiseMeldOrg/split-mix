@@ -77,6 +77,18 @@ struct TestHost final : Host
     float windowScale() const override { return scale; }
     void setWindowScale (float s) override { scale = s; }
     juce::AudioDeviceManager* audioDevices() override { return devices; }
+    splitmix::host::Slots& slots() override { return proc; }
+    // The file chooser: the tests hand over a file in place of the user.
+    void chooseFile (const juce::String& title, const juce::String&, std::function<void (const juce::File&)> chosen) override
+    {
+        askedFor = title;
+        if (fileToGive.existsAsFile())
+            chosen (fileToGive);
+    }
+    void keysForTyping (juce::Component* target) override { typingTarget = target; }
+    juce::File fileToGive;
+    juce::String askedFor;
+    juce::Component* typingTarget = nullptr;
 
     SplitMixProcessor& proc;
     juce::File file;
@@ -263,7 +275,10 @@ struct Rig
             const auto area = list->getViewedComponent()->getLocalArea (&w, w.box().getSmallestIntegerContainer());
             const auto view = list->getViewArea();
             if (! view.reduced (0, 50).contains (area))
+            {
                 list->setViewPosition (0, juce::jmax (0, area.getCentreY() - view.getHeight() / 2));
+                juce::Thread::sleep (120);   // the list comes to rest (a touch while it glides only stops it)
+            }
         }
     }
 
@@ -1010,6 +1025,7 @@ void testSheetsAndSettings()
             }
             const auto moved = list != nullptr ? list->getViewPositionY() - y0 : 0;
             rig.up (start - Pt (0.0f, (float) moved));
+            juce::Thread::sleep (120);   // the list comes to rest (a touch while it glides only stops it)
             return moved;
         };
 
@@ -1301,6 +1317,193 @@ void savePicture (const juce::Image& image, const juce::File& file)
         std::cout << "COULD NOT SAVE " << file.getFullPathName() << "\n";
 }
 
+//==============================================================================
+// The slots (phase 4): the user's plugins and files, the Change list, the knobs and the cab file.
+void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+
+template <typename Condition>
+bool waitUntil (Condition&& condition, int timeoutMs)
+{
+    const auto start = juce::Time::getMillisecondCounter();
+    while (! condition())
+    {
+        if (juce::Time::getMillisecondCounter() - start > (juce::uint32) timeoutMs)
+            return false;
+        pump (20);
+    }
+    return true;
+}
+
+// A scan of the test plugins, once: the Change list then has something to show.
+void scanTestPlugins (SplitMixProcessor& proc)
+{
+    auto& list = proc.getPluginList();
+    if (list.hasScanned())
+        return;
+    list.startScan (false);
+    waitUntil ([&list] { return ! list.isScanning(); }, 60000);
+}
+
+// The centre of a tab of the Change list (0 built in, 1 your plugins, 2 from a file).
+Pt tabAt (int tab) { return { 198.0f + 564.0f * ((float) tab + 0.5f) / 3.0f, 154.0f }; }
+
+const juce::File testSounds (SPLIT_MIX_TEST_SOUNDS);
+
+void testSlots()
+{
+    std::cout << "\nYour own plugins and files\n";
+    Rig r;
+    scanTestPlugins (r.proc);
+    using Status = splitmix::host::Slots::Status;
+    using splitmix::Source;
+
+    // The Change list opens on Built in, and its other tabs work.
+    r.tap ({ nameX, ampPickY });
+    check (r.screen.getSheets().getKind() == Sheet::chooseAmp, "the amp's name opens the Change list");
+    r.tap (tabAt (1));
+    r.screen.tick();
+    auto* row = r.screen.getSheets().findButton ("Split Mix Test Delay");
+    check (row != nullptr, "\"Your plugins\" lists the scanned plugins");
+    check (r.screen.getSheets().findButton ("Split Mix Test Crash") == nullptr, "a plugin that crashed in the scan is not offered");
+    check (r.screen.getSheets().findButton ("Look for plugins again") != nullptr, "\"Look for plugins again\" is at the foot");
+
+    if (row != nullptr)
+    {
+        r.set (id::ampCab, 2.0f);
+        r.tapButton ("Split Mix Test Delay");
+        pump (50);
+        r.screen.tick();
+        const auto info = r.proc.getSlotInfo (splitmix::amp);
+        check (info.source == Source::plugin && info.status == Status::playing, "a tap on a plugin loads it into the Amp slot");
+        check (r.screen.getSheets().isOpen(), "the list stays open, so another plugin can be tried");
+        check (juce::roundToInt (r.value (id::ampCab)) == 0 && r.screen.getMessage().contains ("Cab is now off"), "Cab turns off, and the message says so");
+        check (r.screen.getSheets().findButton ("Knobs for the DAW") != nullptr, "\"Knobs for the DAW\" shows once a plugin is loaded");
+    }
+
+    // The search box: a tap starts typing, the list follows the letters, Escape stops it.
+    if (auto* search = r.screen.getSheets().findSearch())
+    {
+        r.tap (r.screen.getLocalPoint (search, search->box().getCentre()));
+        check (search->isTyping() && r.host.typingTarget == search, "a tap on the search box starts typing, and the host sends it the keys");
+        for (auto c : juce::String ("zzz"))
+            search->keyPressed (juce::KeyPress (c, {}, c));
+        r.screen.tick();
+        check (search->getText() == "zzz" && r.screen.getSheets().findButton ("Split Mix Test Delay") == nullptr, "letters that match nothing empty the list");
+        search->keyPressed (juce::KeyPress (juce::KeyPress::backspaceKey));
+        search->keyPressed (juce::KeyPress (juce::KeyPress::backspaceKey));
+        search->keyPressed (juce::KeyPress (juce::KeyPress::backspaceKey));
+        for (auto c : juce::String ("delay"))
+            search->keyPressed (juce::KeyPress (c, {}, c));
+        r.screen.tick();
+        check (r.screen.getSheets().findButton ("Split Mix Test Delay") != nullptr, "\"delay\" finds the plugin");
+        search->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+        check (! search->isTyping() && r.host.typingTarget == nullptr, "Escape stops the typing, and the keys go back to the DAW");
+        // (A tap anywhere else stops it too. That comes through the desktop's mouse, which these
+        // tests cannot send; it is checked by hand in Bitwig.)
+    }
+    else
+    {
+        check (false, "the plugins tab has a search box");
+    }
+
+    // Knobs for the DAW.
+    r.tapButton ("Knobs for the DAW");
+    check (r.screen.getSheets().getKind() == Sheet::knobs, "\"Knobs for the DAW\" opens the knobs sheet");
+    check (r.screen.getSheets().findButton ("Link knob 8") != nullptr, "it has eight knobs to link");
+    r.tapButton ("Link knob 1");
+    check (r.proc.getKnobInfo (splitmix::amp, 0).linking, "Link waits for a control to move in the plugin's window");
+    r.tapButton ("Link knob 1");
+    check (! r.proc.getKnobInfo (splitmix::amp, 0).linking, "a second tap cancels it");
+    r.tapButton ("Done");
+
+    // The panel: the maker, "Open plugin", no arrows.
+    r.screen.tick();
+    auto* open = r.part ("Open the amp plugin's own window");
+    check (open != nullptr && open->isVisible(), "the panel has \"Open plugin\"");
+    check (r.part ("Previous built-in amp") != nullptr && ! r.part ("Previous built-in amp")->isVisible(), "the arrows hide for the user's plugin");
+
+    // A reverb plugin in the room: Size says "In plugin" and takes no touch.
+    if (const auto d = [&]() -> std::optional<juce::PluginDescription>
+        { for (const auto& e : r.proc.getPluginList().getEffects()) if (e.name == "Split Mix Test Delay") return e; return std::nullopt; }())
+    {
+        r.proc.loadPlugin (splitmix::room, *d);
+        r.screen.tick();
+        auto* size = dynamic_cast<Tile*> (r.part ("Room size"));
+        check (size != nullptr && size->isOff(), "Size says \"In plugin\" for the user's own room plugin");
+    }
+
+    // From a file: the host's file chooser hands over a capture.
+    r.host.fileToGive = testSounds.getChildFile ("test-amp-crunch.nam");
+    r.tap ({ nameX, ampPickY });
+    r.tap (tabAt (2));
+    r.screen.tick();
+    r.tapButton ("Choose an amp capture file");
+    check (r.host.askedFor == "Choose an amp capture file", "the file row asks the host for a file");
+    waitUntil ([&r] { return ! r.proc.isReadingFile(); }, 20000);
+    pump (50);
+    r.screen.tick();
+    check (r.proc.getSlotInfo (splitmix::amp).source == Source::file, "the capture plays in the Amp slot");
+    check (juce::roundToInt (r.value (id::ampCab)) == 2, "leaving the user's plugin brings Cab back to what it was");
+    check (r.screen.getSheets().findButton ("test-amp-crunch.nam") != nullptr, "the file tab shows the file in use");
+    r.tapButton ("Done");
+
+    // The cab file, from the cabinet sheet.
+    r.host.fileToGive = testSounds.getChildFile ("test-cab-1x12.wav");
+    r.screen.openSheet (Sheet::cabinet);
+    r.tapButton ("Choose a cab file");
+    waitUntil ([&r] { return ! r.proc.isReadingFile(); }, 20000);
+    pump (50);
+    r.screen.tick();
+    r.screen.tick();
+    check (juce::roundToInt (r.value (id::ampCab)) == 4, "a cab file becomes Cab \"File\"");
+    check (r.screen.getSheets().findButton ("test-cab-1x12.wav") != nullptr, "the cabinet sheet lists the cab file");
+    r.tapButton ("Done");
+
+    // Remove: empty, and the switch opens the list.
+    r.tap ({ nameX, ampPickY });
+    r.tapButton ("Remove the amp");
+    r.tapButton ("Done");
+    r.screen.tick();
+    check (r.proc.getSlotInfo (splitmix::amp).status == Status::empty, "Remove leaves the Amp slot empty");
+    check (! r.screen.params().panelOn (ampLayer), "an empty slot acts as switched off");
+    r.tap ({ switchX, ampRowY });
+    check (r.screen.getSheets().getKind() == Sheet::chooseAmp, "the switch of an empty panel opens the list");
+    r.tapButton ("Done");
+
+    // Missing: a plugin this computer does not have.
+    juce::PluginDescription gone;
+    gone.name = "Gone Reverb";
+    gone.manufacturerName = "Nobody";
+    gone.pluginFormatName = "VST3";
+    gone.fileOrIdentifier = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Gone Reverb.vst3").getFullPathName();
+    r.proc.loadPlugin (splitmix::room, gone);
+    r.screen.tick();
+    check (r.proc.getSlotInfo (splitmix::room).status == Status::missing, "a missing plugin shows as missing");
+    check (! r.screen.params().panelOn (roomLayer), "and its layer is silent, the rest plays on");
+
+    // Settings: the knobs for both slots.
+    r.tap (gear);
+    check (r.screen.getSheets().findButton ("Amp plugin knobs") != nullptr && r.screen.getSheets().findButton ("Room plugin knobs") != nullptr,
+           "the settings have the knobs for both plugins");
+    r.tapButton ("Done");
+
+    // A touch on a list that still glides after a flick only stops it (phase 3's finding 15).
+    r.tap (gear);
+    if (auto* sw = r.screen.getSheets().findButton ("Amp on outputs 5 and 6"))
+    {
+        auto* list = sw->findParentComponentOfClass<juce::Viewport>();
+        r.showInSheet (*sw);
+        const auto y = list->getViewPositionY();
+        list->setViewPosition (0, y + 6);   // the list glides on
+        r.tap (r.screen.getLocalPoint (sw, sw->box().getCentre()));
+        check (! r.proc.isExtraOutputOn (1), "a tap that stops a gliding list presses nothing");
+        juce::Thread::sleep (120);
+        r.tap (r.screen.getLocalPoint (sw, sw->box().getCentre()));
+        check (r.proc.isExtraOutputOn (1), "once the list rests, the same tap works");
+    }
+    r.tapButton ("Done");
+}
+
 void saveShots (const juce::File& folder)
 {
     folder.createDirectory();
@@ -1430,6 +1633,119 @@ void saveShots (const juce::File& folder)
             r.tapButton ("Done");
             r.host.devices = nullptr;
         }
+
+        // Phase 4: the user's plugins and files.
+        {
+            Rig r;
+            setTheme (r);
+            scanTestPlugins (r.proc);
+            const auto effects = r.proc.getPluginList().getEffects();
+            if (! effects.empty())
+            {
+                const auto testDelay = effects.front();
+
+                // Your plugin in the Amp slot, a room recording in the Room slot, with sound.
+                r.proc.loadPlugin (splitmix::amp, testDelay);
+                r.proc.loadFile (splitmix::room, testSounds.getChildFile ("test-room-hall.wav"));
+                waitUntil ([&r] { return ! r.proc.isReadingFile(); }, 20000);
+                pump (50);
+                r.screen.tick();
+                r.playSound();
+                savePicture (r.picture (1.0f), folder.getChildFile ("slots-plugin-file-" + theme + ".png"));
+
+                // The Change list: your plugins, with the one in use checked.
+                r.tap ({ nameX, ampPickY });
+                r.screen.tick();
+                savePicture (r.picture (1.0f), folder.getChildFile ("sheet-choose-plugins-" + theme + ".png"));
+                if (auto* list = r.screen.getSheets().findButton ("Split Mix Test Delay"))
+                    if (auto* view = list->findParentComponentOfClass<juce::Viewport>())
+                        view->setViewPosition (0, 10000);
+                savePicture (r.picture (1.0f), folder.getChildFile ("sheet-choose-plugins-end-" + theme + ".png"));
+
+                // While Look for plugins again checks them all (the hanging one takes 2 seconds).
+                r.tapButton ("Look for plugins again");
+                pump (300);
+                r.screen.tick();
+                savePicture (r.picture (1.0f), folder.getChildFile ("sheet-choose-scanning-" + theme + ".png"));
+                waitUntil ([&r] { return ! r.proc.getPluginList().isScanning(); }, 30000);
+                r.screen.tick();
+                r.tapButton ("Done");
+
+                // The room's file tab.
+                r.tap ({ nameX, roomPickY });
+                r.screen.tick();
+                savePicture (r.picture (1.0f), folder.getChildFile ("sheet-choose-file-" + theme + ".png"));
+                r.tapButton ("Done");
+
+                // The knobs, with Gain linked and knob 2 waiting for a control.
+                r.proc.startLinking (splitmix::amp, 0);
+                if (auto* plugin = r.proc.getHostedSlot (splitmix::amp).getInstance())
+                    for (auto* p : plugin->getParameters())
+                        if (p->getName (20) == "Gain")
+                        {
+                            p->beginChangeGesture();
+                            p->setValueNotifyingHost (0.62f);
+                            p->endChangeGesture();
+                        }
+                waitUntil ([&r] { return r.proc.getKnobInfo (splitmix::amp, 0).linked; }, 3000);
+                r.proc.startLinking (splitmix::amp, 1);
+                r.screen.openSheet (Sheet::knobs, juce::String (ampLayer));
+                r.screen.tick();
+                savePicture (r.picture (1.0f), folder.getChildFile ("sheet-knobs-" + theme + ".png"));
+                r.proc.cancelLinking (splitmix::amp);
+                r.tapButton ("Done");
+
+                // The cabinet sheet with a cab file.
+                r.host.fileToGive = testSounds.getChildFile ("test-cab-1x12.wav");
+                r.screen.openSheet (Sheet::cabinet);
+                r.tapButton ("Choose a cab file");
+                waitUntil ([&r] { return ! r.proc.isReadingFile(); }, 20000);
+                pump (50);
+                r.screen.tick();
+                r.screen.tick();
+                savePicture (r.picture (1.0f), folder.getChildFile ("sheet-cabinet-file-" + theme + ".png"));
+                r.tapButton ("Done");
+
+                // Settings: the knobs group at the end.
+                r.tap (gear);
+                if (auto* b = r.screen.getSheets().findButton ("Room plugin knobs"))
+                    r.showInSheet (*b);
+                savePicture (r.picture (1.0f), folder.getChildFile ("sheet-settings-knobs-" + theme + ".png"));
+                r.tapButton ("Done");
+            }
+        }
+        {
+            // The other states: an empty Amp slot and a missing room plugin; then a capture file
+            // in the Amp slot, and a plugin that did not load in the Room slot.
+            Rig r;
+            setTheme (r);
+            r.proc.removeFromSlot (splitmix::amp);
+            juce::PluginDescription gone;
+            gone.name = "Gone Reverb";
+            gone.manufacturerName = "Nobody";
+            gone.pluginFormatName = "VST3";
+            gone.fileOrIdentifier = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Gone Reverb.vst3").getFullPathName();
+            r.proc.loadPlugin (splitmix::room, gone);
+            r.screen.tick();
+            r.playSound (40);
+            savePicture (r.picture (1.0f), folder.getChildFile ("slots-empty-missing-" + theme + ".png"));
+
+            r.proc.loadFile (splitmix::amp, testSounds.getChildFile ("test-amp-crunch.nam"));
+            waitUntil ([&r] { return ! r.proc.isReadingFile(); }, 20000);
+            pump (50);
+            const auto effects = r.proc.getPluginList().getEffects();
+            if (! effects.empty())
+            {
+                // A plugin that stopped the DAW the last time it loaded from a project.
+                r.proc.loadPlugin (splitmix::room, effects.front());
+                r.proc.getPluginList().getListFile().getSiblingFile ("Split Mix loading.txt").replaceWithText (effects.front().createIdentifierString());
+                r.proc.getHostedSlot (splitmix::room).load (effects.front(), {}, {}, true);
+            }
+            while (r.proc.takeSlotMessage().isNotEmpty()) {}
+            r.screen.tick();
+            r.playSound (40);
+            savePicture (r.picture (1.0f), folder.getChildFile ("slots-file-failed-" + theme + ".png"));
+        }
     }
 }
 
@@ -1490,13 +1806,16 @@ int main (int argc, char* argv[])
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::StringArray args (argv + 1, argc - 1);
 
-    // The plugin list of these tests: a file of their own, and no folder to look in.
+    // The plugin list of these tests: a file of their own, and the test plugins (tests/plugins).
     {
         splitmix::host::PluginList::Options o;
         o.listFile = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("split-mix-ui-tests").getChildFile ("plugins.xml");
         o.listFile.getParentDirectory().deleteRecursively();
-        o.vst3Folders.add (o.listFile.getParentDirectory().getChildFile ("none"));
+        o.helper = juce::File (SPLIT_MIX_TEST_SCANNER);
+        o.vst3Folders.add (juce::File (SPLIT_MIX_TEST_DELAY_FOLDER));
+        o.vst3Folders.add (juce::File (SPLIT_MIX_TEST_BAD_FOLDER));
         o.includeAU = false;
+        o.timeoutMs = 2000;
         splitmix::host::PluginList::useOptionsForTests (o);
     }
 
@@ -1513,6 +1832,7 @@ int main (int argc, char* argv[])
     testRules();
     testOldProject();
     testExtraOutputs();
+    testSlots();
 
     if (const auto at = args.indexOf ("--shots"); at >= 0 && at + 1 < args.size())
         saveShots (juce::File::getCurrentWorkingDirectory().getChildFile (args[at + 1]));

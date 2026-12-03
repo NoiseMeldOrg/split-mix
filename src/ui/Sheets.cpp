@@ -3,6 +3,7 @@
 #include "Devices.h"
 #include "LocalSettings.h"
 #include "../Parameters.h"
+#include "../host/PluginList.h"
 
 namespace splitmix::ui
 {
@@ -125,11 +126,29 @@ private:
         Body& owner;
     };
 
-    struct View final : juce::Viewport
+    // Remembers when the list last moved, so a touch that lands while it still glides after a
+    // flick only stops it (Widget::touchStarted).
+    struct View final : juce::Viewport, GlidingList
     {
         explicit View (Body& o) : owner (o) {}
-        void visibleAreaChanged (const juce::Rectangle<int>&) override { owner.repaint(); }
+        void visibleAreaChanged (const juce::Rectangle<int>& area) override
+        {
+            if (area.getPosition() != lastPlace)
+            {
+                if (seen)
+                    lastMove = juce::Time::getMillisecondCounter();
+                lastPlace = area.getPosition();
+                seen = true;
+            }
+            owner.repaint();
+        }
+        bool isGliding() const override { return seen && juce::Time::getMillisecondCounter() - lastMove < glideMs; }
+
+        static constexpr juce::uint32 glideMs = 90;
         Body& owner;
+        juce::Point<int> lastPlace;
+        juce::uint32 lastMove = 0;
+        bool seen = false;
     };
 
     Ui& ui;
@@ -209,10 +228,20 @@ public:
     std::function<juce::String()> signature;   // everything the page shows; a change redraws it
     std::function<void()> onSync;              // puts the parameters' values into the page's controls
     bool wantsRebuild = false;
+    juce::String rebuildWith;                  // set: the sheet is built again, with this as its `what`
 
     juce::OwnedArray<Button> buttons;
     juce::OwnedArray<Segmented> segments;
     std::unique_ptr<Body> body;
+    std::unique_ptr<SearchBox> search;
+
+    // The rows of a list that is filled again as the user types: tagged, so they can go.
+    void removeTagged (const juce::Identifier& tag)
+    {
+        for (int i = buttons.size(); --i >= 0;)
+            if (buttons[i]->getProperties().contains (tag))
+                buttons.remove (i);
+    }
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { wantsRebuild = true; }
@@ -364,88 +393,354 @@ std::unique_ptr<SheetPage> tilePage (Ui& ui, const juce::String& paramId)
 //==============================================================================
 // A row of a list: a name, a small note, and a check mark when it is the one in use.
 Button& listRow (SheetPage& page, juce::Component& parent, Ui& ui, juce::Rectangle<float> shape, const juce::String& name,
-                 const juce::String& note, std::function<bool()> isChosen, std::function<juce::Colour()> checkColour)
+                 const juce::String& note, std::function<bool()> isChosen, std::function<juce::Colour()> checkColour,
+                 std::function<juce::String()> right = {})
 {
     auto& b = page.button (parent, name, shape, 16.0f);
-    b.onPaint = [&ui, name, note, isChosen, checkColour] (juce::Graphics& g, const Button& self)
+    b.onPaint = [&ui, name, note, isChosen, checkColour, right] (juce::Graphics& g, const Button& self)
     {
         const auto& p = ui.pal();
         const auto r = self.box();
         const bool chosen = isChosen();
         if (chosen || self.isDown())
             box::raised (g, ui.shadows(), p, r, self.radius, self.isDown());
-        drawText (g, ui.fonts().text (14.0f, 500), p.ink, name, { r.getX() + 14.0f, r.getY() + 6.5f, r.getWidth() - 70.0f, 17.5f }, juce::Justification::centredLeft, true);
-        drawText (g, ui.fonts().text (12.0f), p.muted, note, { r.getX() + 14.0f, r.getY() + 26.0f, r.getWidth() - 70.0f, 15.0f }, juce::Justification::centredLeft, true);
+        const auto side = right ? right() : juce::String();
+        const auto textRight = side.isNotEmpty() ? 150.0f : 70.0f;
+        drawText (g, ui.fonts().text (14.0f, 500), p.ink, name, { r.getX() + 14.0f, r.getY() + 6.5f, r.getWidth() - textRight, 17.5f }, juce::Justification::centredLeft, true);
+        drawText (g, ui.fonts().text (12.0f), p.muted, note, { r.getX() + 14.0f, r.getY() + 26.0f, r.getWidth() - textRight, 15.0f }, juce::Justification::centredLeft, true);
+        if (side.isNotEmpty())
+            drawText (g, ui.fonts().text (12.0f), p.muted, side, { r.getRight() - 136.0f, r.getY(), 90.0f, r.getHeight() }, juce::Justification::centredRight, true);
         if (chosen)
             drawCheck (g, { r.getRight() - 36.0f, r.getY(), 22.0f, r.getHeight() }, checkColour());
     };
     return b;
 }
 
-// The cabinet: the built-in ones. The user's own cab file comes with the user's own plugins.
+// A text link at the foot of a sheet (y 522 on the screen). Returns it, so its click can be set.
+Button& footLink (SheetPage& page, Ui& ui, const juce::String& text, float x)
+{
+    const auto w = textWidth (ui.fonts().text (14.0f), text) + 20.0f;
+    auto& link = page.button (page, text, { x, 460.0f, w, 44.0f }, 12.0f);
+    link.onPaint = [&ui, text] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, text, ui.pal().muted); };
+    return link;
+}
+
+// The same, flush with the sheet's right edge, `fromRight` points in.
+Button& footLinkRight (SheetPage& page, Ui& ui, const juce::String& text, float fromRight = 0.0f)
+{
+    const auto w = textWidth (ui.fonts().text (14.0f), text) + 20.0f;
+    return footLink (page, ui, text, 582.0f - fromRight - w);
+}
+
+// The cabinet: the built-in ones, and the user's own cab file.
 std::unique_ptr<SheetPage> cabinetPage (Ui& ui)
 {
     auto page = std::make_unique<SheetPage> (ui, "Choose the cabinet");
     auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 436.0f));
     auto& inner = body.content();
+    auto& slots = ui.host().slots();
 
+    float y = 6.0f;
     for (int n = 0; n < 4; ++n)
     {
-        auto& row = listRow (*page, inner, ui, { 2.0f, 6.0f + 52.0f * (float) n, 558.0f, 48.0f }, cabName (n), cabNotes[n],
+        auto& row = listRow (*page, inner, ui, { 2.0f, y, 558.0f, 48.0f }, cabName (n), cabNotes[n],
                              [&ui, n] { return ui.params().cab.index() == n; }, [&ui] { return ui.pal().amp; });
         row.onClick = [&ui, n] { ui.params().cab.setReal ((float) n); };
+        y += 52.0f;
     }
 
-    addSteps (*page, inner, ui, id::ampCab, 244.0f);
+    // The user's cab file: chosen like a built-in one, or a new file from the disk.
+    const auto file = slots.getCabFileName();
+    if (file.isNotEmpty())
+    {
+        auto& row = listRow (*page, inner, ui, { 2.0f, y, 558.0f, 48.0f }, file, "Your cab file",
+                             [&ui] { return ui.params().cab.index() == 4; }, [&ui] { return ui.pal().amp; });
+        row.onClick = [&ui] { ui.params().cab.setReal (4.0f); };
+        y += 52.0f;
+    }
+    auto& pick = listRow (*page, inner, ui, { 2.0f, y, 558.0f, 48.0f }, file.isNotEmpty() ? "Choose another cab file" : "Choose a cab file",
+                          "An impulse response of a speaker cabinet, as a .wav file.", [] { return false; }, [&ui] { return ui.pal().amp; });
+    pick.onClick = [&ui]
+    {
+        ui.host().chooseFile ("Choose a cab file", "*.wav;*.aif;*.aiff",
+                              [&ui] (const juce::File& f) { ui.host().slots().loadCabFile (f); });
+    };
+    y += 52.0f;
 
-    body.onPaint = [&ui] (juce::Graphics& g)
+    const auto midiTop = y + 12.0f;
+    addSteps (*page, inner, ui, id::ampCab, midiTop + 22.0f);
+    body.setContentHeight (midiTop + 22.0f + 46.0f + 8.0f);
+
+    body.onPaint = [&ui, midiTop] (juce::Graphics& g)
     {
         const auto& p = ui.pal();
-        drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 6.0f, 222.0f, 200.0f, 15.0f }, juce::Justification::centredLeft);
-        drawRowText (&g, ui, 14.0f, 243.0f, "Cabinet: " + cabName (ui.params().cab.index()), "Steps through the built-in cabinets", 349.6f, p.muted);
+        drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 6.0f, midiTop, 200.0f, 15.0f }, juce::Justification::centredLeft);
+        drawRowText (&g, ui, 14.0f, midiTop + 21.0f, "Cabinet: " + cabName (ui.params().cab.index()), "Steps through the built-in cabinets", 349.6f, p.muted);
     };
 
-    page->signature = [&ui] { return juce::String (ui.params().cab.index()); };
+    page->signature = [&ui, &slots] { return juce::String (ui.params().cab.index()) + slots.getCabFileName(); };
+    page->onSync = [raw = page.get(), &slots, file]
+    {
+        if (slots.getCabFileName() != file)
+            raw->rebuildWith = "x";   // a cab file arrived: show it in the list
+    };
     return page;
 }
 
 //==============================================================================
-// Choose the amp or the room. The built-in sounds only: the user's own plugins and files
-// come later, so those two tabs are drawn dim.
-std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer)
+// Choose the amp or the room: built in, the user's plugins, or a file (phase 4).
+// `what`: the tab ("0", "1" or "2"; empty: the tab of what plays now). A trailing "r" means
+// the page is built again for a change, not opened by the user: it starts no scan.
+std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& what)
 {
     const bool amp = layer == ampLayer;
-    const juce::String what (amp ? "amp" : "room");
-    auto page = std::make_unique<SheetPage> (ui, "Choose the " + what);
+    const juce::String noun (amp ? "amp" : "room");
+    auto page = std::make_unique<SheetPage> (ui, "Choose the " + noun);
+    auto& slots = ui.host().slots();
+    auto& list = slots.getPluginList();
+    auto* raw = page.get();
+    const auto info = slots.getSlotInfo (layer);
+    const auto kind = amp ? Sheet::chooseAmp : Sheet::chooseRoom;
+    juce::ignoreUnused (kind);
+
+    const int tab = what.isNotEmpty() ? juce::jlimit (0, 2, what.substring (0, 1).getIntValue())
+                  : info.source == Source::plugin ? 1 : info.source == Source::file ? 2 : 0;
+    const bool userOpened = ! what.endsWithChar ('r');
 
     auto& tabs = page->segmented (*page, inPage (198.0f, 130.0f, 564.0f, 48.0f), { "Built in", "Your plugins", "From a file" });
-    tabs.setTitle ("Where the " + what + " comes from");
-    tabs.setItemEnabled (1, false);
-    tabs.setItemEnabled (2, false);
+    tabs.setTitle ("Where the " + noun + " comes from");
+    tabs.setSelected (tab);
+    tabs.onChange = [raw] (int i) { raw->rebuildWith = juce::String (i); };
 
     auto& body = page->makeBody (inPage (198.0f, 178.0f, 564.0f, amp ? 280.0f : 336.0f));
     auto& inner = body.content();
-    const auto* sounds = amp ? ampSounds : roomSounds;
-    const auto model = [&ui, amp] () -> Param& { return amp ? ui.params().ampModel : ui.params().roomModel; };
+    const auto checkColour = [&ui, layer] { return ui.pal().layer (layer); };
+    const auto rebuild = [raw, tab] { raw->rebuildWith = juce::String (tab) + "r"; };
 
-    for (int n = 0; n < 6; ++n)
+    bool showingProgress = false;
+
+    // What the body draws besides its buttons: labels and notes, at their places.
+    struct Text { float y; juce::String text; bool label; };
+    auto texts = std::make_shared<std::vector<Text>>();
+
+    if (tab == 0)
     {
-        auto& row = listRow (*page, inner, ui, { 2.0f, 12.0f + 52.0f * (float) n, 543.0f, 48.0f }, sounds[n].name, sounds[n].note,
-                             [model, n] { return model().index() == n; }, [&ui, layer] { return ui.pal().layer (layer); });
-        row.onClick = [&ui, model, amp, n]
+        const auto* sounds = amp ? ampSounds : roomSounds;
+        const auto model = [&ui, amp] () -> Param& { return amp ? ui.params().ampModel : ui.params().roomModel; };
+        for (int n = 0; n < 6; ++n)
         {
-            model().setReal ((float) n);
-            (amp ? ui.params().ampOn : ui.params().roomOn).setOn (true);   // a chosen sound plays
+            auto& row = listRow (*page, inner, ui, { 2.0f, 12.0f + 52.0f * (float) n, 543.0f, 48.0f }, sounds[n].name, sounds[n].note,
+                                 [&slots, layer, model, n] { return slots.getSlotInfo (layer).source == Source::builtIn && model().index() == n; },
+                                 checkColour);
+            row.onClick = [&ui, &slots, layer, model, amp, n, rebuild]
+            {
+                if (slots.getSlotInfo (layer).source != Source::builtIn)
+                    slots.useBuiltIn (layer);
+                model().setReal ((float) n);
+                (amp ? ui.params().ampOn : ui.params().roomOn).setOn (true);   // a chosen sound plays
+                rebuild();
+            };
+        }
+        body.setContentHeight (12.0f + 6.0f * 52.0f - 4.0f + 8.0f);
+    }
+    else if (tab == 1)
+    {
+        // A scan of what is new or changed each time the user opens the tab; the first one
+        // checks everything. Never on its own: pluginval opens the window many times.
+        if (userOpened && ! list.isScanning())
+            list.startScan (false);
+
+        // The progress shows for the first scan and for "Look for plugins again" (an "a" in
+        // `what`). A quick check of what changed keeps the list in view; it is filled again when
+        // the check is done.
+        const bool lookingAgain = what.containsChar ('a');
+        showingProgress = list.isScanning() && (! list.hasScanned() || lookingAgain);
+        if (showingProgress)
+        {
+            body.onPaint = [&ui, &list] (juce::Graphics& g)
+            {
+                const auto& p = ui.pal();
+                const auto done = list.getNumChecked(), total = list.getNumToCheck();
+                const auto note = list.getScanNote();
+                drawText (g, ui.fonts().text (12.0f), p.muted,
+                          note.isNotEmpty() ? note
+                                            : "Looking for the plugins on this computer." + (total > 0 ? " " + juce::String (done) + " of " + juce::String (total) + " checked." : juce::String()),
+                          { 16.0f, 16.0f, 530.0f, 15.0f }, juce::Justification::centredLeft, true);
+                const juce::Rectangle<float> bar (16.0f, 39.0f, 530.0f, 8.0f);
+                box::inset (g, ui.shadows(), p, bar, 4.0f, 1.0f, 2.0f);
+                const auto part = total > 0 ? (float) done / (float) total : 0.0f;
+                g.setColour (p.roomLine);
+                g.fillRoundedRectangle (bar.withWidth (juce::jmax (8.0f, bar.getWidth() * part)), 4.0f);
+                drawParagraph (&g, ui.fonts().text (12.0f), p.muted, "A plugin that crashes while it is checked is skipped, and your DAW stays up.",
+                               { 16.0f, 59.0f, 530.0f, 40.0f }, 15.0f);
+            };
+            page->signature = [&list] { return juce::String (list.getNumChecked()) + "/" + juce::String (list.getNumToCheck()) + list.getScanNote(); };
+            page->onSync = [raw, &list] { if (! list.isScanning()) raw->rebuildWith = "1r"; };
+        }
+        else
+        {
+            page->search = std::make_unique<SearchBox> (ui, "Search your plugins");
+            inner.addAndMakeVisible (*page->search);
+            page->search->place ({ 2.0f, 12.0f, 543.0f, 44.0f });
+
+            // The rows, filled again as the user types.
+            static const juce::Identifier rowTag ("pluginRow");
+            const auto fill = [raw, &ui, &slots, &list, &body, &inner, layer, texts, checkColour, rebuild]
+            {
+                raw->removeTagged (rowTag);
+                texts->clear();
+                const auto query = raw->search->getText().trim().toLowerCase();
+                const auto matches = [&query] (const juce::PluginDescription& d)
+                {
+                    return query.isEmpty() || (d.name + " " + d.manufacturerName).toLowerCase().contains (query);
+                };
+
+                float y = 68.0f;
+                const auto addRows = [&] (const juce::String& label, const std::vector<juce::PluginDescription>& items)
+                {
+                    if (items.empty())
+                        return;
+                    texts->push_back ({ y, label, true });
+                    y += 19.0f;
+                    for (const auto& d : items)
+                    {
+                        const auto idString = d.createIdentifierString();
+                        auto& row = listRow (*raw, inner, ui, { 2.0f, y, 543.0f, 48.0f }, d.name, d.manufacturerName,
+                                             [&slots, layer, idString]
+                                             {
+                                                 const auto i = slots.getSlotInfo (layer);
+                                                 return i.source == Source::plugin && i.status == host::Slots::Status::playing
+                                                     && slots.getPluginDescription (layer).createIdentifierString() == idString;
+                                             },
+                                             checkColour,
+                                             [&slots, layer, idString]
+                                             {
+                                                 const auto i = slots.getSlotInfo (layer);
+                                                 const bool here = i.source == Source::plugin && slots.getPluginDescription (layer).createIdentifierString() == idString;
+                                                 return here && i.latencyMs >= 0.05 ? "adds " + juce::String (i.latencyMs, 1) + " ms" : juce::String();
+                                             });
+                        row.getProperties().set (rowTag, true);
+                        row.onClick = [&slots, layer, d, rebuild] { slots.loadPlugin (layer, d); rebuild(); };
+                        y += 52.0f;
+                    }
+                    y += 8.0f;
+                };
+
+                std::vector<juce::PluginDescription> recent, all;
+                if (query.isEmpty())
+                    for (const auto& d : list.getRecent (layer == ampLayer ? 0 : 1))
+                        recent.push_back (d);
+                for (const auto& d : list.getEffects())
+                    if (matches (d))
+                        all.push_back (d);
+
+                addRows ("Used lately", recent);
+                addRows ("All plugins", all);
+
+                if (all.empty())
+                {
+                    texts->push_back ({ y + 4.0f, query.isNotEmpty() ? juce::String ("No plugin has that name.")
+                                                                      : juce::String ("No effect plugins were found on this computer. "
+                                                                                      "Split Mix loads VST3 plugins, and Audio Units on the Mac."), false });
+                    y += 40.0f;
+                }
+
+                const auto skipped = list.getSkipped();
+                if (query.isEmpty() && ! skipped.isEmpty())
+                {
+                    const auto one = skipped.size() == 1;
+                    texts->push_back ({ y + 4.0f, juce::String (one ? "1 plugin was" : juce::String (skipped.size()) + " plugins were")
+                                                  + " skipped, because " + (one ? "it" : "they") + " crashed while " + (one ? "it was" : "they were")
+                                                  + " checked: " + skipped.joinIntoString (", ") + ". Look for plugins again tries "
+                                                  + (one ? "it" : "them") + " once more.", false });
+                    y += 4.0f + drawParagraph (nullptr, ui.fonts().text (12.0f), ui.pal().muted, texts->back().text, { 0.0f, 0.0f, 515.0f, 400.0f }, 17.4f) + 8.0f;
+                }
+                if (const auto note = list.getScanNote(); note.isNotEmpty())
+                {
+                    texts->push_back ({ y + 4.0f, note, false });
+                    y += 44.0f;
+                }
+
+                body.setContentHeight (y + 8.0f);
+                inner.repaint();
+            };
+            page->search->onChange = fill;
+            fill();
+
+            body.onPaint = [&ui, texts] (juce::Graphics& g)
+            {
+                const auto& p = ui.pal();
+                for (const auto& t : *texts)
+                {
+                    if (t.label)
+                        drawText (g, ui.fonts().text (12.0f), p.muted, t.text, { 16.0f, t.y, 515.0f, 15.0f }, juce::Justification::centredLeft);
+                    else
+                        drawParagraph (&g, ui.fonts().text (12.0f), p.muted, t.text, { 16.0f, t.y, 515.0f, 400.0f }, 17.4f);
+                }
+            };
+            page->signature = [&slots, layer]
+            {
+                const auto i = slots.getSlotInfo (layer);
+                return juce::String ((int) i.source) + juce::String ((int) i.status) + i.name + juce::String (i.latencyMs);
+            };
+            if (list.isScanning())
+                page->onSync = [raw, &list] { if (! list.isScanning()) raw->rebuildWith = "1r"; };
+        }
+    }
+    else
+    {
+        // From a file: the file in use, and a row that opens the system's file chooser.
+        float y = 12.0f;
+        if (info.source == Source::file && info.name.isNotEmpty())
+        {
+            listRow (*page, inner, ui, { 2.0f, y, 558.0f, 48.0f }, info.name,
+                     info.status == host::Slots::Status::playing ? "Loaded from a file" : info.problem,
+                     [&slots, layer] { return slots.getSlotInfo (layer).status == host::Slots::Status::playing; }, checkColour);
+            y += 52.0f;
+        }
+        auto& pick = listRow (*page, inner, ui, { 2.0f, y, 558.0f, 48.0f },
+                              amp ? "Choose an amp capture file" : "Choose a room recording file",
+                              amp ? "A .nam file. Many free ones are shared online." : "An impulse response, as a .wav file.",
+                              [] { return false; }, checkColour);
+        pick.onClick = [&ui, layer, amp]
+        {
+            ui.host().chooseFile (amp ? "Choose an amp capture file" : "Choose a room recording file",
+                                  amp ? "*.nam" : "*.wav;*.aif;*.aiff",
+                                  [&ui, layer] (const juce::File& f) { ui.host().slots().loadFile (layer, f); });
+        };
+        y += 52.0f;
+        body.setContentHeight (y + 8.0f);
+        body.onPaint = [&ui, &slots, layer, y] (juce::Graphics& g)
+        {
+            if (slots.getSlotInfo (layer).loadingFile)
+                drawText (g, ui.fonts().text (12.0f), ui.pal().muted, "Reading the file...", { 16.0f, y + 4.0f, 515.0f, 15.0f }, juce::Justification::centredLeft);
+        };
+        page->signature = [&slots, layer]
+        {
+            const auto i = slots.getSlotInfo (layer);
+            return juce::String ((int) i.source) + juce::String ((int) i.status) + i.name + juce::String ((int) i.loadingFile);
+        };
+        page->onSync = [raw, &slots, layer, shown = info.name + juce::String ((int) info.source)]
+        {
+            const auto i = slots.getSlotInfo (layer);
+            if (i.name + juce::String ((int) i.source) != shown)
+                raw->rebuildWith = "2r";   // a file arrived: show it as the one in use
         };
     }
-    body.setContentHeight (12.0f + 6.0f * 52.0f - 4.0f + 8.0f);
 
+    // The amp only: mono or stereo, at the bottom of every tab.
     if (amp)
     {
         auto& runs = page->segmented (*page, inPage (542.0f, 466.0f, 218.0f, 48.0f), { "Mono", "Stereo" });
         runs.setTitle ("The amp runs in");
         runs.onChange = [&ui] (int i) { ui.params().ampStereo.setOn (i == 1); };
-        page->onSync = [&ui, &runs] { runs.setSelected (ui.params().ampStereo.on() ? 1 : 0); };
+        auto previousSync = page->onSync;
+        page->onSync = [&ui, &runs, previousSync]
+        {
+            runs.setSelected (ui.params().ampStereo.on() ? 1 : 0);
+            if (previousSync)
+                previousSync();
+        };
         page->onPaint = [&ui] (juce::Graphics& g)
         {
             const auto at = inPage (206.0f, 466.3f, 324.0f, 17.5f);
@@ -456,12 +751,118 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer)
         };
     }
 
-    const juce::String removeText ("Remove the " + what);
-    auto& remove = page->button (*page, removeText, { 18.0f, 460.0f, textWidth (ui.fonts().text (14.0f), removeText) + 20.0f, 44.0f }, 12.0f);
-    remove.inert = true;
-    remove.onPaint = [&ui, removeText] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, removeText, ui.pal().dim); };
+    // The foot: Remove, and on the plugins tab, Look for plugins again and Knobs for the DAW.
+    footLink (*page, ui, "Remove the " + noun, 18.0f).onClick = [&slots, layer, rebuild] { slots.removeFromSlot (layer); rebuild(); };
+    const bool hasPlugin = info.source == Source::plugin && info.status == host::Slots::Status::playing;
+    float fromRight = 0.0f;
+    if (hasPlugin)
+    {
+        auto& knobs = footLinkRight (*page, ui, "Knobs for the DAW");
+        knobs.onClick = [&ui, layer] { ui.openSheet (Sheet::knobs, juce::String (layer)); };
+        fromRight = knobs.getShape().getWidth() + 52.0f;
+    }
+    if (tab == 1 && ! showingProgress)
+        footLinkRight (*page, ui, "Look for plugins again", fromRight).onClick = [&list, raw]
+        {
+            list.startScan (true);
+            raw->rebuildWith = "1ar";
+        };
 
-    page->signature = [model] { return juce::String (model().index()); };
+    return page;
+}
+
+//==============================================================================
+// Eight knobs that let the DAW reach inside the user's own plugin (phase 4).
+std::unique_ptr<SheetPage> knobsPage (Ui& ui, int layer)
+{
+    const bool amp = layer == ampLayer;
+    const juce::String title (amp ? "Amp" : "Room");
+    auto page = std::make_unique<SheetPage> (ui, juce::String ("Knobs for the ") + (amp ? "amp" : "room") + " plugin");
+    auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 384.0f));
+    auto& inner = body.content();
+    auto& slots = ui.host().slots();
+    const auto info = slots.getSlotInfo (layer);
+    const bool has = info.source == Source::plugin && info.status == host::Slots::Status::playing;
+    const auto pluginName = info.name;
+
+    const auto intro = has ? "A DAW cannot see inside " + pluginName + ". Link a knob to a control in the plugin, and the DAW can then automate it as \"" + title + " knob 1\" to \"" + title + " knob 8\"."
+                           : "Load your own plugin in the " + title + " panel first. The built-in sounds need no linking, because their controls are already in the DAW.";
+    const auto introHeight = drawParagraph (nullptr, ui.fonts().text (12.0f), ui.pal().muted, intro, { 0.0f, 0.0f, 527.0f, 100.0f }, 17.4f);
+    const auto rowsTop = has ? 2.0f + introHeight + 16.0f : 0.0f;
+
+    if (has)
+    {
+        for (int k = 0; k < 8; ++k)
+        {
+            const auto y = rowsTop + 46.0f * (float) k;
+            auto& link = page->button (inner, "Link knob " + juce::String (k + 1), { 441.0f, y + 1.0f, 96.0f, 44.0f }, 22.0f);
+            link.onPaint = [&ui, &slots, layer, k] (juce::Graphics& g, const Button& self)
+            {
+                look::raisedText (g, ui, self, slots.getKnobInfo (layer, k).linking ? "Cancel" : "Link", ui.fonts().text (14.0f, 500), ui.pal().ink);
+            };
+            link.onClick = [&slots, layer, k]
+            {
+                if (slots.getKnobInfo (layer, k).linking)
+                {
+                    slots.cancelLinking (layer);
+                    return;
+                }
+                slots.startLinking (layer, k);   // then the user moves a control in the plugin's window
+            };
+
+            auto& clear = page->button (inner, "Clear knob " + juce::String (k + 1), { 378.7f, y + 1.0f, 54.3f, 44.0f }, 12.0f);
+            clear.onPaint = [&ui, &slots, layer, k] (juce::Graphics& g, const Button& self)
+            {
+                const auto i = slots.getKnobInfo (layer, k);
+                if (i.linked && ! i.linking)
+                    look::link (g, ui, self, "Clear", ui.pal().muted);
+            };
+            clear.onClick = [&slots, layer, k]
+            {
+                const auto i = slots.getKnobInfo (layer, k);
+                if (i.linked && ! i.linking)
+                    slots.clearLink (layer, k);
+            };
+        }
+        body.setContentHeight (rowsTop + 46.0f * 8.0f + 8.0f);
+        footLink (*page, ui, "Open plugin", 18.0f).onClick = [&slots, layer] { slots.openPluginWindow (layer); };
+    }
+
+    body.onPaint = [&ui, &slots, layer, has, intro, rowsTop, title, pluginName] (juce::Graphics& g)
+    {
+        const auto& p = ui.pal();
+        drawParagraph (&g, ui.fonts().text (12.0f), p.muted, intro, { 8.0f, has ? 2.0f : 14.0f, 527.0f, 100.0f }, 17.4f);
+        if (! has)
+            return;
+        for (int k = 0; k < 8; ++k)
+        {
+            const auto i = slots.getKnobInfo (layer, k);
+            const auto sub = i.linking ? juce::String ("Now move a control in the plugin's window.")
+                           : i.linked  ? "Turns \"" + i.control + "\" in " + pluginName
+                                       : juce::String ("Not linked");
+            drawRowText (&g, ui, 14.0f, rowsTop + 46.0f * (float) k, title + " knob " + juce::String (k + 1), sub, 350.0f,
+                         i.linking ? p.ink : p.muted, i.linking ? 600 : 400);
+        }
+    };
+
+    page->signature = [&slots, layer]
+    {
+        juce::String s;
+        for (int k = 0; k < 8; ++k)
+        {
+            const auto i = slots.getKnobInfo (layer, k);
+            s << (int) i.linked << (int) i.linking << i.control << "|";
+        }
+        return s;
+    };
+    page->onSync = [raw = page.get(), &slots, layer, has]
+    {
+        const auto i = slots.getSlotInfo (layer);
+        if ((i.source == Source::plugin && i.status == host::Slots::Status::playing) != has)
+            raw->rebuildWith = juce::String (layer);
+        for (auto* b : raw->buttons)
+            b->repaint();
+    };
     return page;
 }
 
@@ -597,9 +998,21 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     }
     endGroup();
 
+    label ("Knobs for your own plugins");
+    for (const int layer : { ampLayer, roomLayer })
+    {
+        const juce::String text (layer == ampLayer ? "Amp plugin" : "Room plugin");
+        rowLabels->push_back ({ y, text });
+        auto& b = page->button (inner, text + " knobs", { 441.0f, y + 1.0f, 96.0f, 44.0f }, 22.0f);
+        b.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "8 knobs", ui.fonts().text (14.0f), ui.pal().ink); };
+        b.onClick = [&ui, layer] { ui.openSheet (Sheet::knobs, juce::String (layer)); };
+        y += 46.0f;
+    }
+    endGroup();
+
     const auto delay = host.latencyMs();
-    note (delay > 0.005 ? "The clean sound waits " + juce::String (delay, 1) + " ms so it lines up with the amp. The DAW is told about the delay."
-                        : juce::String ("The amp adds no delay, so the clean sound plays as is."), 0.0f);
+    note (delay > 0.005 ? "The clean sound waits " + juce::String (delay, 1) + " ms so it lines up with the amp and the room. The DAW is told about the delay."
+                        : juce::String ("The amp and the room add no delay, so the clean sound plays as is."), 0.0f);
 
     body.setContentHeight (y + 10.0f);
 
@@ -674,9 +1087,10 @@ void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
         case Sheet::layer:      page = layerPage (ui, juce::jlimit (0, 2, what.getIntValue())); break;
         case Sheet::tile:       page = tilePage (ui, what); break;
         case Sheet::cabinet:    page = cabinetPage (ui); break;
-        case Sheet::chooseAmp:  page = choosePage (ui, ampLayer); break;
-        case Sheet::chooseRoom: page = choosePage (ui, roomLayer); break;
+        case Sheet::chooseAmp:  page = choosePage (ui, ampLayer, what); break;
+        case Sheet::chooseRoom: page = choosePage (ui, roomLayer, what); break;
         case Sheet::settings:   page = settingsPage (ui); break;
+        case Sheet::knobs:      page = knobsPage (ui, what.getIntValue() == roomLayer ? roomLayer : ampLayer); break;
         case Sheet::none:       break;
     }
 
@@ -743,11 +1157,13 @@ void SheetLayer::refresh()
     if (page == nullptr)
         return;
 
-    if (page->wantsRebuild)
+    if (page->wantsRebuild || page->rebuildWith.isNotEmpty())
     {
-        // The sound devices changed: build the page again, at the same scroll place.
+        // The sound devices changed, or the page asked to be built again (a new tab, a scan that
+        // finished, a plugin that loaded): build it again, at the same scroll place.
         const auto scroll = page->body != nullptr ? page->body->getScrollY() : 0;
-        open (kind, what);
+        const auto next = page->rebuildWith.isNotEmpty() ? page->rebuildWith : what;
+        open (kind, next);
         if (page != nullptr && page->body != nullptr)
             page->body->setScrollY (scroll);
         return;
@@ -785,6 +1201,11 @@ Button* SheetLayer::findButton (const juce::String& text) const
             if (b->getName() == text)
                 return b;
     return nullptr;
+}
+
+SearchBox* SheetLayer::findSearch() const
+{
+    return page != nullptr ? page->search.get() : nullptr;
 }
 
 Segmented* SheetLayer::findSegmented (int index) const

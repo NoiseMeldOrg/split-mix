@@ -82,6 +82,7 @@ private:
     juce::String stateSignature() const;
     juce::String unitName (int layer) const;
     juce::String unitNote (int layer) const;
+    void placeUnits();   // the name row of each panel follows what is loaded (phase 4)
 
     juce::AudioProcessorValueTreeState& apvts;
     Host& hostRef;
@@ -108,7 +109,7 @@ private:
     struct Unit
     {
         Unit (Ui&);
-        Button flip, power, previous, name, next;
+        Button flip, power, previous, name, next, open;
     };
     std::array<Unit, 2> units;
     Tile ampFilterTile, driveTile, ampToneTile, cabTile, roomFilterTile, sizeTile, distanceTile, roomToneTile;
@@ -125,7 +126,7 @@ private:
 
     bool helpOn = false;
     Widget* helpTarget = nullptr;
-    juce::String shownSignature, shownMatch, shownGains;
+    juce::String shownSignature, shownMatch, shownGains, shownSlots;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Screen)
 };

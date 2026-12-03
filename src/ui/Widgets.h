@@ -10,6 +10,15 @@
 namespace splitmix::ui
 {
 //==============================================================================
+// A list that knows when it is still gliding after a flick. A touch that lands then only stops
+// it, as on a phone: it never presses the row under the finger (phase 3's review, finding 15).
+struct GlidingList
+{
+    virtual ~GlidingList() = default;
+    virtual bool isGliding() const = 0;
+};
+
+//==============================================================================
 // The base of every part. A part's bounds are bigger than the shape the user sees,
 // because its soft shadow falls outside the shape. Only the shape (plus a small area
 // around a small control) takes a touch.
@@ -59,6 +68,7 @@ private:
     juce::Rectangle<float> shape;
     float slopX = 0.0f, slopY = 0.0f;
     juce::Point<int> listPlaceAtTouch;
+    bool glidingAtTouch = false;
 };
 
 //==============================================================================
@@ -109,6 +119,10 @@ public:
 
     void refresh();            // called by the screen's timer: redraws when the value changed
     void setQuiet (bool);      // its panel is off: drawn dim, and it takes no touch
+    // A note in place of the value ("In plugin": Size with the user's own reverb plugin). The tile
+    // is drawn dim and takes no touch while it has one.
+    void setNote (const juce::String&);
+    bool isOff() const noexcept { return quiet || note.isNotEmpty(); }
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -134,6 +148,7 @@ private:
     int colourLayer;
     float shown = -1.0f;
     bool pressed = false, moved = false, held = false, quiet = false;
+    juce::String note;
     juce::Point<float> start;
     float startValue = 0.0f, wheelSum = 0.0f;
     juce::Time lastTap;
@@ -258,6 +273,49 @@ private:
     std::vector<std::array<float, 3>> history;   // RMS of Clean, Amp, Room as heard, oldest first
     std::array<double, 3> columnPower {};        // the column being filled
     int columnSamples = 0, emptyUpdates = 0, loudColumns = 0;
+};
+
+//==============================================================================
+// A search box: an inset pill with a placeholder, drawn like the mockup's. A tap starts typing;
+// a tap anywhere else, Return, Escape or closing the sheet stops it. It keeps its own text and
+// caret, and it takes keys from the host's key monitor too (Host::keysForTyping), because in
+// VST3 and CLAP on the Mac the window gets no keys of its own (phase 4, Michael's choice).
+class SearchBox final : public Widget,
+                        private juce::Timer
+{
+public:
+    SearchBox (Ui&, juce::String placeholder);
+    ~SearchBox() override;
+
+    const juce::String& getText() const noexcept { return text; }
+    void setText (const juce::String&);
+    std::function<void()> onChange;
+
+    void startTyping();
+    void stopTyping();
+    bool isTyping() const noexcept { return typing; }
+
+    // One key, from JUCE or from the host's key monitor. Returns true when it was used.
+    bool type (const juce::KeyPress&);
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void focusLost (FocusChangeType) override;
+
+private:
+    void timerCallback() override;
+    void globalMouseDown (const juce::MouseEvent&);
+
+    struct Outside final : juce::MouseListener
+    {
+        explicit Outside (SearchBox& o) : owner (o) {}
+        void mouseDown (const juce::MouseEvent& e) override { owner.globalMouseDown (e); }
+        SearchBox& owner;
+    } outside { *this };
+
+    juce::String placeholder, text;
+    bool typing = false, caretOn = false;
 };
 
 //==============================================================================

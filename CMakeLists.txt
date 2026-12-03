@@ -193,6 +193,8 @@ set(SPLIT_MIX_PLUGIN_SOURCES
     src/ui/Devices.cpp
     src/ui/Help.cpp
     src/ui/Icons.cpp
+    src/ui/KeyMonitor.cpp
+    $<$<PLATFORM_ID:Darwin>:${CMAKE_CURRENT_SOURCE_DIR}/src/ui/KeyMonitor_mac.mm>
     src/ui/LocalSettings.cpp
     src/ui/MixBars.cpp
     src/ui/Screen.cpp
@@ -348,6 +350,14 @@ if(SPLIT_MIX_TESTS)
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
     add_test(NAME host COMMAND SplitMixHostTests)
+
+    # The screen tests load the test plugins and files too, for the slots' states and pictures.
+    add_dependencies(SplitMixUiTests SplitMixScanner SplitMixTestDelay_VST3 SplitMixTestCrash SplitMixTestHang)
+    target_compile_definitions(SplitMixUiTests PRIVATE
+        SPLIT_MIX_TEST_SCANNER="$<TARGET_FILE:SplitMixScanner>"
+        SPLIT_MIX_TEST_DELAY_FOLDER="${CMAKE_BINARY_DIR}/SplitMixTestDelay_artefacts/$<CONFIG>/VST3"
+        SPLIT_MIX_TEST_BAD_FOLDER="${SPLIT_MIX_BAD_PLUGINS}"
+        SPLIT_MIX_TEST_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/resources/sounds/test")
 
     # Renders a WAV file through the engine. Used for the aliasing measurement.
     juce_add_console_app(SplitMixRender PRODUCT_NAME "SplitMixRender")

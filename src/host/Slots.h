@@ -29,6 +29,8 @@ public:
         bool loadingFile = false;           // a file is being read for this slot
     };
     virtual Info getSlotInfo (int layer) const = 0;
+    // The user's plugin in a slot (or the one a project named, when it is missing).
+    virtual juce::PluginDescription getPluginDescription (int layer) const = 0;
 
     virtual PluginList& getPluginList() = 0;
 

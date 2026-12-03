@@ -143,7 +143,7 @@ private:
 };
 
 //==============================================================================
-Screen::Unit::Unit (Ui& u) : flip (u), power (u), previous (u), name (u), next (u) {}
+Screen::Unit::Unit (Ui& u) : flip (u), power (u), previous (u), name (u), next (u), open (u) {}
 
 Screen::Screen (juce::AudioProcessorValueTreeState& s, Host& h)
     : apvts (s), hostRef (h), paramSet (s),
@@ -162,6 +162,7 @@ Screen::Screen (juce::AudioProcessorValueTreeState& s, Host& h)
       roomToneTile (*this, id::roomTone, 44.0f, roomLayer),
       feedButton (*this), matchButton (*this), bars (*this), sheets (*this)
 {
+    paramSet.slots = &hostRef.slots();
     setSize (width, height);
     setOpaque (true);
 
@@ -400,12 +401,18 @@ void Screen::build()
         unit.power.helpKey = "pwr_" + what;
         unit.power.setSlop (6.0f, 7.0f);
         unit.power.setTitle ("Turn the " + what + " on or off");
-        unit.power.onPaint = [this, on, layer] (juce::Graphics& g, const Button& self)
+        unit.power.onPaint = [this, layer] (juce::Graphics& g, const Button& self)
         {
-            box::toggle (g, shadowCache, pal(), self.box(), on().on(), pal().layer (layer));
+            box::toggle (g, shadowCache, pal(), self.box(), paramSet.panelOn (layer), pal().layer (layer));
         };
-        unit.power.onClick = [this, on, u]
+        unit.power.onClick = [this, on, u, layer]
         {
+            // Nothing plays in the slot: the switch opens the list instead.
+            if (! paramSet.slotPlays (layer))
+            {
+                openSheet (u == 0 ? Sheet::chooseAmp : Sheet::chooseRoom);
+                return;
+            }
             on().toggle();
             const bool nowOn = on().on();
             toast (u == 0 ? (nowOn ? "The amp is on." : "The amp is off. The room now hears the clean sound.")
@@ -442,17 +449,33 @@ void Screen::build()
         {
             const auto b = self.box();
             box::raised (g, shadowCache, pal(), b, self.radius, self.isDown());
-            const auto font = fontSet.text (14.0f, 500);
+            using Status = host::Slots::Status;
+            const auto status = hostRef.slots().getSlotInfo (layer).status;
+            const bool empty = status == Status::empty, warn = status == Status::missing || status == Status::failed;
+            // Empty: what to do, in plain gray. Missing or not loaded: the name in the warning red.
+            const auto font = fontSet.text (14.0f, empty ? 400 : 500);
             const auto name = unitName (layer);
             const auto w = juce::jmin (textWidth (font, name) + 1.0f, b.getWidth() - 28.0f - 19.0f);
             const auto left = b.getCentreX() - (w + 7.0f + 12.0f) * 0.5f;
-            drawText (g, font, on().on() ? pal().ink : pal().muted, name, { left, b.getY(), w, b.getHeight() }, juce::Justification::centredLeft, true);
+            const auto colour = warn ? pal().red : empty || ! on().on() ? pal().muted : pal().ink;
+            drawText (g, font, colour, name, { left, b.getY(), w, b.getHeight() }, juce::Justification::centredLeft, true);
             icons::line (g, { left + w + 7.0f, b.getCentreY() - 6.0f, 12.0f, 12.0f }, icons::Line::down, pal().muted);
         };
         unit.name.onClick = [this, u] { openSheet (u == 0 ? Sheet::chooseAmp : Sheet::chooseRoom); };
         addAndMakeVisible (unit.name);
 
         stepButton (unit.next, 1);
+
+        // The user's own plugin: its own window.
+        unit.open.radius = 22.0f;
+        unit.open.helpKey = "open";
+        unit.open.setTitle ("Open the " + what + " plugin's own window");
+        unit.open.onPaint = [this] (juce::Graphics& g, const Button& self)
+        {
+            look::raisedText (g, *this, self, "Open plugin", fontSet.text (14.0f, 500), pal().ink);
+        };
+        unit.open.onClick = [this, layer] { hostRef.slots().openPluginWindow (layer); };
+        addChildComponent (unit.open);
 
         if (u == 0)
         {
@@ -599,10 +622,8 @@ void Screen::layout()
         const auto y = unitTop[u];
         unit.flip.place ({ 355.6f, y + 9.0f, 45.4f, 32.0f });
         unit.power.place ({ 411.0f, y + 10.0f, 54.0f, 30.0f });
-        unit.previous.place ({ 153.0f, y + 47.0f, 44.0f, 44.0f });
-        unit.name.place ({ 203.0f, y + 47.0f, 212.0f, 44.0f });
-        unit.next.place ({ 421.0f, y + 47.0f, 44.0f, 44.0f });
     }
+    placeUnits();
 
     int i = 0;
     for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
@@ -620,17 +641,75 @@ void Screen::layout()
 }
 
 //==============================================================================
+// The name row of a panel, as in the mockup's seven states: the arrows only for the built-in
+// sounds, "Open plugin" only for the user's plugin, and the name wide for the rest.
+void Screen::placeUnits()
+{
+    using Status = host::Slots::Status;
+    for (int u = 0; u < 2; ++u)
+    {
+        auto& unit = units[(size_t) u];
+        const auto y = unitTop[u];
+        const auto info = hostRef.slots().getSlotInfo (layerOfUnit (u));
+        const bool builtIn = info.source == Source::builtIn;
+        const bool plugin = info.source == Source::plugin && info.status == Status::playing;
+
+        unit.previous.setVisible (builtIn);
+        unit.next.setVisible (builtIn);
+        unit.open.setVisible (plugin);
+        if (builtIn)
+        {
+            unit.previous.place ({ 153.0f, y + 47.0f, 44.0f, 44.0f });
+            unit.name.place ({ 203.0f, y + 47.0f, 212.0f, 44.0f });
+            unit.next.place ({ 421.0f, y + 47.0f, 44.0f, 44.0f });
+        }
+        else if (plugin)
+        {
+            unit.name.place ({ 153.0f, y + 47.0f, 199.1f, 44.0f });
+            unit.open.place ({ 358.1f, y + 47.0f, 106.9f, 44.0f });
+        }
+        else
+        {
+            unit.name.place ({ 153.0f, y + 47.0f, 312.0f, 44.0f });
+        }
+        unit.name.repaint();
+    }
+}
+
 juce::String Screen::unitName (int layer) const
 {
-    return layer == ampLayer ? splitmix::params::ampModelChoices()[paramSet.ampModel.index()]
-                             : splitmix::params::roomModelChoices()[paramSet.roomModel.index()];
+    using Status = host::Slots::Status;
+    const auto info = hostRef.slots().getSlotInfo (layer);
+    if (info.status == Status::empty)
+        return layer == ampLayer ? "Choose an amp" : "Choose a room";
+    if (info.source == Source::builtIn)
+        return layer == ampLayer ? splitmix::params::ampModelChoices()[paramSet.ampModel.index()]
+                                 : splitmix::params::roomModelChoices()[paramSet.roomModel.index()];
+    if (info.status == Status::failed && info.source == Source::plugin)
+        return "Could not load " + info.name;
+    return info.name;
 }
 
 juce::String Screen::unitNote (int layer) const
 {
+    using Status = host::Slots::Status;
+    const auto info = hostRef.slots().getSlotInfo (layer);
+    const auto stereo = layer == ampLayer && paramSet.ampStereo.on() ? juce::String (", stereo") : juce::String();
+    switch (info.status)
+    {
+        case Status::empty:   return {};
+        case Status::missing: return "Not installed";
+        case Status::failed:  return "It did not load";
+        case Status::loading: return "Loading";
+        case Status::playing: break;
+    }
     if (! paramSet.panelOn (layer))
         return "Off";
-    return layer == ampLayer && paramSet.ampStereo.on() ? "Built in, stereo" : "Built in";
+    if (info.source == Source::file)
+        return "From a file" + stereo;
+    if (info.source == Source::plugin)
+        return info.maker + (info.latencyMs >= 0.05 ? ", adds " + juce::String (info.latencyMs, 1) + " ms" : juce::String());
+    return "Built in" + stereo;
 }
 
 void Screen::paint (juce::Graphics& g)
@@ -720,9 +799,28 @@ void Screen::tick()
     for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile, &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
         t->refresh();
     for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
-        t->setQuiet (! paramSet.ampOn.on());
+        t->setQuiet (! paramSet.panelOn (ampLayer));
     for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
-        t->setQuiet (! paramSet.roomOn.on());
+        t->setQuiet (! paramSet.panelOn (roomLayer));
+
+    // The slots (phase 4): what is loaded changes the name rows, the notes and Size.
+    auto& slots = hostRef.slots();
+    const auto roomInfo = slots.getSlotInfo (roomLayer);
+    const juce::String slotState = juce::String (slots.getSlotChangeCount()) + "|" + juce::String ((int) roomInfo.status)
+                                 + juce::String ((int) slots.getSlotInfo (ampLayer).status);
+    if (slotState != shownSlots)
+    {
+        shownSlots = slotState;
+        placeUnits();
+        const bool roomPlugin = roomInfo.source == Source::plugin && roomInfo.status == host::Slots::Status::playing;
+        sizeTile.setNote (roomPlugin ? "In plugin" : juce::String());
+        for (auto& unit : units)
+            unit.power.repaint();
+        repaint();
+    }
+    // A message from the slots: a file refused, a plugin that did not load, Cab turned off.
+    if (const auto m = slots.takeSlotMessage(); m.isNotEmpty())
+        toast (m);
 
     bars.refresh();
     bars.setLive (hostRef.takeLayerPeaks());

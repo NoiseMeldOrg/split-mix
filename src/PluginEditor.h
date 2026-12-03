@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "ui/KeyMonitor.h"
 #include "ui/LocalSettings.h"
 #include "ui/Screen.h"
 
@@ -42,6 +43,9 @@ private:
     float windowScale() const override { return scale; }
     void setWindowScale (float) override;
     juce::AudioDeviceManager* audioDevices() override;
+    splitmix::host::Slots& slots() override;
+    void chooseFile (const juce::String& title, const juce::String& patterns, std::function<void (const juce::File&)> chosen) override;
+    void keysForTyping (juce::Component* target) override;
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override { applyScale(); }
     void applyScale();
@@ -50,6 +54,8 @@ private:
     // One settings file for every Split Mix window in this program.
     juce::SharedResourcePointer<splitmix::ui::LocalSettings> settings;
     float scale = 1.0f;
+    std::unique_ptr<juce::FileChooser> fileChooser;
+    splitmix::ui::KeyMonitor keyMonitor;
     splitmix::ui::Screen screen;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SplitMixEditor)

@@ -2,6 +2,7 @@
 
 #include "Shadows.h"
 #include "Theme.h"
+#include "../host/Slots.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -84,12 +85,27 @@ struct Params
     bool anySolo() const { return solo[0].on() || solo[1].on() || solo[2].on(); }
     // Mute wins over Solo. With any Solo on, only soloed layers are heard.
     bool audible (int layer) const { return ! mute[(size_t) layer].on() && (! anySolo() || solo[(size_t) layer].on()); }
+
+    // The Amp and Room slots (phase 4). Set by the screen.
+    const host::Slots* slots = nullptr;
+    // Something plays in the slot: built in, or the user's plugin or file that loaded. An empty,
+    // missing or failed slot acts as switched off.
+    bool slotPlays (int layer) const
+    {
+        return layer == cleanLayer || slots == nullptr || slots->getSlotInfo (layer).status == host::Slots::Status::playing;
+    }
     // The Amp panel and the Room panel can be switched off. Clean is always on.
-    bool panelOn (int layer) const { return layer == ampLayer ? ampOn.on() : layer == roomLayer ? roomOn.on() : true; }
+    bool panelOn (int layer) const
+    {
+        const bool on = layer == ampLayer ? ampOn.on() : layer == roomLayer ? roomOn.on() : true;
+        return on && slotPlays (layer);
+    }
 };
 
 //==============================================================================
-enum class Sheet { none, layer, tile, cabinet, chooseAmp, chooseRoom, settings };
+// chooseAmp and chooseRoom take the tab as `what` ("0" built in, "1" your plugins, "2" from a
+// file; empty: the tab of what plays now). knobs takes the layer.
+enum class Sheet { none, layer, tile, cabinet, chooseAmp, chooseRoom, settings, knobs };
 
 class LocalSettings;
 
@@ -122,6 +138,18 @@ public:
 
     // The standalone app's sound and MIDI devices. Null in a DAW.
     virtual juce::AudioDeviceManager* audioDevices() = 0;
+
+    // The Amp and Room slots: the user's plugins and files (phase 4).
+    virtual host::Slots& slots() = 0;
+
+    // Asks the user for a file (the system's file chooser), then calls `chosen` with it. Nothing
+    // is called when the user cancels. `patterns`: "*.nam" or "*.wav;*.aif;*.aiff".
+    virtual void chooseFile (const juce::String& title, const juce::String& patterns, std::function<void (const juce::File&)> chosen) = 0;
+
+    // While the user types in a search box, the host sends it every key press meant for this
+    // window (in VST3 and CLAP on the Mac the window gets none of its own, so the space bar stays
+    // with the DAW). nullptr stops it. The target's keyPressed takes each key.
+    virtual void keysForTyping (juce::Component* target) { juce::ignoreUnused (target); }
 };
 
 class Ui

@@ -35,8 +35,13 @@ const Palette& Widget::pal() const
 
 void Widget::touchStarted()
 {
+    glidingAtTouch = false;
     if (const auto* list = findParentComponentOfClass<juce::Viewport>())
+    {
         listPlaceAtTouch = list->getViewPosition();
+        if (const auto* gliding = dynamic_cast<const GlidingList*> (list))
+            glidingAtTouch = gliding->isGliding();
+    }
 }
 
 bool Widget::listScrolled() const
@@ -44,7 +49,8 @@ bool Widget::listScrolled() const
     const auto* list = findParentComponentOfClass<juce::Viewport>();
     if (list == nullptr)
         return false;
-    return list->isCurrentlyScrollingOnDrag() || list->getViewPosition().getDistanceFrom (listPlaceAtTouch) > 2;
+    // A touch that stopped a gliding list counts as a scroll too.
+    return glidingAtTouch || list->isCurrentlyScrollingOnDrag() || list->getViewPosition().getDistanceFrom (listPlaceAtTouch) > 2;
 }
 
 void Widget::paintFocusRing (juce::Graphics& g) const
@@ -195,6 +201,15 @@ void Tile::setQuiet (bool q)
     }
 }
 
+void Tile::setNote (const juce::String& n)
+{
+    if (note != n)
+    {
+        note = n;
+        repaint();
+    }
+}
+
 void Tile::paint (juce::Graphics& g)
 {
     const auto& p = pal();
@@ -203,13 +218,13 @@ void Tile::paint (juce::Graphics& g)
 
     // In the Screen style a pressed key sinks 2 points onto its lip, and its icon goes with it.
     const auto face = pressed && p.screen() ? b.translated (0.0f, 2.0f) : b;
-    const auto colour = quiet ? p.dim : colourLayer < 0 ? p.ink : p.layer (colourLayer);
+    const auto colour = isOff() ? p.dim : colourLayer < 0 ? p.ink : p.layer (colourLayer);
     drawControlIcon (g, face.withSizeKeepingCentre (iconSize, iconSize), info, param.norm(), param.real(), param.index(), colour);
 
     // The name 6 points under the tile, then the value (in the Screen style, in a small dark window).
     const juce::Rectangle<float> name (b.getX() - margin, b.getBottom() + 6.0f, b.getWidth() + 2.0f * margin, 18.0f);
-    drawText (g, ui.fonts().text (14.0f, 500), quiet ? p.dim : p.ink, controlName (info, param.real()), name);
-    drawValue (g, p, ui.fonts(), text(), { b.getX() - margin, b.getBottom() + 30.5f, b.getWidth() + 2.0f * margin, 15.0f },
+    drawText (g, ui.fonts().text (14.0f, 500), isOff() ? p.dim : p.ink, controlName (info, param.real()), name);
+    drawValue (g, p, ui.fonts(), note.isNotEmpty() ? note : text(), { b.getX() - margin, b.getBottom() + 30.5f, b.getWidth() + 2.0f * margin, 15.0f },
                colourLayer, quiet ? ValueTone::dim : ValueTone::normal);
 
     paintFocusRing (g);
@@ -245,7 +260,7 @@ void Tile::openSheet()
 
 void Tile::mouseDown (const juce::MouseEvent& e)
 {
-    if (quiet)
+    if (isOff())
         return;
 
     if (e.mods.isPopupMenu())
@@ -331,7 +346,7 @@ void Tile::timerCallback()
 
 void Tile::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
 {
-    if (quiet || juce::approximatelyEqual (wheel.deltaY, 0.0f))
+    if (isOff() || juce::approximatelyEqual (wheel.deltaY, 0.0f))
         return;
 
     if (info.kind == Control::Kind::cab)
@@ -354,7 +369,7 @@ bool Tile::keyPressed (const juce::KeyPress& key)
 {
     if (ui.keyGoesToHelp (*this, key))
         return true;
-    if (quiet)
+    if (isOff())
         return false;
 
     const bool stepped = info.kind == Control::Kind::cab;
@@ -1065,5 +1080,142 @@ bool Segmented::keyPressed (const juce::KeyPress& key)
         }
     }
     return true;
+}
+//==============================================================================
+SearchBox::SearchBox (Ui& u, juce::String hint) : Widget (u), placeholder (std::move (hint))
+{
+    setTitle (placeholder);
+    radius = 22.0f;
+}
+
+SearchBox::~SearchBox()
+{
+    stopTyping();
+}
+
+void SearchBox::setText (const juce::String& t)
+{
+    if (text == t)
+        return;
+    text = t;
+    repaint();
+    if (onChange)
+        onChange();
+}
+
+void SearchBox::startTyping()
+{
+    if (typing)
+        return;
+    typing = true;
+    caretOn = true;
+    startTimer (530);
+    // Where the window takes keys (AU, the standalone app, Windows, Linux), the box takes focus.
+    // Elsewhere the host's key monitor brings the keys here.
+    setWantsKeyboardFocus (true);
+    grabKeyboardFocus();
+    juce::Desktop::getInstance().addGlobalMouseListener (&outside);
+    ui.host().keysForTyping (this);
+    repaint();
+}
+
+void SearchBox::stopTyping()
+{
+    if (! typing)
+        return;
+    typing = false;
+    stopTimer();
+    juce::Desktop::getInstance().removeGlobalMouseListener (&outside);
+    ui.host().keysForTyping (nullptr);
+    if (hasKeyboardFocus (false))
+        giveAwayKeyboardFocus();
+    setWantsKeyboardFocus (false);
+    repaint();
+}
+
+void SearchBox::timerCallback()
+{
+    caretOn = ! caretOn;
+    repaint();
+}
+
+void SearchBox::globalMouseDown (const juce::MouseEvent& e)
+{
+    // A tap anywhere but on the box stops the typing, so the keys go back to the DAW.
+    const auto local = e.getEventRelativeTo (this).position;
+    if (! touchArea().contains (local))
+        stopTyping();
+}
+
+void SearchBox::mouseDown (const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu())
+        startTyping();
+}
+
+void SearchBox::focusLost (FocusChangeType)
+{
+    // Focus that leaves the box, not to the window itself, stops the typing.
+    if (typing && juce::Component::getCurrentlyFocusedComponent() != nullptr)
+        stopTyping();
+}
+
+bool SearchBox::keyPressed (const juce::KeyPress& key)
+{
+    return typing && type (key);
+}
+
+bool SearchBox::type (const juce::KeyPress& key)
+{
+    if (! typing)
+        return false;
+
+    if (key == juce::KeyPress::escapeKey || key == juce::KeyPress::returnKey || key.isKeyCode (juce::KeyPress::tabKey))
+    {
+        stopTyping();
+        return true;
+    }
+    if (key == juce::KeyPress::backspaceKey)
+    {
+        setText (text.dropLastCharacters (1));
+        return true;
+    }
+    if (key.getModifiers().isCommandDown() && (key.getKeyCode() == 'V' || key.getKeyCode() == 'v'))
+    {
+        setText (text + juce::SystemClipboard::getTextFromClipboard().upToFirstOccurrenceOf ("\n", false, false).substring (0, 60));
+        return true;
+    }
+    if (key.getModifiers().isCommandDown() && (key.getKeyCode() == 'A' || key.getKeyCode() == 'a'))
+    {
+        setText ({});   // a fresh search
+        return true;
+    }
+    const auto c = key.getTextCharacter();
+    if (c >= ' ' && ! key.getModifiers().isCommandDown() && ! key.getModifiers().isCtrlDown() && text.length() < 60)
+    {
+        setText (text + juce::String::charToString (c));
+        return true;
+    }
+    return false;
+}
+
+void SearchBox::paint (juce::Graphics& g)
+{
+    const auto& p = pal();
+    const auto b = box();
+    box::inset (g, ui.shadows(), p, b, radius);
+
+    const auto font = ui.fonts().text (14.0f);
+    const auto area = b.reduced (18.0f, 0.0f);
+    const bool empty = text.isEmpty();
+    drawText (g, font, empty ? p.muted : p.ink, empty ? placeholder : text, area, juce::Justification::centredLeft, true);
+
+    if (typing && caretOn)
+    {
+        const auto x = area.getX() + (empty ? 0.0f : juce::jmin (area.getWidth(), textWidth (font, text) + 1.0f));
+        g.setColour (p.ink);
+        g.fillRect (juce::Rectangle<float> (x, b.getCentreY() - 9.0f, 1.5f, 18.0f));
+    }
+    paintFocusRing (g);
 }
 } // namespace splitmix::ui
