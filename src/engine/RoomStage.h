@@ -31,9 +31,10 @@ public:
 
     dsp::IrMailbox& roomMailbox() noexcept { return roomBox; }
 
-    // Builds the room's impulse response for a Size. 100% is the full recording; lower
-    // values shorten how long it rings. Allocates: worker or message thread only.
-    static juce::AudioBuffer<float> shapeRoom (const BuiltInSounds::Ir& ir, float size01);
+    // Builds the room's impulse response for a Size and Stretch. 100% Size is the full recording;
+    // lower values shorten how long it rings. Stretch (0.5 to 2.0) caps the source length so the
+    // stretched response never exceeds user::maxRoomSeconds. Allocates: worker or message thread only.
+    static juce::AudioBuffer<float> shapeRoom (const BuiltInSounds::Ir& ir, float size01, float stretch = 1.0f);
 
 private:
     void takeNewRoom() noexcept;

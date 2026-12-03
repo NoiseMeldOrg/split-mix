@@ -294,6 +294,29 @@ void distance (juce::Graphics& g, Box b, float v, juce::Colour c)
     pen.stroke (lineBetween (x, 55.0f, x, 72.0f), 4.0f);
 }
 
+void stretch (juce::Graphics& g, Box b, float v, juce::Colour c)
+{
+    // A room wave between two vertical bars. The bars and wave stretch wider from 50% to 200%.
+    const Pen pen (g, b, c);
+    const auto half = 16.0f + 20.0f * clamp01 (v);
+    const auto x0 = 50.0f - half;
+    const auto x1 = 50.0f + half;
+    const auto w0 = x0 + 7.0f;
+    const auto w1 = x1 - 7.0f;
+    pen.dashed (lineBetween (12.0f, 50.0f, 88.0f, 50.0f), 2.0f, 3.0f, 6.0f, 0.25f);
+    pen.stroke (lineBetween (x0, 26.0f, x0, 74.0f), 4.5f);
+    pen.stroke (lineBetween (x1, 26.0f, x1, 74.0f), 4.5f);
+    juce::Path p;
+    for (int i = 0; i <= 48; ++i)
+    {
+        const auto t = (float) i / 48.0f;
+        const auto x = w0 + (w1 - w0) * t;
+        const auto y = 50.0f - 18.0f * std::sin (t * pi * 4.0f);
+        i == 0 ? p.startNewSubPath (x, y) : p.lineTo (x, y);
+    }
+    pen.stroke (p, 4.5f);
+}
+
 void logo (juce::Graphics& g, Box b, const Palette& pal, std::array<float, 3> strength)
 {
     const Pen horn (g, b, pal.amp);

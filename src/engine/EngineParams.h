@@ -42,6 +42,7 @@ struct EngineParams
     bool roomFlip = false;
     int roomVoice = 0;          // built-in room choice, 0 to 5
     float roomFilter = 0.0f;    // the Room's Filter knob, -100 to +100
+    float roomStretch = 1.0f;   // 0.5 (half length, octave up) to 2.0 (double length, octave down)
     bool roomHearsClean = false;
 
     // Phase 4: the user's own plugins and files. A slot with nothing playing (empty, missing, or a

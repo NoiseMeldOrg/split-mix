@@ -1,11 +1,12 @@
 #include "RoomStage.h"
 #include "FilterMap.h"
+#include "UserSounds.h"
 
 #include <cmath>
 
 namespace splitmix
 {
-juce::AudioBuffer<float> RoomStage::shapeRoom (const BuiltInSounds::Ir& ir, float size01)
+juce::AudioBuffer<float> RoomStage::shapeRoom (const BuiltInSounds::Ir& ir, float size01, float stretch)
 {
     const auto fullRt = juce::jmax (0.05f, ir.rt60Seconds);
     const auto targetRt = fullRt * (0.12f + 0.88f * juce::jlimit (0.0f, 1.0f, size01));
@@ -13,11 +14,15 @@ juce::AudioBuffer<float> RoomStage::shapeRoom (const BuiltInSounds::Ir& ir, floa
     // Extra decay that turns a ring of fullRt into one of targetRt (-60 dB is a factor of 6.91 in e).
     const auto extra = 6.91f * (1.0f / targetRt - 1.0f / fullRt);
 
-    // Keep the response until the extra decay has taken it 80 dB down, plus a short fade.
+    // Keep the response until the extra decay has taken it 80 dB down, plus a short fade,
+    // and cut the source so the stretched result never exceeds the 12 s room cap.
     const auto sr = (float) ir.sampleRate;
-    const auto keepSeconds = extra > 1.0e-4f ? juce::jmin ((float) ir.buffer.getNumSamples() / sr, 9.2f / extra)
-                                             : (float) ir.buffer.getNumSamples() / sr;
-    const auto length = juce::jmax (64, (int) (keepSeconds * sr));
+    const auto s = juce::jlimit (0.5f, 2.0f, stretch);
+    const auto maxSrcSeconds = (float) user::maxRoomSeconds / s;
+    auto keepSeconds = extra > 1.0e-4f ? juce::jmin ((float) ir.buffer.getNumSamples() / sr, 9.2f / extra)
+                                       : (float) ir.buffer.getNumSamples() / sr;
+    keepSeconds = juce::jmin (keepSeconds, maxSrcSeconds);
+    const auto length = juce::jmax (64, juce::jmin (ir.buffer.getNumSamples(), (int) (keepSeconds * sr)));
 
     juce::AudioBuffer<float> out (ir.buffer.getNumChannels(), length);
     const auto fade = juce::jmin (length / 4, (int) (0.02f * sr));
@@ -48,8 +53,10 @@ void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params, 
     distanceSamples.reset (hostRate, 0.05);
     distanceSamples.setCurrentAndTargetValue (params.roomDistanceMs / 1000.0f * (float) hostRate);
 
-    room.loadImpulseResponse (shapeRoom (ir, params.roomSize), ir.sampleRate, juce::dsp::Convolution::Stereo::yes,
-                              juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
+    const auto stretch = juce::jlimit (0.5f, 2.0f, params.roomStretch);
+    room.loadImpulseResponse (shapeRoom (ir, params.roomSize, stretch), ir.sampleRate / (double) stretch,
+                              juce::dsp::Convolution::Stereo::yes, juce::dsp::Convolution::Trim::no,
+                              juce::dsp::Convolution::Normalise::yes);
     room.prepare (spec);
 
     tone.prepare (hostRate);

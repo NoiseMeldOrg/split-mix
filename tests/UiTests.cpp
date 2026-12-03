@@ -317,7 +317,7 @@ float soloX (int k) { return 579.0f + 100.0f * (float) k; }
 float tileX (int i) { return 192.0f + 78.0f * (float) i; }
 constexpr float ampTileY = 327.5f, roomTileY = 629.5f;
 const Pt ampFilterTile { tileX (0), ampTileY }, driveTile { tileX (1), ampTileY }, ampToneTile { tileX (2), ampTileY }, cabTile { tileX (3), ampTileY };
-const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTileY }, distanceTile { tileX (2), roomTileY }, roomToneTile { tileX (3), roomTileY };
+const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTileY }, distanceTile { tileX (2), roomTileY }, stretchTile { tileX (3), roomTileY };
 
 // In and Out: a fader beside its meter, the fader's name under it.
 const Pt inputTrack { 56.5f, 450.0f }, outputTrack { 864.5f, 450.0f };
@@ -576,9 +576,9 @@ void testTiles()
     // The other tiles of both panels take a drag.
     r.drag (ampToneTile, ampToneTile + Pt (0.0f, -22.0f));
     r.drag (distanceTile, distanceTile + Pt (0.0f, -22.0f));
-    r.drag (roomToneTile, roomToneTile + Pt (0.0f, 22.0f));
-    check (r.value (id::ampTone) > 10.0f && r.value (id::roomDistance) > 9.5f && r.value (id::roomTone) < -10.0f,
-           "Amp Tone, Distance and Room Tone each follow a drag");
+    r.drag (stretchTile, stretchTile + Pt (0.0f, 22.0f));
+    check (r.value (id::ampTone) > 10.0f && r.value (id::roomDistance) > 9.5f && r.value (id::roomStretch) < 92.0f,
+           "Amp Tone, Distance and Room Stretch each follow a drag");
 
     // A tile of a panel that is off takes no touch.
     r.set (id::roomOn, 0.0f);
@@ -1084,7 +1084,7 @@ void testHelp()
         { { switchX, ampRowY }, "pwr_amp" }, { { switchX, roomRowY }, "pwr_room" }, { { flipX, ampRowY }, "flip_amp" }, { { flipX, roomRowY }, "flip_room" },
         { { nameX, ampPickY }, "name_amp" }, { { nameX, roomPickY }, "name_room" }, { { leftX, ampPickY }, "step" }, { { rightX, roomPickY }, "step" },
         { ampFilterTile, "afilt" }, { driveTile, "drive" }, { ampToneTile, "atone" }, { cabTile, "cab" },
-        { roomFilterTile, "rfilt" }, { sizeTile, "size" }, { distanceTile, "dist" }, { roomToneTile, "rtone" }, { feedButton, "feed" },
+        { roomFilterTile, "rfilt" }, { sizeTile, "size" }, { distanceTile, "dist" }, { stretchTile, "stretch" }, { feedButton, "feed" },
         { matchLabel, "match" }, { { barX[0], 400.0f }, "bar_clean" }, { { barX[1], barIconY }, "bar_amp" }, { { barX[2], 400.0f }, "bar_room" },
         { { muteX (0), msY }, "mute" }, { { soloX (1), msY }, "solo" }, { { barX[2], barNameY }, "lab" } };
 

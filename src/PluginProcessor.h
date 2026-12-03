@@ -158,6 +158,7 @@ private:
         std::atomic<float>* roomOn = nullptr;
         std::atomic<float>* ampFilter = nullptr;
         std::atomic<float>* roomFilter = nullptr;
+        std::atomic<float>* roomStretch = nullptr;
         std::atomic<float>* drive = nullptr;
         std::atomic<float>* ampTone = nullptr;
         std::atomic<float>* cab = nullptr;

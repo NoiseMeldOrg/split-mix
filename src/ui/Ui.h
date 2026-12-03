@@ -80,7 +80,7 @@ struct Params
     std::array<Param, 3> level, mute, solo, pan, width;
     Param input, output, levelMatch, bypass, ampOn, roomOn;
     Param ampFilter, drive, ampTone, cab, ampFlip, ampStereo, ampModel;
-    Param roomFilter, roomSize, roomDistance, roomTone, roomFlip, roomModel, roomHears;
+    Param roomFilter, roomSize, roomDistance, roomTone, roomStretch, roomFlip, roomModel, roomHears;
 
     bool anySolo() const { return solo[0].on() || solo[1].on() || solo[2].on(); }
     // Mute wins over Solo. With any Solo on, only soloed layers are heard.

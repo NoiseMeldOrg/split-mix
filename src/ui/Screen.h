@@ -112,7 +112,7 @@ private:
         Button flip, power, previous, name, next, open;
     };
     std::array<Unit, 2> units;
-    Tile ampFilterTile, driveTile, ampToneTile, cabTile, roomFilterTile, sizeTile, distanceTile, roomToneTile;
+    Tile ampFilterTile, driveTile, ampToneTile, cabTile, roomFilterTile, sizeTile, distanceTile, stretchTile;
     Button feedButton;
 
     // Mix

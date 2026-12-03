@@ -144,6 +144,7 @@ SplitMixProcessor::SplitMixProcessor()
     raws.roomModel = raw (id::roomModel);
     raws.roomHears = raw (id::roomHears);
     raws.roomFilter = raw (id::roomFilter);
+    raws.roomStretch = raw (id::roomStretch);
 
     // The slots: the engine calls them on the audio thread for the user's plugins.
     for (int i = 0; i < 2; ++i)
@@ -214,6 +215,7 @@ splitmix::EngineParams SplitMixProcessor::readParams() const noexcept
     e.roomVoice = index (raws.roomModel);
     e.roomHearsClean = index (raws.roomHears) == 1;
     e.roomFilter = get (raws.roomFilter);
+    e.roomStretch = get (raws.roomStretch) / 100.0f;
 
     // The slots: a slot with nothing playing (empty, missing, not loaded) acts as switched off.
     e.ampSource = (splitmix::Source) engineSource[0].load (std::memory_order_relaxed);

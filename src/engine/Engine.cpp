@@ -20,6 +20,7 @@ public:
     {
         wantedRoomVoice.store (p.roomVoice, std::memory_order_relaxed);
         wantedRoomSize.store (p.roomSize, std::memory_order_relaxed);
+        wantedRoomStretch.store (p.roomStretch, std::memory_order_relaxed);
         wantedRoomFile.store (p.roomSource == Source::file, std::memory_order_relaxed);
         wantedCab.store (p.cab, std::memory_order_relaxed);
     }
@@ -30,6 +31,7 @@ public:
         builtRoomVoice = p.roomVoice;
         builtRoomFile = p.roomSource == Source::file ? data.roomVersion : -1;
         builtRoomSize = p.roomSize;
+        builtRoomStretch = p.roomStretch;
         builtCab = p.cab;
         builtCabFile = data.cabVersion;
         builtCapture = data.captureVersion;
@@ -51,22 +53,25 @@ public:
                 data = engine.user;
             }
 
-            // The room: a built-in recording or the user's file, shaped by Size.
+            // The room: a built-in recording or the user's file, shaped by Size and Stretch.
             const auto rv = wantedRoomVoice.load (std::memory_order_relaxed);
             const auto rs = wantedRoomSize.load (std::memory_order_relaxed);
+            const auto rst = juce::jlimit (0.5f, 2.0f, wantedRoomStretch.load (std::memory_order_relaxed));
             const auto fromFile = wantedRoomFile.load (std::memory_order_relaxed) && data.room != nullptr;
             const auto fileKey = fromFile ? data.roomVersion : -1;
             auto& roomBox = engine.roomStage.roomMailbox();
-            if ((fileKey != builtRoomFile || (! fromFile && rv != builtRoomVoice) || std::abs (rs - builtRoomSize) > 0.004f)
+            if ((fileKey != builtRoomFile || (! fromFile && rv != builtRoomVoice)
+                 || std::abs (rs - builtRoomSize) > 0.004f || std::abs (rst - builtRoomStretch) > 0.005f)
                 && roomBox.state.load (std::memory_order_acquire) == dsp::IrMailbox::free)
             {
                 const auto& ir = fromFile ? data.room->ir : sounds.room (rv);
-                roomBox.buffer = RoomStage::shapeRoom (ir, rs);
-                roomBox.sampleRate = ir.sampleRate;
+                roomBox.buffer = RoomStage::shapeRoom (ir, rs, rst);
+                roomBox.sampleRate = ir.sampleRate / (double) rst;
                 roomBox.state.store (dsp::IrMailbox::ready, std::memory_order_release);
                 builtRoomVoice = rv;
                 builtRoomFile = fileKey;
                 builtRoomSize = rs;
+                builtRoomStretch = rst;
             }
 
             // The cabinet: built in, or the user's cab file (choice 4).
@@ -120,9 +125,9 @@ private:
     Engine& engine;
     std::atomic<int> wantedRoomVoice { 0 }, wantedCab { 2 };
     std::atomic<bool> wantedRoomFile { false };
-    std::atomic<float> wantedRoomSize { 0.5f };
+    std::atomic<float> wantedRoomSize { 0.5f }, wantedRoomStretch { 1.0f };
     int builtRoomVoice = -1, builtRoomFile = -1, builtCab = -1, builtCabFile = -1, builtCapture = -1, builtCurve = -1;
-    float builtRoomSize = -1.0f;
+    float builtRoomSize = -1.0f, builtRoomStretch = -1.0f;
 };
 
 //==============================================================================

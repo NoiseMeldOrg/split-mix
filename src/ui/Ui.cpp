@@ -55,7 +55,8 @@ Params::Params (juce::AudioProcessorValueTreeState& s)
       ampOn (s, id::ampOn), roomOn (s, id::roomOn),
       ampFilter (s, id::ampFilter), drive (s, id::ampDrive), ampTone (s, id::ampTone), cab (s, id::ampCab),
       ampFlip (s, id::ampFlip), ampStereo (s, id::ampStereo), ampModel (s, id::ampModel),
-      roomFilter (s, id::roomFilter), roomSize (s, id::roomSize), roomDistance (s, id::roomDistance), roomTone (s, id::roomTone),
+      roomFilter (s, id::roomFilter), roomSize (s, id::roomSize), roomDistance (s, id::roomDistance),
+      roomTone (s, id::roomTone), roomStretch (s, id::roomStretch),
       roomFlip (s, id::roomFlip), roomModel (s, id::roomModel), roomHears (s, id::roomHears)
 {
 }
@@ -84,6 +85,7 @@ const Control table[] {
     { id::roomSize,     "Size",     "Room size",     "size",      K::percent,  1.0f },
     { id::roomDistance, "Distance", "Room distance", "dist",      K::distance, 1.0f },
     { id::roomTone,     "Tone",     "Room tone",     "rtone",     K::tone,     2.0f },
+    { id::roomStretch,  "Stretch",  "Room stretch",  "stretch",   K::percent,  1.0f },
     { id::roomFilter,   "Filter",   "Room filter",   "rfilt",     K::filter,   2.0f },
 };
 

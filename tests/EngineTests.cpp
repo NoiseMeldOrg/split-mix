@@ -751,6 +751,73 @@ void testLayerPeaksAndScope()
     run (e, pinkNoise ((int) (rate * 0.1), -18.0f, 4), p);
     check (juce::exactlyEqual (e.takeLayerPeaks()[1], 0.0f), "a switched-off amp shows no level on its bar");
 }
+
+// Room stretch: 200% doubles the ring and lowers it; 50% halves it; 12 s cap holds.
+void testRoomStretch()
+{
+    const double rate = 48000.0;
+    auto makeEchoRoom = [&] (double seconds, double echoAt)
+    {
+        auto u = std::make_shared<splitmix::UserImpulse>();
+        u->name = "echo.wav";
+        u->ir.sampleRate = rate;
+        u->ir.rt60Seconds = (float) seconds;
+        u->ir.buffer.setSize (2, (int) (seconds * rate), false, true, false);
+        const int tap = (int) (echoAt * rate);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            u->ir.buffer.setSample (ch, 0, 0.25f);
+            u->ir.buffer.setSample (ch, tap, 1.0f);
+        }
+        return u;
+    };
+
+    // 1. 12 s cap on shapeRoom: a 10 s IR stretched 2x is cut to 6 s of source.
+    {
+        const auto longRoom = makeEchoRoom (10.0, 0.5);
+        const auto shaped = splitmix::RoomStage::shapeRoom (longRoom->ir, 1.0f, 2.0f);
+        check (shaped.getNumSamples() <= (int) (6.0 * rate) + 16,
+               "stretch 200% caps source length so stretched room stays within 12 s (" + juce::String (shaped.getNumSamples()) + " samples)");
+    }
+
+    // 2. Echo timing at 100%, 200% and 50%.
+    const auto echoRoom = makeEchoRoom (1.0, 0.15);
+    auto echoSample = [&] (float stretch)
+    {
+        Engine e;
+        e.setUserRoom (echoRoom);
+        EngineParams p;
+        p.level = { 0.0f, 0.0f, 1.0f };
+        p.ampOn = false;
+        p.roomSource = splitmix::Source::file;
+        p.roomDistanceMs = 0.0f;
+        p.roomSize = 1.0f;
+        p.roomStretch = stretch;
+        p.levelMatch = false;
+        e.prepare (rate, 2, 2, p);
+
+        Signal in (48000);
+        in.l[1000] = 1.0f;
+        in.r[1000] = 1.0f;
+        const auto out = run (e, in, p);
+
+        int peakAt = 1000;
+        float best = 0.0f;
+        for (int i = 1500; i < (int) out.main.l.size(); ++i)
+        {
+            const auto a = std::abs (out.main.l[(size_t) i]);
+            if (a > best) { best = a; peakAt = i; }
+        }
+        return peakAt - 1000;
+    };
+
+    const int at100 = echoSample (1.0f);
+    const int at200 = echoSample (2.0f);
+    const int at50  = echoSample (0.5f);
+    check (std::abs (at100 - 7200) <= 64, "stretch 100% keeps echo at 150 ms (" + juce::String (at100) + " samples)");
+    check (std::abs (at200 - 14400) <= 128, "stretch 200% doubles echo time to 300 ms (" + juce::String (at200) + " samples)");
+    check (std::abs (at50  - 3600) <= 64, "stretch 50% halves echo time to 75 ms (" + juce::String (at50) + " samples)");
+}
 } // namespace
 
 int main()
@@ -775,6 +842,7 @@ int main()
         testFilter (rate);
     testFilterNoClick();
     testLayerPeaksAndScope();
+    testRoomStretch();
     testNoAllocationWhilePlaying();
 
     std::cout << "\nSUMMARY engine: " << checks << " checks, " << failures << " FAIL\n";

@@ -167,6 +167,7 @@ void drawControlIcon (juce::Graphics& g, juce::Rectangle<float> b, const Control
     else if (pid == id::ampCab)       icons::cab (g, b, choice, colour);
     else if (pid == id::roomSize)     icons::decay (g, b, norm, colour);
     else if (pid == id::roomDistance) icons::distance (g, b, norm, colour);
+    else if (pid == id::roomStretch)  icons::stretch (g, b, norm, colour);
     else                              icons::tilt (g, b, norm, colour);
 }
 

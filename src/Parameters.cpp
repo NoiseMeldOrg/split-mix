@@ -256,6 +256,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     // Phase 3b. New parameters go here, at the end, with a higher version hint.
     layout.add (filterKnob (id::roomFilter, "Room filter", phase3bVersion));
 
+    // Phase 5. Room stretch: 50% to 200% on a log2 scale so 100% is the exact centre.
+    const juce::NormalisableRange<float> stretchRange (
+        50.0f, 200.0f,
+        [] (float lo, float hi, float norm) { return juce::jlimit (lo, hi, 50.0f * std::pow (4.0f, juce::jlimit (0.0f, 1.0f, norm))); },
+        [] (float lo, float hi, float val)  { return juce::jlimit (0.0f, 1.0f, 0.5f * std::log2 (juce::jlimit (lo, hi, val) / 50.0f)); },
+        [] (float lo, float hi, float val)  { return juce::jlimit (lo, hi, std::round (val * 10.0f) * 0.1f); });
+    layout.add (std::make_unique<Float> (pid (id::roomStretch, phase5Version), "Room stretch", stretchRange, 100.0f,
+                                         FloatAttr().withLabel ("%").withStringFromValueFunction (percentText)
+                                                    .withValueFromStringFunction ([] (const String& t) { return juce::jlimit (50.0f, 200.0f, firstNumber (t)); })));
+
     return layout;
 }
 
@@ -278,6 +288,7 @@ juce::StringArray allIdsInOrder()
         ids.add (knobId (false, n));
 
     ids.add (id::roomFilter);
+    ids.add (id::roomStretch);
     return ids;
 }
 } // namespace splitmix::params

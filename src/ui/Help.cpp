@@ -38,6 +38,7 @@ const Entry entries[] {
     { "size",      "Size sets how long the room rings." },
     { "dist",      "Distance moves the microphone away from the amp." },
     { "rtone",     "Tone makes the room layer darker or brighter." },
+    { "stretch",   "Stretch plays the room recording slower or faster, from 50% to 200%. Slower makes it bigger and darker; faster makes it smaller and brighter." },
     { "rfilt",     "Filter. Turn it up to cut the lows of the room, or down to cut its highs. The middle is off." },
     { "feed",      "What the room hears. It hears the amp before the Amp bar (pre-fader). Tap to add the clean sound." },
     { "match",     "Level match keeps the mix as loud as the input while you move the bars, the amp and the room. The number shows what it adds. Switch it off, and Output takes over that gain, so the level does not jump. Switch it on, and Output gives it back." },

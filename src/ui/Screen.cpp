@@ -159,7 +159,7 @@ Screen::Screen (juce::AudioProcessorValueTreeState& s, Host& h)
       ampToneTile (*this, id::ampTone, 44.0f, ampLayer), cabTile (*this, id::ampCab, 44.0f, ampLayer),
       roomFilterTile (*this, id::roomFilter, 44.0f, roomLayer),
       sizeTile (*this, id::roomSize, 44.0f, roomLayer), distanceTile (*this, id::roomDistance, 44.0f, roomLayer),
-      roomToneTile (*this, id::roomTone, 44.0f, roomLayer),
+      stretchTile (*this, id::roomStretch, 44.0f, roomLayer),
       feedButton (*this), matchButton (*this), bars (*this), sheets (*this)
 {
     paramSet.slots = &hostRef.slots();
@@ -522,7 +522,7 @@ void Screen::build()
         }
         else
         {
-            for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
+            for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &stretchTile })
             {
                 t->radius = 17.0f;
                 addAndMakeVisible (*t);
@@ -629,7 +629,7 @@ void Screen::layout()
     for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
         t->place ({ 158.0f + 78.0f * (float) i++, unitTop[0] + 117.5f, 68.0f, 68.0f });
     i = 0;
-    for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
+    for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &stretchTile })
         t->place ({ 158.0f + 78.0f * (float) i++, unitTop[1] + 117.5f, 68.0f, 68.0f });
 
     feedButton.place ({ 140.0f, 432.0f, 338.0f, 36.0f });
@@ -804,11 +804,11 @@ void Screen::tick()
         inputName.repaint();
         outputName.repaint();
     }
-    for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile, &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
+    for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile, &roomFilterTile, &sizeTile, &distanceTile, &stretchTile })
         t->refresh();
     for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
         t->setQuiet (! paramSet.panelOn (ampLayer));
-    for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &roomToneTile })
+    for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &stretchTile })
         t->setQuiet (! paramSet.panelOn (roomLayer));
 
     // The slots (phase 4): what is loaded changes the name rows, the notes and Size.
@@ -822,6 +822,7 @@ void Screen::tick()
         placeUnits();
         const bool roomPlugin = roomInfo.source == Source::plugin && roomInfo.status == host::Slots::Status::playing;
         sizeTile.setNote (roomPlugin ? "In plugin" : juce::String());
+        stretchTile.setNote (roomPlugin ? "In plugin" : juce::String());
         for (auto& unit : units)
             unit.power.repaint();
         repaint();
