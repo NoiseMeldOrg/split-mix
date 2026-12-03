@@ -44,7 +44,10 @@ private:
     void setWindowScale (float) override;
     juce::AudioDeviceManager* audioDevices() override;
     splitmix::host::Slots& slots() override;
+    splitmix::Session& session() override;
     void chooseFile (const juce::String& title, const juce::String& patterns, std::function<void (const juce::File&)> chosen) override;
+    void chooseFolder (const juce::String& title, std::function<void (const juce::File&)> chosen) override;
+    void openWebPage (const juce::String& url) override;
     void keysForTyping (juce::Component* target) override;
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override { applyScale(); }

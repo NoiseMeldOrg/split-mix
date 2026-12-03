@@ -11,6 +11,8 @@
 #include "Parameters.h"
 #include "engine/FilterMap.h"
 #include "ui/Help.h"
+#include "ui/Licenses.h"
+#include "ui/Links.h"
 #include "ui/Screen.h"
 
 #include <iostream>
@@ -78,6 +80,7 @@ struct TestHost final : Host
     void setWindowScale (float s) override { scale = s; }
     juce::AudioDeviceManager* audioDevices() override { return devices; }
     splitmix::host::Slots& slots() override { return proc; }
+    splitmix::Session& session() override { return proc; }
     // The file chooser: the tests hand over a file in place of the user.
     void chooseFile (const juce::String& title, const juce::String&, std::function<void (const juce::File&)> chosen) override
     {
@@ -85,9 +88,16 @@ struct TestHost final : Host
         if (fileToGive.existsAsFile())
             chosen (fileToGive);
     }
+    void chooseFolder (const juce::String& title, std::function<void (const juce::File&)> chosen) override
+    {
+        askedFor = title;
+        if (folderToGive.isDirectory())
+            chosen (folderToGive);
+    }
+    void openWebPage (const juce::String& url) override { openedUrl = url; }
     void keysForTyping (juce::Component* target) override { typingTarget = target; }
-    juce::File fileToGive;
-    juce::String askedFor;
+    juce::File fileToGive, folderToGive;
+    juce::String askedFor, openedUrl;
     juce::Component* typingTarget = nullptr;
 
     SplitMixProcessor& proc;
@@ -915,11 +925,36 @@ void testPanelsAndHeader()
     r.tap (logo);
     check (! r.screen.pal().dark, "a second tap switches back to light");
 
-    // Drawn, but not working until presets, undo and A and B are built.
-    const auto before = r.proc.getState().copyState().toXmlString();
-    for (const Pt p : { Pt (150.0f, 34.0f), Pt (274.0f, 34.0f), Pt (400.0f, 34.0f), Pt (530.0f, 34.0f), Pt (604.0f, 34.0f), Pt (654.0f, 34.0f), Pt (709.0f, 34.0f), Pt (755.0f, 34.0f) })
-        r.tap (p);
-    check (before == r.proc.getState().copyState().toXmlString() && ! r.screen.getSheets().isOpen(), "the name, the preset bar, Undo, Redo, A and B do nothing yet");
+    // Header controls (phase 5): About, presets, Undo, Redo, A and B are all live.
+    r.tap (Pt (150.0f, 34.0f));
+    check (r.screen.getSheets().getKind() == Sheet::about, "tapping Split Mix opens About");
+    r.tapButton ("Done");
+
+    r.tap (Pt (400.0f, 34.0f));
+    check (r.screen.getSheets().getKind() == Sheet::presets, "tapping preset name opens Presets");
+    r.tapButton ("Done");
+
+    const auto startPreset = r.proc.getCurrentPresetName();
+    r.tap (Pt (530.0f, 34.0f));
+    check (r.proc.getCurrentPresetName() != startPreset, "next preset arrow steps forward");
+    r.tap (Pt (274.0f, 34.0f));
+    check (r.proc.getCurrentPresetName() == startPreset, "previous preset arrow steps back");
+
+    const float prevClean = r.value (id::cleanLevel);
+    r.tap ({ barX[0], barNameY });
+    r.tapButton ("A little more: Clean level");
+    r.tapButton ("Done");
+    check (r.proc.canUndo() && ! about (r.value (id::cleanLevel), prevClean, 0.1f), "parameter edit enables Undo");
+    r.tap (Pt (604.0f, 34.0f));
+    check (about (r.value (id::cleanLevel), prevClean, 0.1f) && r.proc.canRedo(), "tapping Undo restores value and enables Redo");
+    r.tap (Pt (654.0f, 34.0f));
+    check (! about (r.value (id::cleanLevel), prevClean, 0.1f), "tapping Redo brings change back");
+
+    check (r.proc.getHeardSide() == 0, "A/B starts on A");
+    r.tap (Pt (755.0f, 34.0f));
+    check (r.proc.getHeardSide() == 1, "tapping right side of A/B switches to B");
+    r.tap (Pt (709.0f, 34.0f));
+    check (r.proc.getHeardSide() == 0, "tapping left side of A/B switches back to A");
 
     // The A and B groove is 44 points tall, in line with the other header buttons, so its chip
     // (38 tall, 3 points in) sits in the middle.
@@ -1172,6 +1207,9 @@ void testRules()
     r.rightClick (cabTile);        audit ("cabinet sheet");    r.tapButton ("Done");
     r.tap ({ nameX, ampPickY });   audit ("amp list");         r.tapButton ("Done");
     r.tap (gear);                  audit ("settings sheet");   r.tapButton ("Done");
+    r.tap (Pt (400.0f, 34.0f));    audit ("presets sheet");    r.tapButton ("Done");
+    r.tap (Pt (150.0f, 34.0f));    audit ("about sheet");      r.tapButton ("Done");
+    r.screen.openSheet (Sheet::licenses); r.screen.tick(); audit ("licenses sheet"); r.tapButton ("Done");
 
     // The screen takes the keyboard when the window gets it, and uses no key, so every key goes on to the DAW.
     check (r.screen.getWantsKeyboardFocus() && ! r.screen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey))
@@ -1529,6 +1567,136 @@ void testSlots()
     r.tapButton ("Done");
 }
 
+//==============================================================================
+// Phase 5 UI: presets sheet (save, inline rename, delete + undo toast), MIDI Learn rows & cancel,
+// Settings groups (MIDI control, Plugin folders, About), About & Licenses, THIRD_PARTY.md guard.
+void testPhase5Ui()
+{
+    std::cout << "\nPhase 5 UI: presets, MIDI learn, Settings, About and Licenses\n";
+    Rig r;
+    r.proc.clearAllMidiLinks();
+
+    // 1. Presets sheet: Save as new, inline Rename (Return), Delete + tap undo toast.
+    r.tap (Pt (400.0f, 34.0f));
+    check (r.screen.getSheets().getKind() == Sheet::presets, "Presets sheet opens");
+    r.tapButton ("Save as new");
+    r.screen.tick();
+    check (r.proc.getCurrentPresetName() == "Default 2", "Save as new creates Default 2 (" + r.proc.getCurrentPresetName() + ")");
+
+    r.tapButton ("Rename: Default 2");
+    r.screen.tick();
+    auto* box = r.screen.getSheets().findSearch();
+    check (box != nullptr && box->isTyping(), "inline Rename opens SearchBox already typing");
+    if (box != nullptr)
+    {
+        box->setText ("Warm Pad");
+        box->type (juce::KeyPress (juce::KeyPress::returnKey));
+        r.screen.tick();
+    }
+    check (r.proc.getCurrentPresetName() == "Warm Pad", "Return commits inline preset rename (" + r.proc.getCurrentPresetName() + ")");
+
+    r.tapButton ("Delete: Warm Pad");
+    r.screen.tick();
+    check (r.screen.getMessage().contains ("Tap here to bring it back"), "Delete shows clickable undo toast (" + r.screen.getMessage() + ")");
+    // Tap the toast at top center (480, 30) to bring Warm Pad back!
+    r.tap (Pt (480.0f, 30.0f));
+    r.screen.tick();
+    bool broughtBack = false;
+    for (const auto& p : r.proc.getPresets())
+        if (p.own && p.name == "Warm Pad")
+            broughtBack = true;
+    check (broughtBack, "tapping Delete undo toast brings the deleted preset back");
+    r.tapButton ("Done");
+
+    // 2. MIDI Learn rows in Layer sheet (including Mute & Solo) and Tile sheet; closing sheet cancels Learn.
+    r.tap ({ barX[1], barNameY });
+    check (r.screen.getSheets().findButton ("Learn: Amp mute") != nullptr
+           && r.screen.getSheets().findButton ("Learn: Amp solo") != nullptr,
+           "layer sheet has Mute and Solo MIDI Learn rows");
+    r.tapButton ("Learn: Amp mute");
+    r.screen.tick();
+    check (r.proc.getMidiLearningParam() == id::ampMute, "tapping Mute Learn arms MIDI learn");
+    r.tapButton ("Done");
+    check (r.proc.getMidiLearningParam().isEmpty(), "closing the layer sheet cancels MIDI learn");
+
+    r.rightClick (driveTile);
+    r.tapButton ("Learn");
+    r.screen.tick();
+    check (r.proc.getMidiLearningParam() == id::ampDrive, "tapping Learn in tile sheet arms MIDI learn");
+    r.tapButton ("Done");
+    check (r.proc.getMidiLearningParam().isEmpty(), "closing the tile sheet cancels MIDI learn");
+
+    // 3. Settings groups: Plugin folders (add & remove), MIDI control (Clear), About button.
+    const auto extraFolder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                 .getChildFile ("split-mix-ui-vst3-folder");
+    extraFolder.createDirectory();
+    r.host.folderToGive = extraFolder;
+    r.tap (gear);
+    r.screen.tick();
+    if (auto* addBtn = r.screen.getSheets().findButton ("Add a folder"))
+        r.showInSheet (*addBtn);
+    r.tapButton ("Add a folder");
+    r.screen.tick();
+    check (r.proc.getPluginList().getUserFolders().contains (extraFolder.getFullPathName()),
+           "Add a folder in Settings adds a custom VST3 folder");
+    if (auto* remBtn = r.screen.getSheets().findButton ("Remove folder: " + extraFolder.getFullPathName()))
+        r.showInSheet (*remBtn);
+    r.tapButton ("Remove folder: " + extraFolder.getFullPathName());
+    r.screen.tick();
+    check (! r.proc.getPluginList().getUserFolders().contains (extraFolder.getFullPathName()),
+           "Remove in Settings removes the custom VST3 folder");
+    extraFolder.deleteRecursively();
+
+    if (auto* aboutBtn = r.screen.getSheets().findButton ("About Split Mix"))
+        r.showInSheet (*aboutBtn);
+    r.tapButton ("About Split Mix");
+    r.screen.tick();
+    check (r.screen.getSheets().getKind() == Sheet::about, "About Split Mix in Settings opens About");
+
+    // 4. About & Licenses buttons (recorded on TestHost, never launching a real browser).
+    r.tapButton ("Support Split Mix");
+    check (r.host.openedUrl == links::support, "Support Split Mix opens support link (" + r.host.openedUrl + ")");
+    r.tapButton ("Check for updates");
+    check (r.host.openedUrl == links::updates && r.screen.getMessage().contains ("never goes online"),
+           "Check for updates opens releases link and shows note");
+    r.tapButton ("Licenses and credits");
+    r.screen.tick();
+    check (r.screen.getSheets().getKind() == Sheet::licenses, "Licenses and credits opens Licenses sheet");
+    r.tapButton ("Back to About");
+    r.screen.tick();
+    check (r.screen.getSheets().getKind() == Sheet::about, "Back to About returns to About sheet");
+    r.tapButton ("Done");
+
+    // 5. THIRD_PARTY.md completeness guard: every shipped part under "## In the plugin now" is in codeLicenses().
+    const juce::File thirdParty (SPLIT_MIX_THIRD_PARTY);
+    check (thirdParty.existsAsFile(), "THIRD_PARTY.md exists at " + thirdParty.getFullPathName());
+    juce::StringArray lines;
+    thirdParty.readLines (lines);
+    bool inShipped = false;
+    int shippedCount = 0;
+    juce::String missingParts;
+    const auto& lic = codeLicenses();
+    for (const auto& line : lines)
+    {
+        if (line.startsWith ("## In the plugin now")) { inShipped = true; continue; }
+        if (inShipped && line.startsWith ("## "))     break;
+        if (! inShipped || ! line.startsWith ("| "))  continue;
+        if (line.startsWith ("| Part |") || line.startsWith ("|---")) continue;
+        const auto partName = line.fromFirstOccurrenceOf ("| ", false, false).upToFirstOccurrenceOf (" |", false, false).trim();
+        if (partName.isEmpty())
+            continue;
+        ++shippedCount;
+        bool found = false;
+        for (const auto& e : lic)
+            if (partName == e.name) { found = true; break; }
+        if (! found)
+            missingParts << partName << ", ";
+    }
+    check (shippedCount >= 20 && missingParts.isEmpty(),
+           "Licenses sheet lists all " + juce::String (shippedCount) + " shipped parts from THIRD_PARTY.md"
+           + (missingParts.isEmpty() ? juce::String() : " (missing: " + missingParts + ")"));
+}
+
 void saveShots (const juce::File& folder)
 {
     folder.createDirectory();
@@ -1771,6 +1939,66 @@ void saveShots (const juce::File& folder)
             r.playSound (40);
             savePicture (r.picture (1.0f), folder.getChildFile ("slots-file-failed-" + theme + ".png"));
         }
+
+        // Phase 5: Presets, inline rename, MIDI Learn rows, Settings (MIDI + folders + About), About, Licenses.
+        {
+            Rig r;
+            setTheme (r);
+            r.proc.clearAllMidiLinks();
+            r.proc.loadPreset ("builtin:Default");
+            r.set (id::cleanLevel, 72.0f);
+            r.proc.savePresetAsNew();
+            r.set (id::ampDrive, 4.0f);
+            pump (60);
+            r.screen.tick();
+            r.playSound (40);
+
+            // Presets sheet with user preset + Edited mark.
+            r.screen.openSheet (Sheet::presets);
+            r.screen.tick();
+            savePicture (r.picture (1.0f), folder.getChildFile ("sheet-presets-" + theme + ".png"));
+
+            // Inline rename open.
+            r.tapButton ("Rename: Default 2");
+            r.screen.tick();
+            savePicture (r.picture (1.0f), folder.getChildFile ("sheet-presets-rename-" + theme + ".png"));
+            r.tapButton ("Cancel rename");
+            r.screen.tick();
+            r.tapButton ("Done");
+
+            // Layer sheet with Mute/Solo and active Learn.
+            r.screen.openSheet (Sheet::layer, juce::String (ampLayer));
+            r.screen.tick();
+            r.tapButton ("Learn: Amp mute");
+            r.screen.tick();
+            savePicture (r.picture (1.0f), folder.getChildFile ("sheet-layer-midi-" + theme + ".png"));
+            r.tapButton ("Done");
+
+            // Tile sheet with Learn armed.
+            r.screen.openSheet (Sheet::tile, id::ampDrive);
+            r.screen.tick();
+            r.tapButton ("Learn");
+            r.screen.tick();
+            savePicture (r.picture (1.0f), folder.getChildFile ("sheet-tile-learn-" + theme + ".png"));
+            r.tapButton ("Done");
+
+            // Settings scrolled to MIDI control, Plugin folders, About.
+            r.screen.openSheet (Sheet::settings);
+            r.screen.tick();
+            if (auto* aboutBtn = r.screen.getSheets().findButton ("About Split Mix"))
+                r.showInSheet (*aboutBtn);
+            savePicture (r.picture (1.0f), folder.getChildFile ("sheet-settings-phase5-" + theme + ".png"));
+            r.tapButton ("Done");
+
+            // About & Licenses sheets.
+            r.screen.openSheet (Sheet::about);
+            r.screen.tick();
+            savePicture (r.picture (1.0f), folder.getChildFile ("sheet-about-" + theme + ".png"));
+            r.screen.openSheet (Sheet::licenses);
+            r.screen.tick();
+            savePicture (r.picture (1.0f), folder.getChildFile ("sheet-licenses-" + theme + ".png"));
+            r.tapButton ("Done");
+        }
     }
 }
 
@@ -1833,16 +2061,19 @@ int main (int argc, char* argv[])
     const juce::StringArray args (argv + 1, argc - 1);
 
     // The plugin list of these tests: a file of their own, and the test plugins (tests/plugins).
+    const auto uiTestDir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("split-mix-ui-tests");
     {
         splitmix::host::PluginList::Options o;
-        o.listFile = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("split-mix-ui-tests").getChildFile ("plugins.xml");
-        o.listFile.getParentDirectory().deleteRecursively();
+        o.listFile = uiTestDir.getChildFile ("plugins.xml");
+        uiTestDir.deleteRecursively();
         o.helper = juce::File (SPLIT_MIX_TEST_SCANNER);
         o.vst3Folders.add (juce::File (SPLIT_MIX_TEST_DELAY_FOLDER));
         o.vst3Folders.add (juce::File (SPLIT_MIX_TEST_BAD_FOLDER));
         o.includeAU = false;
         o.timeoutMs = 2000;
         splitmix::host::PluginList::useOptionsForTests (o);
+        splitmix::Presets::useOptionsForTests ({ uiTestDir.getChildFile ("presets"), true });
+        splitmix::MidiMap::useFileForTests (uiTestDir.getChildFile ("midi.xml"));
     }
 
     testBars();
@@ -1859,11 +2090,16 @@ int main (int argc, char* argv[])
     testOldProject();
     testExtraOutputs();
     testSlots();
+    testPhase5Ui();
 
     if (const auto at = args.indexOf ("--shots"); at >= 0 && at + 1 < args.size())
         saveShots (juce::File::getCurrentWorkingDirectory().getChildFile (args[at + 1]));
     if (args.contains ("--cost"))
         measureCost();
+
+    splitmix::Presets::clearTestOptions();
+    splitmix::MidiMap::clearTestFile();
+    uiTestDir.deleteRecursively();
 
     std::cout << "\n" << (checks - failures) << " of " << checks << " checks passed\n";
     return failures == 0 ? 0 : 1;

@@ -1,6 +1,8 @@
 #include "Sheets.h"
 
 #include "Devices.h"
+#include "Licenses.h"
+#include "Links.h"
 #include "LocalSettings.h"
 #include "../Parameters.h"
 #include "../host/PluginList.h"
@@ -15,6 +17,40 @@ const char* const layerNames[] { "Clean", "Amp", "Room" };
 const char* const levelIds[] { id::cleanLevel, id::ampLevel, id::roomLevel };
 const char* const panIds[]   { id::cleanPan,   id::ampPan,   id::roomPan };
 const char* const widthIds[] { id::cleanWidth, id::ampWidth, id::roomWidth };
+const char* const muteIds[]  { id::cleanMute,  id::ampMute,  id::roomMute };
+const char* const soloIds[]  { id::cleanSolo,  id::ampSolo,  id::roomSolo };
+
+const char* const learnHintText = "No MIDI reached Split Mix yet. Send your controller to this track in your DAW.";
+
+juce::String midiSubText (Session& ses, const juce::String& paramId, bool isButton, const juce::String& fallback = {})
+{
+    if (ses.getMidiLearningParam() == paramId)
+        return ses.isMidiLearnHintDue() ? juce::String (learnHintText)
+                                        : juce::String (isButton ? "Now press a button or key on your controller."
+                                                                 : "Now move a knob on your controller.");
+    if (const auto lbl = ses.getMidiLinkLabel (paramId); lbl.isNotEmpty())
+        return "Linked to " + lbl;
+    return fallback.isNotEmpty() ? fallback : juce::String ("Not linked to MIDI");
+}
+
+void toggleMidiLearn (Session& ses, const juce::String& paramId)
+{
+    if (ses.getMidiLearningParam() == paramId)
+        ses.cancelMidiLearn();
+    else if (ses.getMidiLinkLabel (paramId).isNotEmpty())
+        ses.clearMidiLink (paramId);
+    else
+        ses.startMidiLearn (paramId);
+}
+
+juce::String midiActionLabel (Session& ses, const juce::String& paramId)
+{
+    if (ses.getMidiLearningParam() == paramId)
+        return "Cancel";
+    if (ses.getMidiLinkLabel (paramId).isNotEmpty())
+        return "Clear";
+    return "Learn";
+}
 
 struct Sound { const char* name; const char* note; };
 
@@ -259,8 +295,7 @@ private:
 
 namespace
 {
-// The minus and plus buttons of a row, and its MIDI Learn link. MIDI learn comes later,
-// so the link is drawn dim and does nothing yet.
+// The minus and plus buttons of a row, and its live MIDI Learn link.
 void addSteps (SheetPage& page, juce::Component& parent, Ui& ui, const juce::String& paramId, float y)
 {
     for (const int direction : { -1, 1 })
@@ -276,9 +311,14 @@ void addSteps (SheetPage& page, juce::Component& parent, Ui& ui, const juce::Str
         };
     }
 
-    auto& learn = page.button (parent, "Learn", { 495.6f, y, 56.4f, 44.0f }, 12.0f);
-    learn.inert = true;
-    learn.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, "Learn", ui.pal().dim); };
+    auto& learn = page.button (parent, "Learn: " + juce::String (control (paramId).longLabel), { 495.6f, y, 56.4f, 44.0f }, 12.0f);
+    learn.onPaint = [&ui, paramId] (juce::Graphics& g, const Button& self)
+    {
+        auto& ses = ui.host().session();
+        const bool learning = ses.getMidiLearningParam() == paramId;
+        look::link (g, ui, self, midiActionLabel (ses, paramId), learning ? ui.pal().ink : ui.pal().muted);
+    };
+    learn.onClick = [&ui, paramId] { toggleMidiLearn (ui.host().session(), paramId); };
 }
 
 juce::String valueOf (Ui& ui, const juce::String& paramId)
@@ -287,19 +327,28 @@ juce::String valueOf (Ui& ui, const juce::String& paramId)
 }
 
 //==============================================================================
-// One layer: exact steps for its level, its pan and its width, and a reset.
+// One layer: exact steps for its level, its pan and its width, plus Mute/Solo MIDI learn and reset.
 std::unique_ptr<SheetPage> layerPage (Ui& ui, int layer)
 {
     auto page = std::make_unique<SheetPage> (ui, juce::String (layerNames[layer]) + " layer");
     auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 384.0f));
     auto& inner = body.content();
+    auto* raw = page.get();
+    auto& ses = ui.host().session();
 
     const juce::StringArray ids { levelIds[layer], panIds[layer], widthIds[layer] };
+    const juce::StringArray btnIds { muteIds[layer], soloIds[layer] };
     const auto monoAmp = [&ui, layer] { return layer == ampLayer && ! ui.params().ampStereo.on(); };
-    const auto subOf = [monoAmp] (int row)
+    const auto subOf = [&ui, ids, monoAmp] (int row)
     {
-        return row == 2 && monoAmp() ? juce::String ("The amp runs in mono, so Width does nothing. Choose Stereo in the amp list.")
-                                     : juce::String ("Not linked to MIDI");
+        auto& s = ui.host().session();
+        if (row == 2 && monoAmp() && s.getMidiLearningParam() != ids[2] && s.getMidiLinkLabel (ids[2]).isEmpty())
+            return juce::String ("The amp runs in mono, so Width does nothing. Choose Stereo in the amp list.");
+        return midiSubText (s, ids[row], false);
+    };
+    const auto btnSubOf = [&ui, btnIds] (int row)
+    {
+        return midiSubText (ui.host().session(), btnIds[row], true);
     };
 
     float y = 2.0f;
@@ -309,15 +358,44 @@ std::unique_ptr<SheetPage> layerPage (Ui& ui, int layer)
         addSteps (*page, inner, ui, ids[row], y + (h - 44.0f) * 0.5f);
         y += h;
     }
-
-    body.onPaint = [&ui, ids, subOf] (juce::Graphics& g)
+    const char* const btnNames[] { "Mute", "Solo" };
+    for (int row = 0; row < 2; ++row)
     {
+        const auto pid = btnIds[row];
+        const auto h = drawRowText (nullptr, ui, 14.0f, y, {}, btnSubOf (row), 460.0f, ui.pal().muted);
+        auto& learn = page->button (inner, "Learn: " + juce::String (layerNames[layer]) + " " + juce::String (btnNames[row]).toLowerCase(),
+                                    { 495.6f, y + (h - 44.0f) * 0.5f, 56.4f, 44.0f }, 12.0f);
+        learn.onPaint = [&ui, pid] (juce::Graphics& g, const Button& self)
+        {
+            auto& s = ui.host().session();
+            const bool learning = s.getMidiLearningParam() == pid;
+            look::link (g, ui, self, midiActionLabel (s, pid), learning ? ui.pal().ink : ui.pal().muted);
+        };
+        learn.onClick = [&ui, pid] { toggleMidiLearn (ui.host().session(), pid); };
+        y += h;
+    }
+    body.setContentHeight (y + 56.0f);
+
+    body.onPaint = [&ui, ids, btnIds, subOf, btnSubOf] (juce::Graphics& g)
+    {
+        const auto& p = ui.pal();
+        auto& s = ui.host().session();
         const char* const names[] { "Level", "Pan", "Width" };
         float top = 2.0f;
         for (int row = 0; row < 3; ++row)
-            top += drawRowText (&g, ui, 14.0f, top, juce::String (names[row]) + ": " + valueOf (ui, ids[row]), subOf (row), 349.6f, ui.pal().muted);
+        {
+            const bool learning = s.getMidiLearningParam() == ids[row];
+            top += drawRowText (&g, ui, 14.0f, top, juce::String (names[row]) + ": " + valueOf (ui, ids[row]),
+                                subOf (row), 349.6f, learning ? p.ink : p.muted, learning ? 600 : 400);
+        }
+        const char* const bNames[] { "Mute", "Solo" };
+        for (int row = 0; row < 2; ++row)
+        {
+            const bool learning = s.getMidiLearningParam() == btnIds[row];
+            top += drawRowText (&g, ui, 14.0f, top, bNames[row], btnSubOf (row), 460.0f, learning ? p.ink : p.muted, learning ? 600 : 400);
+        }
 
-        drawParagraph (&g, ui.fonts().text (12.0f), ui.pal().muted,
+        drawParagraph (&g, ui.fonts().text (12.0f), p.muted,
                        "Pan moves the layer left or right. Width makes it narrower or wider. On a mono track, Pan and Width do nothing.",
                        { 8.0f, top + 16.0f, 546.0f, 40.0f }, 17.4f);
     };
@@ -327,25 +405,38 @@ std::unique_ptr<SheetPage> layerPage (Ui& ui, int layer)
     reset.onPaint = [&ui, resetText] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, resetText, ui.pal().muted); };
     reset.onClick = [&ui, ids]
     {
+        ui.host().session().beginUndoGroup();
         for (const auto& pid : ids)
         {
             Param p (ui.state(), pid);
             p.set (p.defaultNorm());
         }
+        ui.host().session().endUndoGroup();
     };
 
-    page->signature = [&ui, ids, monoAmp]
+    const auto builtLearnState = ses.getMidiLearningParam() + "|" + juce::String ((int) ses.isMidiLearnHintDue());
+    page->onSync = [raw, &ses, builtLearnState]
     {
-        juce::String s;
+        const auto cur = ses.getMidiLearningParam() + "|" + juce::String ((int) ses.isMidiLearnHintDue());
+        if (cur != builtLearnState)
+            raw->wantsRebuild = true;
+    };
+    page->signature = [&ui, ids, btnIds, monoAmp]
+    {
+        auto& s = ui.host().session();
+        juce::String out;
         for (const auto& pid : ids)
-            s << valueOf (ui, pid) << "|";
-        return s << (int) monoAmp();
+            out << valueOf (ui, pid) << "|" << s.getMidiLinkLabel (pid) << "|";
+        for (const auto& pid : btnIds)
+            out << s.getMidiLinkLabel (pid) << "|";
+        return out << (int) monoAmp() << "|" << s.getMidiLearningParam() << "|" << (int) s.isMidiLearnHintDue()
+                   << "|" << s.getSessionChangeCount();
     };
     return page;
 }
 
 //==============================================================================
-// One tile: its value in big figures, exact minus and plus steps, and a reset.
+// One tile: its value in big figures, exact minus and plus steps, a reset and MIDI learn.
 std::unique_ptr<SheetPage> tilePage (Ui& ui, const juce::String& paramId)
 {
     const auto& info = control (paramId);
@@ -379,20 +470,36 @@ std::unique_ptr<SheetPage> tilePage (Ui& ui, const juce::String& paramId)
         p.set (p.defaultNorm());
     };
 
-    // MIDI learn comes later. The button is drawn dim and does nothing yet.
     auto& learn = page->button (inner, "Learn", inBody (654.0f, 356.0f, 96.0f, 44.0f), 22.0f);
-    learn.inert = true;
-    learn.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "Learn", ui.fonts().text (14.0f), ui.pal().dim); };
+    learn.onPaint = [&ui, paramId] (juce::Graphics& g, const Button& self)
+    {
+        auto& s = ui.host().session();
+        look::raisedText (g, ui, self, midiActionLabel (s, paramId), ui.fonts().text (14.0f), ui.pal().ink);
+    };
+    learn.onClick = [&ui, paramId] { toggleMidiLearn (ui.host().session(), paramId); };
 
     body.onPaint = [&ui, paramId] (juce::Graphics& g)
     {
         const auto& p = ui.pal();
+        auto& s = ui.host().session();
+        const auto linked = s.getMidiLinkLabel (paramId);
+        const bool learning = s.getMidiLearningParam() == paramId;
+        const auto heading = linked.isNotEmpty() ? "Linked to " + linked : juce::String ("Not linked");
+        const auto sub = learning ? (s.isMidiLearnHintDue() ? juce::String (learnHintText)
+                                                            : juce::String ("Now move a knob or a fader on your controller."))
+                                  : juce::String ("Link this control to a knob on your controller.");
+
         drawText (g, ui.fonts().text (38.0f, 300), p.ink, valueOf (ui, paramId), { 2.0f, 16.0f, 558.0f, 46.0f });
         drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 6.0f, 204.0f, 200.0f, 15.0f }, juce::Justification::centredLeft);
-        drawRowText (&g, ui, 14.0f, 225.0f, "Not linked", "Link this control to a knob on your controller.", 380.0f, p.muted);
+        drawRowText (&g, ui, 14.0f, 225.0f, heading, sub, 420.0f, learning ? p.ink : p.muted, learning ? 600 : 400);
     };
 
-    page->signature = [&ui, paramId] { return valueOf (ui, paramId); };
+    page->signature = [&ui, paramId]
+    {
+        auto& s = ui.host().session();
+        return valueOf (ui, paramId) + "|" + s.getMidiLinkLabel (paramId) + "|" + s.getMidiLearningParam()
+             + "|" + juce::String ((int) s.isMidiLearnHintDue()) + "|" + juce::String (s.getSessionChangeCount());
+    };
     return page;
 }
 
@@ -475,16 +582,26 @@ std::unique_ptr<SheetPage> cabinetPage (Ui& ui)
 
     const auto midiTop = y + 12.0f;
     addSteps (*page, inner, ui, id::ampCab, midiTop + 22.0f);
-    body.setContentHeight (midiTop + 22.0f + 46.0f + 8.0f);
+    body.setContentHeight (midiTop + 22.0f + 64.0f);
 
     body.onPaint = [&ui, midiTop] (juce::Graphics& g)
     {
         const auto& p = ui.pal();
+        auto& s = ui.host().session();
+        const bool learning = s.getMidiLearningParam() == id::ampCab;
+        const auto sub = midiSubText (s, id::ampCab, true, "Steps through the built-in cabinets");
         drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 6.0f, midiTop, 200.0f, 15.0f }, juce::Justification::centredLeft);
-        drawRowText (&g, ui, 14.0f, midiTop + 21.0f, "Cabinet: " + cabName (ui.params().cab.index()), "Steps through the built-in cabinets", 349.6f, p.muted);
+        drawRowText (&g, ui, 14.0f, midiTop + 21.0f, "Cabinet: " + cabName (ui.params().cab.index()), sub, 349.6f,
+                     learning ? p.ink : p.muted, learning ? 600 : 400);
     };
 
-    page->signature = [&ui, &slots] { return juce::String (ui.params().cab.index()) + slots.getCabFileName(); };
+    page->signature = [&ui, &slots]
+    {
+        auto& s = ui.host().session();
+        return juce::String (ui.params().cab.index()) + slots.getCabFileName() + "|" + s.getMidiLinkLabel (id::ampCab)
+             + "|" + s.getMidiLearningParam() + "|" + juce::String ((int) s.isMidiLearnHintDue())
+             + "|" + juce::String (s.getSessionChangeCount());
+    };
     page->onSync = [raw = page.get(), &slots, file]
     {
         if (slots.getCabFileName() != file)
@@ -540,10 +657,12 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& wh
                                  checkColour);
             row.onClick = [&ui, &slots, layer, model, amp, n, rebuild]
             {
+                ui.host().session().beginUndoGroup();
                 if (slots.getSlotInfo (layer).source != Source::builtIn)
                     slots.useBuiltIn (layer);
                 model().setReal ((float) n);
                 (amp ? ui.params().ampOn : ui.params().roomOn).setOn (true);   // a chosen sound plays
+                ui.host().session().endUndoGroup();
                 rebuild();
             };
         }
@@ -1013,6 +1132,32 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     }
     endGroup();
 
+    struct SubRow { float y; juce::String name; juce::String sub; };
+    auto subRows = std::make_shared<std::vector<SubRow>>();
+
+    auto& ses = host.session();
+    const auto midiLinks = ses.getMidiLinks();
+    label ("MIDI control");
+    for (const auto& link : midiLinks)
+    {
+        subRows->push_back ({ y, link.controlLabel, link.messageLabel });
+        auto& clear = page->button (inner, "Clear MIDI: " + link.controlLabel, { 483.0f, y + 1.0f, 54.0f, 44.0f }, 12.0f);
+        clear.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, "Clear", ui.pal().muted); };
+        clear.onClick = [&ses, raw, pid = link.paramId] { ses.clearMidiLink (pid); raw->wantsRebuild = true; };
+        y += 46.0f;
+    }
+    if (! midiLinks.empty())
+    {
+        auto& clearAll = page->button (inner, "Clear all", { 10.0f, y, 78.0f, 44.0f }, 12.0f);
+        clearAll.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, "Clear all", ui.pal().muted); };
+        clearAll.onClick = [&ses, raw] { ses.clearAllMidiLinks(); raw->wantsRebuild = true; };
+        y += 44.0f;
+    }
+    note ((midiLinks.empty() ? juce::String ("Nothing is linked yet. ") : juce::String())
+          + "To link a tile, press and hold it (or right click it), then tap Learn. To link a mix bar, tap its name. "
+            "Every control is also a plugin parameter, so your DAW can automate and map it.", 2.0f);
+    endGroup();
+
     label ("Knobs for your own plugins");
     for (const int layer : { ampLayer, roomLayer })
     {
@@ -1025,13 +1170,51 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     }
     endGroup();
 
+    auto& pluginList = host.slots().getPluginList();
+    const auto userFolders = pluginList.getUserFolders();
+    label ("Plugin folders");
+    for (const auto& folderPath : userFolders)
+    {
+        subRows->push_back ({ y, folderPath, "Extra VST3 folder" });
+        auto& rem = page->button (inner, "Remove folder: " + folderPath, { 467.0f, y + 1.0f, 70.0f, 44.0f }, 12.0f);
+        rem.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, "Remove", ui.pal().muted); };
+        rem.onClick = [&pluginList, raw, folderPath] { pluginList.removeUserFolder (folderPath); raw->wantsRebuild = true; };
+        y += 46.0f;
+    }
+    rowLabels->push_back ({ y, "Add another folder for VST3 plugins" });
+    {
+        auto& add = page->button (inner, "Add a folder", { 419.0f, y + 1.0f, 118.0f, 44.0f }, 22.0f);
+        add.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "Add a folder", ui.fonts().text (14.0f), ui.pal().ink); };
+        add.onClick = [&host, &pluginList, raw]
+        {
+            host.chooseFolder ("Choose a VST3 plugin folder", [&pluginList, raw] (const juce::File& folder)
+            {
+                pluginList.addUserFolder (folder);
+                raw->wantsRebuild = true;
+            });
+        };
+        y += 46.0f;
+    }
+    note ("Split Mix looks in the system's usual VST3 folders plus any folders you add here. The next scan checks them too.", 2.0f);
+    endGroup();
+
+    label ("About");
+    rowLabels->push_back ({ y, "Version, licenses, updates and support" });
+    {
+        auto& ab = page->button (inner, "About Split Mix", { 401.0f, y + 1.0f, 136.0f, 44.0f }, 22.0f);
+        ab.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "About Split Mix", ui.fonts().text (14.0f), ui.pal().ink); };
+        ab.onClick = [raw] { raw->openNext (Sheet::about, {}); };
+        y += 46.0f;
+    }
+    endGroup();
+
     const auto delay = host.latencyMs();
     note (delay > 0.005 ? "The clean sound waits " + juce::String (delay, 1) + " ms so it lines up with the amp and the room. The DAW is told about the delay."
                         : juce::String ("The amp and the room add no delay, so the clean sound plays as is."), 0.0f);
 
     body.setContentHeight (y + 10.0f);
 
-    body.onPaint = [&ui, lines, rowLabels, noteFont] (juce::Graphics& g)
+    body.onPaint = [&ui, lines, rowLabels, subRows, noteFont] (juce::Graphics& g)
     {
         const auto& p = ui.pal();
         for (const auto& line : *lines)
@@ -1039,27 +1222,339 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
             if (line.isLabel)
                 drawText (g, ui.fonts().text (12.0f, 500), p.muted, line.text, { 6.0f, line.y, 500.0f, 15.0f }, juce::Justification::centredLeft);
             else
-                drawParagraph (&g, noteFont, p.muted, line.text, { 8.0f, line.y, 531.0f, 60.0f }, 17.4f);
+                drawParagraph (&g, noteFont, p.muted, line.text, { 8.0f, line.y, 531.0f, 80.0f }, 17.4f);
         }
         for (const auto& row : *rowLabels)
-            drawText (g, ui.fonts().text (14.0f), p.ink, row.text, { 14.0f, row.y, 300.0f, 46.0f }, juce::Justification::centredLeft, true);
+            drawText (g, ui.fonts().text (14.0f), p.ink, row.text, { 14.0f, row.y, 380.0f, 46.0f }, juce::Justification::centredLeft, true);
+        for (const auto& sr : *subRows)
+            drawRowText (&g, ui, 14.0f, sr.y, sr.name, sr.sub, 440.0f, p.muted);
     };
 
-    page->onSync = [&ui, &host, &theme, &style, &hears]
+    const auto builtListSig = [delay, &midiLinks, &userFolders]
+    {
+        juce::String s;
+        s << juce::String (delay, 1) << "|" << (int) midiLinks.size() << "|";
+        for (const auto& l : midiLinks)
+            s << l.paramId << "=" << l.messageLabel << ";";
+        s << "|" << userFolders.joinIntoString (";");
+        return s;
+    }();
+
+    page->onSync = [&ui, &host, &ses, &pluginList, &theme, &style, &hears, raw, builtListSig]
     {
         const auto t = host.localSettings().getTheme();
         theme.setSelected (t == LocalSettings::Theme::light ? 0 : t == LocalSettings::Theme::dark ? 1 : 2);
         style.setSelected (host.localSettings().getStyle() == Style::soft ? 1 : 0);
         hears.setSelected (ui.params().roomHears.index());
+
+        juce::String cur;
+        cur << juce::String (host.latencyMs(), 1) << "|";
+        const auto curLinks = ses.getMidiLinks();
+        cur << (int) curLinks.size() << "|";
+        for (const auto& l : curLinks)
+            cur << l.paramId << "=" << l.messageLabel << ";";
+        cur << "|" << pluginList.getUserFolders().joinIntoString (";");
+        if (cur != builtListSig)
+            raw->wantsRebuild = true;
     };
 
-    page->signature = [&host]
+    page->signature = [&host, &ses]
     {
         juce::String s;
         for (int k = 0; k < 3; ++k)
             s << (int) host.extraOutputOn (k);
-        return s;
+        return s << "|" << ses.getSessionChangeCount() << "|" << juce::String (host.latencyMs(), 1);
     };
+    return page;
+}
+
+//==============================================================================
+// Presets: yours (user .splitmix files, with inline rename and delete + undo toast) and built in.
+// `what`: optional preset id being renamed ("rename:<id>"), or "r" for a refresh rebuild.
+std::unique_ptr<SheetPage> presetsPage (Ui& ui, const juce::String& what)
+{
+    auto page = std::make_unique<SheetPage> (ui, "Presets");
+    auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 384.0f));
+    auto& inner = body.content();
+    auto& ses = ui.host().session();
+    auto* raw = page.get();
+
+    const bool renaming = what.startsWith ("rename:");
+    const auto renamingId = renaming ? what.fromFirstOccurrenceOf ("rename:", false, false) : juce::String();
+    if (! renaming && what != "r")
+        ses.refreshPresets();
+
+    const auto entries = ses.getPresets();
+    std::vector<Session::PresetEntry> own, builtIn;
+    for (const auto& e : entries)
+        (e.own ? own : builtIn).push_back (e);
+
+    struct TextLine { float y; juce::String text; bool isLabel; };
+    auto texts = std::make_shared<std::vector<TextLine>>();
+    const auto noteFont = ui.fonts().text (12.0f);
+    float y = 2.0f;
+
+    const auto addPresetRow = [&] (const Session::PresetEntry& entry)
+    {
+        if (renaming && entry.id == renamingId)
+        {
+            page->search = std::make_unique<SearchBox> (ui, "Preset name");
+            page->search->setText (entry.name);
+            inner.addAndMakeVisible (*page->search);
+            page->search->place ({ 6.0f, y + 1.0f, 358.0f, 44.0f });
+
+            const auto commitRename = [&ui, &ses, raw, id = entry.id]
+            {
+                if (raw->search == nullptr)
+                    return;
+                const auto typed = raw->search->getText().trim();
+                const auto err = ses.renamePreset (id, typed);
+                if (err.isNotEmpty())
+                {
+                    ui.toast (err);
+                    return;
+                }
+                raw->rebuildWith = "r";
+            };
+            page->search->onReturn = commitRename;
+            page->search->onEscape = [raw] { raw->rebuildWith = "r"; };
+            page->search->startTyping();
+
+            auto& saveBtn = page->button (inner, "Save name", { 374.0f, y + 1.0f, 84.0f, 44.0f }, 22.0f);
+            saveBtn.onPaint = [&ui] (juce::Graphics& g, const Button& self)
+            {
+                look::raisedText (g, ui, self, "Save", ui.fonts().text (14.0f, 500), ui.pal().ink);
+            };
+            saveBtn.onClick = commitRename;
+
+            auto& cancelBtn = page->button (inner, "Cancel rename", { 466.0f, y + 1.0f, 70.0f, 44.0f }, 12.0f);
+            cancelBtn.onPaint = [&ui] (juce::Graphics& g, const Button& self)
+            {
+                look::link (g, ui, self, "Cancel", ui.pal().muted);
+            };
+            cancelBtn.onClick = [raw] { raw->rebuildWith = "r"; };
+
+            y += 48.0f;
+            return;
+        }
+
+        const float nameW = entry.own ? 396.0f : 536.0f;
+        auto& loadBtn = page->button (inner, "Preset: " + entry.name, { 4.0f, y, nameW, 46.0f }, 14.0f);
+        loadBtn.onPaint = [&ui, entry] (juce::Graphics& g, const Button& self)
+        {
+            const auto& p = ui.pal();
+            const auto b = self.box();
+            if (self.isDown())
+                box::raised (g, ui.shadows(), p, b, self.radius, true);
+            const auto font = ui.fonts().text (14.0f, entry.current ? 600 : 500);
+            const auto label = (entry.current ? juce::String::fromUTF8 ("\xe2\x9c\x93 ") : juce::String()) + entry.name;
+            const auto edW = entry.edited ? textWidth (ui.fonts().text (12.0f), "Edited") + 10.0f : 0.0f;
+            const auto maxW = b.getWidth() - 18.0f - edW;
+            const auto w = juce::jmin (textWidth (font, label) + 1.0f, maxW);
+            drawText (g, font, p.ink, label, { b.getX() + 10.0f, b.getY(), w, b.getHeight() }, juce::Justification::centredLeft, true);
+            if (entry.edited)
+                drawText (g, ui.fonts().text (12.0f), p.muted, "Edited",
+                          { b.getX() + 10.0f + w + 8.0f, b.getY(), edW, b.getHeight() }, juce::Justification::centredLeft);
+        };
+        loadBtn.onClick = [&ses, raw, id = entry.id]
+        {
+            ses.loadPreset (id);
+            raw->rebuildWith = "r";
+        };
+
+        if (entry.own)
+        {
+            auto& ren = page->button (inner, "Rename: " + entry.name, { 404.0f, y + 1.0f, 70.0f, 44.0f }, 12.0f);
+            ren.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, "Rename", ui.pal().muted); };
+            ren.onClick = [raw, id = entry.id] { raw->rebuildWith = "rename:" + id; };
+
+            auto& del = page->button (inner, "Delete: " + entry.name, { 478.0f, y + 1.0f, 64.0f, 44.0f }, 12.0f);
+            del.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, "Delete", ui.pal().muted); };
+            del.onClick = [&ui, &ses, raw, id = entry.id]
+            {
+                juce::String msg;
+                if (ses.deletePreset (id, msg))
+                {
+                    ui.toast (msg, [&ui]
+                    {
+                        ui.host().session().undoDeletePreset();
+                    });
+                    raw->rebuildWith = "r";
+                }
+                else if (msg.isNotEmpty())
+                {
+                    ui.toast (msg);
+                }
+            };
+        }
+        y += 46.0f;
+    };
+
+    texts->push_back ({ y, "Yours", true });
+    y += 21.0f;
+    if (own.empty())
+    {
+        const juce::String emptyNote ("You have no presets yet. Tap Save as new to keep the sound you hear now.");
+        texts->push_back ({ y, emptyNote, false });
+        y += drawParagraph (nullptr, noteFont, ui.pal().muted, emptyNote, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f) + 12.0f;
+    }
+    else
+    {
+        for (const auto& e : own)
+            addPresetRow (e);
+        y += 12.0f;
+    }
+
+    texts->push_back ({ y, "Built in", true });
+    y += 21.0f;
+    for (const auto& e : builtIn)
+        addPresetRow (e);
+    y += 14.0f;
+
+    const juce::String footNote ("A change you make is kept with its preset until you close the project, even when you step to another preset and back. "
+                                 "Save keeps it for good. Each of your presets is one file, so you can copy and share it.");
+    texts->push_back ({ y, footNote, false });
+    y += drawParagraph (nullptr, noteFont, ui.pal().muted, footNote, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f) + 10.0f;
+    body.setContentHeight (y);
+
+    body.onPaint = [&ui, texts, noteFont] (juce::Graphics& g)
+    {
+        const auto& p = ui.pal();
+        for (const auto& t : *texts)
+        {
+            if (t.isLabel)
+                drawText (g, ui.fonts().text (12.0f, 500), p.muted, t.text, { 6.0f, t.y, 500.0f, 15.0f }, juce::Justification::centredLeft);
+            else
+                drawParagraph (&g, noteFont, p.muted, t.text, { 8.0f, t.y, 531.0f, 100.0f }, 17.4f);
+        }
+    };
+
+    // Foot bar: Save, Save as new, Show the preset folder.
+    auto& saveBtn = page->button (*page, "Save", { 18.0f, 460.0f, 96.0f, 44.0f }, 22.0f);
+    saveBtn.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "Save", ui.fonts().text (14.0f, 500), ui.pal().ink); };
+    saveBtn.onClick = [&ui, &ses, raw]
+    {
+        const auto msg = ses.savePreset();
+        if (msg.isNotEmpty())
+            ui.toast (msg);
+        raw->rebuildWith = "r";
+    };
+
+    auto& saveAsBtn = page->button (*page, "Save as new", { 124.0f, 460.0f, 126.0f, 44.0f }, 22.0f);
+    saveAsBtn.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "Save as new", ui.fonts().text (14.0f, 500), ui.pal().ink); };
+    saveAsBtn.onClick = [&ui, &ses, raw]
+    {
+        const auto msg = ses.savePresetAsNew();
+        if (msg.isNotEmpty())
+            ui.toast (msg);
+        raw->rebuildWith = "r";
+    };
+
+    footLinkRight (*page, ui, "Show the preset folder").onClick = [&ses] { ses.revealPresetFolder(); };
+
+    const int builtCount = ses.getSessionChangeCount();
+    page->onSync = [&ses, raw, builtCount, renaming]
+    {
+        if (! renaming && ses.getSessionChangeCount() != builtCount)
+            raw->rebuildWith = "r";
+    };
+    page->signature = [&ses] { return juce::String (ses.getSessionChangeCount()); };
+    return page;
+}
+
+//==============================================================================
+// About: logo, version, support, updates and licenses.
+std::unique_ptr<SheetPage> aboutPage (Ui& ui)
+{
+    auto page = std::make_unique<SheetPage> (ui, "About");
+    auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 436.0f));
+    auto& inner = body.content();
+    auto* raw = page.get();
+
+    auto& support = page->button (inner, "Support Split Mix", { 196.0f, 224.0f, 172.0f, 44.0f }, 22.0f);
+    support.onPaint = [&ui] (juce::Graphics& g, const Button& self)
+    {
+        look::raisedText (g, ui, self, "Support Split Mix", ui.fonts().text (14.0f, 500), ui.pal().ink);
+    };
+    support.onClick = [&ui]
+    {
+        ui.host().openWebPage (links::support);
+        ui.toast ("Opens the support page in your web browser.");
+    };
+
+    const juce::String updText ("Check for updates");
+    const juce::String licText ("Licenses and credits");
+    const auto updW = textWidth (ui.fonts().text (14.0f), updText) + 20.0f;
+    const auto licW = textWidth (ui.fonts().text (14.0f), licText) + 20.0f;
+    const auto pairLeft = (564.0f - (updW + 12.0f + licW)) * 0.5f;
+
+    auto& updates = page->button (inner, updText, { pairLeft, 316.0f, updW, 44.0f }, 12.0f);
+    updates.onPaint = [&ui, updText] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, updText, ui.pal().muted); };
+    updates.onClick = [&ui]
+    {
+        ui.host().openWebPage (links::updates);
+        ui.toast ("Opens the Split Mix page in your web browser. Split Mix never goes online by itself.");
+    };
+
+    auto& licenses = page->button (inner, licText, { pairLeft + updW + 12.0f, 316.0f, licW, 44.0f }, 12.0f);
+    licenses.onPaint = [&ui, licText] (juce::Graphics& g, const Button& self) { look::link (g, ui, self, licText, ui.pal().muted); };
+    licenses.onClick = [raw] { raw->openNext (Sheet::licenses, {}); };
+
+    body.onPaint = [&ui] (juce::Graphics& g)
+    {
+        const auto& p = ui.pal();
+        icons::logo (g, { 248.0f, 20.0f, 68.0f, 68.0f }, p, { 1.0f, 1.0f, 1.0f });
+        drawText (g, ui.fonts().name (24.0f), p.ink, "split mix", { 40.0f, 102.0f, 484.0f, 28.0f });
+        drawText (g, ui.fonts().text (14.0f), p.muted, "Version " + juce::String (SPLIT_MIX_VERSION_STRING) + ", by Noise Meld",
+                  { 40.0f, 134.0f, 484.0f, 20.0f });
+        drawParagraph (&g, ui.fonts().text (12.0f), p.muted,
+                       "One synth, three ways: clean, amp and room. Split Mix is free, and its code is open.",
+                       { 60.0f, 168.0f, 444.0f, 44.0f }, 17.4f, juce::Justification::centredTop);
+        drawParagraph (&g, ui.fonts().text (12.0f), p.muted,
+                       "If Split Mix helps your music, a small gift keeps it free.",
+                       { 60.0f, 280.0f, 444.0f, 28.0f }, 17.4f, juce::Justification::centredTop);
+    };
+
+    body.setContentHeight (380.0f);
+    return page;
+}
+
+//==============================================================================
+// Licenses and credits: every third-party code part from THIRD_PARTY.md plus built-in sounds.
+std::unique_ptr<SheetPage> licensesPage (Ui& ui)
+{
+    auto page = std::make_unique<SheetPage> (ui, "Licenses and credits");
+    auto& body = page->makeBody (inPage (198.0f, 130.0f, 564.0f, 384.0f));
+    auto* raw = page.get();
+
+    const auto& code = codeLicenses();
+    const auto& sounds = soundLicenses();
+
+    const auto totalRows = (float) (code.size() + sounds.size());
+    const float noteY = 2.0f + totalRows * 46.0f + 12.0f;
+    const juce::String footerNote ("Split Mix itself is open source under the AGPLv3 license. Each built-in amp, cabinet and room is listed here with its maker.");
+    const auto noteH = drawParagraph (nullptr, ui.fonts().text (12.0f), ui.pal().muted, footerNote, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f);
+    body.setContentHeight (noteY + noteH + 10.0f);
+
+    body.onPaint = [&ui, &code, &sounds, noteY, footerNote] (juce::Graphics& g)
+    {
+        const auto& p = ui.pal();
+        float y = 2.0f;
+        const auto drawEntry = [&] (const LicenseEntry& e)
+        {
+            drawRowText (&g, ui, 14.0f, y, e.name, e.note, 360.0f, p.muted);
+            drawText (g, ui.fonts().text (12.0f), p.muted, e.license, { 384.0f, y, 156.0f, 46.0f }, juce::Justification::centredRight, true);
+            y += 46.0f;
+        };
+        for (const auto& e : code)
+            drawEntry (e);
+        for (const auto& e : sounds)
+            drawEntry (e);
+
+        drawParagraph (&g, ui.fonts().text (12.0f), p.muted, footerNote, { 8.0f, noteY, 531.0f, 100.0f }, 17.4f);
+    };
+
+    footLink (*page, ui, "Back to About", 18.0f).onClick = [raw] { raw->openNext (Sheet::about, {}); };
     return page;
 }
 } // namespace
@@ -1093,6 +1588,9 @@ void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
     const bool controlHadFocus = dynamic_cast<Widget*> (focused) != nullptr;
     const bool windowHadKeyboard = screen != nullptr && focused != nullptr && (screen == focused || screen->isParentOf (focused));
 
+    if (kind != newKind)
+        ui.host().session().cancelMidiLearn();
+
     page.reset();
     kind = newKind;
     what = newWhat;
@@ -1106,6 +1604,9 @@ void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
         case Sheet::chooseRoom: page = choosePage (ui, roomLayer, what); break;
         case Sheet::settings:   page = settingsPage (ui); break;
         case Sheet::knobs:      page = knobsPage (ui, what.getIntValue() == roomLayer ? roomLayer : ampLayer); break;
+        case Sheet::presets:    page = presetsPage (ui, what); break;
+        case Sheet::about:      page = aboutPage (ui); break;
+        case Sheet::licenses:   page = licensesPage (ui); break;
         case Sheet::none:       break;
     }
 
@@ -1123,6 +1624,9 @@ void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
     repaint();
 
     // Focus moves into the sheet: onto Done for a keyboard user, onto the layer otherwise.
+    // Never steal focus away from a search or inline rename box that just started typing!
+    if (page->search != nullptr && page->search->isTyping())
+        return;
     if (controlHadFocus)
         done.grabKeyboardFocus();
     else if (windowHadKeyboard)
@@ -1131,6 +1635,7 @@ void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
 
 void SheetLayer::close()
 {
+    ui.host().session().cancelMidiLearn();
     // Focus that was inside the sheet goes back to the screen, not to a control.
     const bool hadFocus = hasKeyboardFocus (true);
     page.reset();

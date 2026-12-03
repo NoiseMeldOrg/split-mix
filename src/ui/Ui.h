@@ -2,6 +2,7 @@
 
 #include "Shadows.h"
 #include "Theme.h"
+#include "../Session.h"
 #include "../host/Slots.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -104,8 +105,8 @@ struct Params
 
 //==============================================================================
 // chooseAmp and chooseRoom take the tab as `what` ("0" built in, "1" your plugins, "2" from a
-// file; empty: the tab of what plays now). knobs takes the layer.
-enum class Sheet { none, layer, tile, cabinet, chooseAmp, chooseRoom, settings, knobs };
+// file; empty: the tab of what plays now). knobs takes the layer. presets takes optional rename id.
+enum class Sheet { none, layer, tile, cabinet, chooseAmp, chooseRoom, settings, knobs, presets, about, licenses };
 
 class LocalSettings;
 
@@ -142,9 +143,18 @@ public:
     // The Amp and Room slots: the user's plugins and files (phase 4).
     virtual host::Slots& slots() = 0;
 
+    // Presets, undo and redo, A and B, and MIDI learn (phase 5).
+    virtual Session& session() = 0;
+
     // Asks the user for a file (the system's file chooser), then calls `chosen` with it. Nothing
     // is called when the user cancels. `patterns`: "*.nam" or "*.wav;*.aif;*.aiff".
     virtual void chooseFile (const juce::String& title, const juce::String& patterns, std::function<void (const juce::File&)> chosen) = 0;
+
+    // Asks the user for a folder (extra VST3 plugin folder in Settings).
+    virtual void chooseFolder (const juce::String& title, std::function<void (const juce::File&)> chosen) = 0;
+
+    // Opens a web page in the user's default browser (Support, Check for updates).
+    virtual void openWebPage (const juce::String& url) = 0;
 
     // While the user types in a search box, the host sends it every key press meant for this
     // window (in VST3 and CLAP on the Mac the window gets none of its own, so the space bar stays
@@ -164,8 +174,8 @@ public:
     virtual Params& params() = 0;
     virtual Host& host() = 0;
 
-    // A message at the top of the window, for 5 seconds.
-    virtual void toast (const juce::String& message) = 0;
+    // A message at the top of the window, for 5 seconds. Pass `onTap` for an actionable toast (e.g. Delete undo).
+    virtual void toast (const juce::String& message, std::function<void()> onTap = {}) = 0;
     // The small value bubble above a control. `topCentre` is in the owner's own coordinates.
     virtual void bubble (juce::Component& owner, juce::Point<float> topCentre, const juce::String& text) = 0;
     // Opens a sheet. `what` is a layer number for Sheet::layer and a parameter id for Sheet::tile.

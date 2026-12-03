@@ -66,9 +66,11 @@ class Screen::Toast final : public juce::Component,
 public:
     explicit Toast (Ui& u) : ui (u) { setInterceptsMouseClicks (false, false); }
 
-    void show (const juce::String& newText, bool stay, float maxWidth)
+    void show (const juce::String& newText, bool stay, float maxWidth, std::function<void()> tapAction = {})
     {
         text = newText;
+        onTap = std::move (tapAction);
+        setInterceptsMouseClicks (onTap != nullptr, false);
         const auto font = ui.fonts().text (12.0f, 500);
         const auto oneLine = textWidth (font, text) + 2.0f;
         const auto inner = juce::jmin (oneLine, maxWidth - 36.0f);
@@ -84,10 +86,22 @@ public:
     {
         stopTimer();
         setVisible (false);
+        setInterceptsMouseClicks (false, false);
+        onTap = nullptr;
         text.clear();
     }
 
     const juce::String& getText() const noexcept { return text; }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (onTap != nullptr && getLocalBounds().contains (e.getPosition()))
+        {
+            auto cb = std::move (onTap);
+            hide();
+            cb();
+        }
+    }
 
     void paint (juce::Graphics& g) override
     {
@@ -104,6 +118,7 @@ private:
 
     Ui& ui;
     juce::String text;
+    std::function<void()> onTap;
 };
 
 //==============================================================================
@@ -148,7 +163,8 @@ Screen::Unit::Unit (Ui& u) : flip (u), power (u), previous (u), name (u), next (
 Screen::Screen (juce::AudioProcessorValueTreeState& s, Host& h)
     : apvts (s), hostRef (h), paramSet (s),
       noiseMeldLogo (juce::ImageCache::getFromMemory (SplitMixAssets::noisemeldlogo_png, SplitMixAssets::noisemeldlogo_pngSize)),
-      logoButton (*this), nameButton (*this), presetBar (*this), undoButton (*this), redoButton (*this), compare (*this),
+      logoButton (*this), nameButton (*this), presetPrev (*this), presetName (*this), presetNext (*this),
+      undoButton (*this), redoButton (*this), compare (*this),
       helpButton (*this), settingsButton (*this), bypassButton (*this),
       display (*this),
       inputFader (*this, id::input, cleanLayer), outputFader (*this, id::output, -1),
@@ -252,7 +268,6 @@ void Screen::build()
 
     nameButton.radius = 12.0f;
     nameButton.helpKey = "wm";
-    nameButton.inert = true;   // About comes with the presets and MIDI
     nameButton.setTitle ("Split Mix");
     nameButton.onPaint = [this] (juce::Graphics& g, const Button& self)
     {
@@ -262,43 +277,114 @@ void Screen::build()
         drawText (g, fontSet.name (22.0f), paramSet.bypass.on() ? pal().muted : pal().ink, "split mix",
                   b.withTrimmedLeft (40.0f).withWidth (140.0f), juce::Justification::centredLeft);
     };
+    nameButton.onClick = [this] { openSheet (Sheet::about); };
     addAndMakeVisible (nameButton);
 
-    presetBar.radius = 22.0f;
-    presetBar.helpKey = "preset";
-    presetBar.inert = true;    // presets come later; one default preset shows
-    presetBar.setTitle ("Preset");
-    presetBar.onPaint = [this] (juce::Graphics& g, const Button& self)
+    presetPrev.radius = 22.0f;
+    presetPrev.helpKey = "preset";
+    presetPrev.setTitle ("Previous preset");
+    presetPrev.onPaint = [this] (juce::Graphics& g, const Button& self)
+    {
+        icons::line (g, self.box().withSizeKeepingCentre (16.0f, 16.0f), icons::Line::left, self.isDown() ? pal().ink : pal().muted);
+    };
+    presetPrev.onClick = [this] { hostRef.session().stepPreset (-1); tick(); };
+    addAndMakeVisible (presetPrev);
+
+    presetName.radius = 18.0f;
+    presetName.helpKey = "preset";
+    presetName.setTitle ("Preset");
+    presetName.onPaint = [this] (juce::Graphics& g, const Button& self)
     {
         const auto b = self.box();
-        box::inset (g, shadowCache, pal(), b, self.radius);
-        icons::line (g, juce::Rectangle<float> (b.getX() + 2.0f, b.getY(), 44.0f, 44.0f).withSizeKeepingCentre (16.0f, 16.0f), icons::Line::left, pal().muted);
-        icons::line (g, juce::Rectangle<float> (b.getRight() - 46.0f, b.getY(), 44.0f, 44.0f).withSizeKeepingCentre (16.0f, 16.0f), icons::Line::right, pal().muted);
-
-        const juce::String name ("Default");
+        const auto name = hostRef.session().getCurrentPresetName();
+        const bool edited = hostRef.session().isCurrentPresetEdited();
         const auto font = fontSet.text (14.0f, 500);
-        const auto w = textWidth (font, name);
-        const auto left = b.getCentreX() - (w + 7.0f + 12.0f) * 0.5f;
-        drawText (g, font, pal().ink, name, { left, b.getY(), w + 1.0f, b.getHeight() }, juce::Justification::centredLeft);
-        icons::line (g, { left + w + 7.0f, b.getCentreY() - 6.0f, 12.0f, 12.0f }, icons::Line::down, pal().muted);
+        const auto dotGap = edited ? 14.0f : 0.0f;
+        const auto maxTextW = b.getWidth() - 19.0f - dotGap - 8.0f;
+        const auto w = juce::jmin (textWidth (font, name) + 1.0f, maxTextW);
+        const auto total = w + dotGap + 7.0f + 12.0f;
+        const auto left = b.getCentreX() - total * 0.5f;
+        drawText (g, font, pal().ink, name, { left, b.getY(), w, b.getHeight() }, juce::Justification::centredLeft, true);
+        float x = left + w;
+        if (edited)
+        {
+            g.setColour (pal().amp);
+            g.fillEllipse (x + 7.0f, b.getCentreY() - 3.5f, 7.0f, 7.0f);
+            x += 14.0f;
+        }
+        icons::line (g, { x + 7.0f, b.getCentreY() - 6.0f, 12.0f, 12.0f }, icons::Line::down, pal().muted);
     };
-    addAndMakeVisible (presetBar);
+    presetName.onClick = [this] { openSheet (Sheet::presets); };
+    addAndMakeVisible (presetName);
 
-    iconButton (undoButton, "undo", "Undo", icons::Line::undo, true);
-    iconButton (redoButton, "redo", "Redo", icons::Line::redo, true);
+    presetNext.radius = 22.0f;
+    presetNext.helpKey = "preset";
+    presetNext.setTitle ("Next preset");
+    presetNext.onPaint = [this] (juce::Graphics& g, const Button& self)
+    {
+        icons::line (g, self.box().withSizeKeepingCentre (16.0f, 16.0f), icons::Line::right, self.isDown() ? pal().ink : pal().muted);
+    };
+    presetNext.onClick = [this] { hostRef.session().stepPreset (1); tick(); };
+    addAndMakeVisible (presetNext);
+
+    undoButton.radius = 22.0f;
+    undoButton.helpKey = "undo";
+    undoButton.setTitle ("Undo");
+    undoButton.onPaint = [this] (juce::Graphics& g, const Button& self)
+    {
+        const bool ok = hostRef.session().canUndo();
+        box::raised (g, shadowCache, pal(), self.box(), self.radius, ok && self.isDown());
+        icons::line (g, self.box().withSizeKeepingCentre (20.0f, 20.0f), icons::Line::undo, ok ? pal().muted : pal().dim);
+    };
+    undoButton.onClick = [this]
+    {
+        if (hostRef.session().canUndo())
+        {
+            hostRef.session().undo();
+            tick();
+        }
+    };
+    addAndMakeVisible (undoButton);
+
+    redoButton.radius = 22.0f;
+    redoButton.helpKey = "redo";
+    redoButton.setTitle ("Redo");
+    redoButton.onPaint = [this] (juce::Graphics& g, const Button& self)
+    {
+        const bool ok = hostRef.session().canRedo();
+        box::raised (g, shadowCache, pal(), self.box(), self.radius, ok && self.isDown());
+        icons::line (g, self.box().withSizeKeepingCentre (20.0f, 20.0f), icons::Line::redo, ok ? pal().muted : pal().dim);
+    };
+    redoButton.onClick = [this]
+    {
+        if (hostRef.session().canRedo())
+        {
+            hostRef.session().redo();
+            tick();
+        }
+    };
+    addAndMakeVisible (redoButton);
 
     compare.radius = 22.0f;
     compare.helpKey = "ab";
-    compare.inert = true;      // A and B start to work with undo and redo
     compare.setTitle ("Compare A and B");
     compare.onPaint = [this] (juce::Graphics& g, const Button& self)
     {
         const auto b = self.box();
+        const int heard = hostRef.session().getHeardSide();
         box::inset (g, shadowCache, pal(), b, self.radius);
         const juce::Rectangle<float> a (b.getX() + 3.0f, b.getY() + 3.0f, 44.0f, 38.0f);
-        box::chip (g, shadowCache, pal(), a, 19.0f);
-        drawText (g, fontSet.text (14.0f, 600), pal().ink, "A", a);
-        drawText (g, fontSet.text (14.0f, 600), pal().muted, "B", a.translated (46.0f, 0.0f));
+        const auto bRect = a.translated (46.0f, 0.0f);
+        box::chip (g, shadowCache, pal(), heard == 1 ? bRect : a, 19.0f);
+        drawText (g, fontSet.text (14.0f, 600), heard == 0 ? pal().ink : pal().muted, "A", a);
+        drawText (g, fontSet.text (14.0f, 600), heard == 1 ? pal().ink : pal().muted, "B", bRect);
+    };
+    compare.onClick = [this]
+    {
+        const int next = compare.wasKeyClick() ? (1 - hostRef.session().getHeardSide())
+                                               : (compare.getLastClick().x < compare.box().getCentreX() ? 0 : 1);
+        hostRef.session().hearSide (next);
+        tick();
     };
     addAndMakeVisible (compare);
 
@@ -560,8 +646,10 @@ void Screen::build()
         const auto gain = hostRef.levelMatchDb();
         const auto wanted = paramSet.output.real() + (turningOff ? gain : -gain);
         const auto got = juce::jlimit (paramSet.output.toReal (0.0f), paramSet.output.toReal (1.0f), wanted);
+        hostRef.session().beginUndoGroup();
         paramSet.output.setReal (got);
         paramSet.levelMatch.toggle();
+        hostRef.session().endUndoGroup();
 
         auto text = turningOff ? "Level match is off. Output took over its " + decibelText (gain) + ", so the level stays the same."
                                : "Level match is on. Output gave back " + decibelText (gain) + ", so the level stays the same.";
@@ -596,7 +684,9 @@ void Screen::layout()
 {
     logoButton.place ({ 24.0f, 12.0f, 44.0f, 44.0f });
     nameButton.place ({ 80.0f, 12.0f, 143.4f, 44.0f });
-    presetBar.place ({ 250.7f, 12.0f, 304.0f, 44.0f });
+    presetPrev.place ({ 252.7f, 12.0f, 44.0f, 44.0f });
+    presetName.place ({ 296.7f, 12.0f, 212.0f, 44.0f });
+    presetNext.place ({ 508.7f, 12.0f, 44.0f, 44.0f });
     undoButton.place ({ 582.0f, 12.0f, 44.0f, 44.0f });
     redoButton.place ({ 632.0f, 12.0f, 44.0f, 44.0f });
     compare.place ({ 684.0f, 12.0f, 96.0f, 44.0f });
@@ -725,6 +815,9 @@ void Screen::paint (juce::Graphics& g)
     const auto& p = pal();
     g.fillAll (p.bg);
 
+    // The preset bar's shared groove sits behind its three buttons (prev, name, next).
+    box::inset (g, shadowCache, p, { 250.7f, 12.0f, 304.0f, 44.0f }, 22.0f);
+
     // The panels: pressed into the surface (Soft), or flat plates with hard edges (Screen).
     // In the Screen style the Mix panel is a dark screen. 12 points stay free at the bottom.
     const auto radius = p.screen() ? 18.0f : 22.0f;
@@ -780,10 +873,12 @@ bool Screen::keyPressed (const juce::KeyPress& key)
 juce::String Screen::stateSignature() const
 {
     auto& p = paramSet;
+    auto& ses = hostRef.session();
     juce::String s;
     s << (int) p.bypass.on() << (int) p.ampOn.on() << (int) p.roomOn.on() << (int) p.ampFlip.on() << (int) p.roomFlip.on()
       << (int) p.ampStereo.on() << p.ampModel.index() << p.roomModel.index() << p.roomHears.index() << (int) p.levelMatch.on()
-      << (int) helpOn;
+      << (int) helpOn << "|" << ses.getSessionChangeCount() << "|" << ses.getHeardSide()
+      << "|" << (int) ses.canUndo() << (int) ses.canRedo() << "|" << (int) ses.isCurrentPresetEdited();
     return s;
 }
 
@@ -869,11 +964,11 @@ void Screen::tick()
 }
 
 //==============================================================================
-void Screen::toast (const juce::String& message)
+void Screen::toast (const juce::String& message, std::function<void()> onTap)
 {
     if (helpOn)
         return;   // in Help mode the strip shows the help texts
-    toastBox->show (message, false, messageWidth);
+    toastBox->show (message, false, messageWidth, std::move (onTap));
 }
 
 juce::String Screen::getMessage() const

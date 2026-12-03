@@ -106,11 +106,13 @@ void Button::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void Button::mouseUp (const juce::MouseEvent&)
+void Button::mouseUp (const juce::MouseEvent& e)
 {
     if (! down)
         return;
     down = false;
+    lastClick = e.position;
+    lastClickWasKey = false;
     repaint();
     if (! listScrolled() && onClick)
         onClick();
@@ -122,6 +124,8 @@ bool Button::keyPressed (const juce::KeyPress& key)
         return true;
     if (inert || ! (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey))
         return false;
+    lastClick = box().getCentre();
+    lastClickWasKey = true;
     if (onClick)
         onClick();
     return true;
@@ -1171,7 +1175,23 @@ bool SearchBox::type (const juce::KeyPress& key)
     if (! typing)
         return false;
 
-    if (key == juce::KeyPress::escapeKey || key == juce::KeyPress::returnKey || key.isKeyCode (juce::KeyPress::tabKey))
+    if (key == juce::KeyPress::returnKey)
+    {
+        auto cb = onReturn;
+        stopTyping();
+        if (cb)
+            cb();
+        return true;
+    }
+    if (key == juce::KeyPress::escapeKey)
+    {
+        auto cb = onEscape;
+        stopTyping();
+        if (cb)
+            cb();
+        return true;
+    }
+    if (key.isKeyCode (juce::KeyPress::tabKey))
     {
         stopTyping();
         return true;
@@ -1183,7 +1203,7 @@ bool SearchBox::type (const juce::KeyPress& key)
     }
     if (key.getModifiers().isCommandDown() && (key.getKeyCode() == 'V' || key.getKeyCode() == 'v'))
     {
-        setText (text + juce::SystemClipboard::getTextFromClipboard().upToFirstOccurrenceOf ("\n", false, false).substring (0, 60));
+        setText (text + juce::SystemClipboard::getTextFromClipboard().upToFirstOccurrenceOf ("\n", false, false).substring (0, 64));
         return true;
     }
     if (key.getModifiers().isCommandDown() && (key.getKeyCode() == 'A' || key.getKeyCode() == 'a'))
@@ -1192,7 +1212,7 @@ bool SearchBox::type (const juce::KeyPress& key)
         return true;
     }
     const auto c = key.getTextCharacter();
-    if (c >= ' ' && ! key.getModifiers().isCommandDown() && ! key.getModifiers().isCtrlDown() && text.length() < 60)
+    if (c >= ' ' && ! key.getModifiers().isCommandDown() && ! key.getModifiers().isCtrlDown() && text.length() < 64)
     {
         setText (text + juce::String::charToString (c));
         return true;

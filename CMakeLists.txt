@@ -202,6 +202,7 @@ set(SPLIT_MIX_PLUGIN_SOURCES
     src/ui/Icons.cpp
     src/ui/KeyMonitor.cpp
     $<$<PLATFORM_ID:Darwin>:${CMAKE_CURRENT_SOURCE_DIR}/src/ui/KeyMonitor_mac.mm>
+    src/ui/Licenses.cpp
     src/ui/LocalSettings.cpp
     src/ui/MixBars.cpp
     src/ui/Screen.cpp
@@ -276,7 +277,8 @@ if(SPLIT_MIX_TESTS)
         JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0 JUCE_USE_OPUS=0 JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_WINDOWS_MEDIA_FORMAT=0
         JUCE_MODAL_LOOPS_PERMITTED=1
         JucePlugin_Name="Split Mix"
-        SPLIT_MIX_VERSION_STRING="${SPLIT_MIX_VERSION}")
+        SPLIT_MIX_VERSION_STRING="${SPLIT_MIX_VERSION}"
+        SPLIT_MIX_THIRD_PARTY="${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY.md")
     target_link_libraries(SplitMixUiTests
         PRIVATE
             SplitMixAssets

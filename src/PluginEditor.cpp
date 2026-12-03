@@ -128,6 +128,11 @@ splitmix::host::Slots& SplitMixEditor::slots()
     return splitMix;
 }
 
+splitmix::Session& SplitMixEditor::session()
+{
+    return splitMix;
+}
+
 void SplitMixEditor::chooseFile (const juce::String& title, const juce::String& patterns, std::function<void (const juce::File&)> chosen)
 {
     // The system's file chooser, from the folder used last time (or the home folder).
@@ -142,6 +147,26 @@ void SplitMixEditor::chooseFile (const juce::String& title, const juce::String& 
                                   lastFolder = file.getParentDirectory();
                                   chosen (file);
                               });
+}
+
+void SplitMixEditor::chooseFolder (const juce::String& title, std::function<void (const juce::File&)> chosen)
+{
+    static juce::File lastFolder = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+    fileChooser = std::make_unique<juce::FileChooser> (title, lastFolder);
+    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [chosen] (const juce::FileChooser& chooser)
+                              {
+                                  const auto folder = chooser.getResult();
+                                  if (! folder.isDirectory())
+                                      return;
+                                  lastFolder = folder;
+                                  chosen (folder);
+                              });
+}
+
+void SplitMixEditor::openWebPage (const juce::String& url)
+{
+    juce::URL (url).launchInDefaultBrowser();
 }
 
 void SplitMixEditor::keysForTyping (juce::Component* target)

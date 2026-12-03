@@ -35,7 +35,7 @@ public:
     juce::AudioProcessorValueTreeState& state() override { return apvts; }
     Params& params() override { return paramSet; }
     Host& host() override { return hostRef; }
-    void toast (const juce::String&) override;
+    void toast (const juce::String&, std::function<void()> onTap = {}) override;
     void bubble (juce::Component& owner, juce::Point<float> topCentre, const juce::String& text) override;
     void openSheet (Sheet, const juce::String& what = {}) override;
     bool keyGoesToHelp (juce::Component& part, const juce::KeyPress&) override;
@@ -94,7 +94,7 @@ private:
     juce::Image noiseMeldLogo;
 
     // Header
-    Button logoButton, nameButton, presetBar, undoButton, redoButton, compare, helpButton, settingsButton, bypassButton;
+    Button logoButton, nameButton, presetPrev, presetName, presetNext, undoButton, redoButton, compare, helpButton, settingsButton, bypassButton;
 
     // The display across the top
     Display display;

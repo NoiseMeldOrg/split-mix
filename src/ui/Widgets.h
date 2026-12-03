@@ -83,6 +83,8 @@ public:
 
     bool isDown() const noexcept { return down; }
     bool inert = false;   // drawn, but it does nothing yet
+    juce::Point<float> getLastClick() const noexcept { return lastClick; }
+    bool wasKeyClick() const noexcept { return lastClickWasKey; }
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -93,6 +95,8 @@ public:
 
 private:
     bool down = false;
+    bool lastClickWasKey = false;
+    juce::Point<float> lastClick;
 };
 
 // The usual looks of a button.
@@ -290,6 +294,8 @@ public:
     const juce::String& getText() const noexcept { return text; }
     void setText (const juce::String&);
     std::function<void()> onChange;
+    std::function<void()> onReturn;
+    std::function<void()> onEscape;
 
     void startTyping();
     void stopTyping();
