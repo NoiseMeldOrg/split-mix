@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 4 built, in review (2026-12-02). The log is [phases/4-your-own-plugins/log.md](phases/4-your-own-plugins/log.md).
-**Next step:** A separate reviewer writes `phases/4-your-own-plugins/review.md`; fix what it finds; then Michael's go for phase 5.
+**Status:** Phase 4 built and reviewed (2026-12-02): pass in round 3, no must-fix left, CI green on all three (run 47027558245). Waiting for Michael's go. The log is [phases/4-your-own-plugins/log.md](phases/4-your-own-plugins/log.md), the review [phases/4-your-own-plugins/review.md](phases/4-your-own-plugins/review.md).
+**Next step:** Michael's checks in Bitwig after a restart (type in the search box while the check runs; drag a linked control in Showtime's window), then his go. Then "review the newest cycle and start phase 5".
 
 ## Goal
 
@@ -15,7 +15,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
 2. [Sound engine](phases/2-sound-engine/) - done, go given 2026-12-02 ([log](phases/2-sound-engine/log.md), [review](phases/2-sound-engine/review.md), [aliasing pictures](phases/2-sound-engine/aliasing/))
 3. [The screen](phases/3-the-screen/) - done, go given 2026-12-02 ([log](phases/3-the-screen/log.md), [review](phases/3-the-screen/review.md), [pictures](phases/3-the-screen/screenshots/))
    - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - done, go given 2026-12-02 ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
-4. [Your own plugins and files](phases/4-your-own-plugins/) - built, in review ([plan](phases/4-your-own-plugins/plan.md), [log](phases/4-your-own-plugins/log.md), [pictures](phases/4-your-own-plugins/screenshots/))
+4. [Your own plugins and files](phases/4-your-own-plugins/) - done, waiting for go ([review](phases/4-your-own-plugins/review.md), [plan](phases/4-your-own-plugins/plan.md), [log](phases/4-your-own-plugins/log.md), [pictures](phases/4-your-own-plugins/screenshots/))
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
 6. [Installers and release](phases/6-installers-release/) - not started
 
@@ -105,6 +105,11 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 
 ## What went wrong
 
+- Phase 4 review: a page rebuilt on a timer threw away the search box the user was typing in, and the screen test kept a pointer to the deleted box (CI crashed on Mac, failed on Linux, passed here). Refill a list in place; never rebuild a page that holds a text box in use. Look a widget up again after any tick in a test.
+- Phase 4 review: JUCE's `KnownPluginList` is not safe to read while another thread changes it (`getBlacklistedFiles` returns its live array). Scan into a private list and hand over under one lock.
+- Phase 4 review: a DAW knob snaps to its step (0.1 of 100), so comparing it with a plugin's raw value never matched. Compare with `convertTo0to1 (convertFrom0to1 (v))`. A test whose steps land on the marks hides this.
+- Phase 4 review: `f (std::move (x), x.isEmpty())` may move first: C++ does not fix the order of arguments. Work out such values on their own line.
+- Phase 4 review: the load pedal file is shared by every DAW process and both slots. A line needs a token and its process id, or the same plugin in two places looks like a crash.
 - Phase 4: the first real scan in Bitwig skipped 10 good plugins. All helpers wrote to one result file name, so one check read another's result. Each check now has its own file, and a crash gets one retry.
 - Phase 4: each scanner helper showed an "exec" icon in the Dock. A console app needs an Info.plist with `LSUIElement` (linked into the binary with `-sectcreate`) and `setDockIconVisible (false)`.
 - Phase 4: the scan made Blue Cat's Remote Control ask Michael for credentials twice. Warn Michael before a scan; some plugins ask for a license when they are loaded.
@@ -153,7 +158,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 ## Open questions
 
 - **For phase 5 (undo):** a tap on Level match changes two DAW parameters (Output, then the switch). It must be one undo step. A DAW that reads automation on Output also overwrites the handed-over gain at once (phase 3b review, finding 14).
-- **The Windows build time:** 22 minutes on a warm cache (run 46967554579). Phase 4's first run took 50 minutes (run 47003198476), because the hosting settings changed every file. Check that the next run is back near 22.
+- **The Windows build time:** 15 to 29 minutes in phase 4's later runs (16 minutes in run 47027558245), under the 25-minute goal when the cache is warm.
 
 
 - Idea (Michael, 2026-12-02): a third look, Screen with a light Mix panel (`phases/3b-filter-meters-look/screenshots/idea-light-mix-panel.png`). Not in phase 3b, which ships two looks. It is on the roadmap's "Later" list. Ask Michael which phase gets it.
@@ -167,6 +172,8 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - Mac signing: which Apple Developer team signs the installer? Needed by phase 6. Waiting on Michael.
 - The Gumroad page: Michael makes it (account, listing, price "$0+"). Phase 5 needs its link for the About box and the README.
 - **For phase 6 (Mac signing):** a scan in Bitwig (2026-12-02) made Blue Cat's Remote Control ask Michael for credentials (most likely its license in the keychain). The keychain remembers an "Always Allow" by the program's signature, and an unsigned helper gets a new one with each build. Check that the signed helper asks once at most.
+- **Left from the phase 4 review (nice-to-have 8):** the second copy of the user's amp plugin, for Level match's curve, is still made on the message thread while a project loads. A heavy plugin then loads twice, and a plugin with a license box may show it twice. Consider making the copy a few seconds after the load.
+- **Idea from Michael's question (2026-12-02):** a folder of capture files to step through with the arrows, like the built-in amps. Not asked for yet; offer it with plugin folders in phase 5.
 - **For phase 6 (Mac signing):** the plugin scanner helper must be signed with the entitlement `com.apple.security.cs.disable-library-validation`. Without it, a notarized helper can load no one else's plugins, and every plugin would be skipped.
 - The repo is private until phase 6, and a private repo has limited build time on GitHub. Only code changes start a build; since phase 3 a full run costs about 5 Mac, 51 Windows and 13 Linux minutes. Watch the minutes. The Windows job keeps no compiled files between runs; fixing that would save most of it.
 
