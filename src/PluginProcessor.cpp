@@ -37,13 +37,25 @@ juce::MemoryBlock pack (const juce::MemoryBlock& raw)
     return out.getMemoryBlock();
 }
 
+// Unpacks a file kept in the project, in chunks, and stops at the biggest file Split Mix reads:
+// a broken or hostile project cannot make it take all the memory (review finding 5). A part
+// that is too big comes back empty, so the file is refused as missing.
 juce::MemoryBlock unpack (const juce::MemoryBlock& packed)
 {
     juce::MemoryInputStream in (packed, false);
     juce::GZIPDecompressorInputStream gz (in);
     juce::MemoryBlock raw;
     juce::MemoryOutputStream out (raw, false);
-    out.writeFromInputStream (gz, -1);
+    char chunk[65536];
+    for (;;)
+    {
+        const auto got = gz.read (chunk, (int) sizeof (chunk));
+        if (got <= 0)
+            break;
+        if (out.getDataSize() + (size_t) got > splitmix::user::maxFileBytes)
+            return {};
+        out.write (chunk, (size_t) got);
+    }
     out.flush();
     return raw;
 }
@@ -582,6 +594,8 @@ void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce:
         const juce::ScopedLock sl (recordLock);
         restorePending = false;
     }
+    for (int k = 0; k < 3; ++k)
+        dropFileReads (k);
 
     const auto partAt = [&parts] (const juce::XmlElement& e, const juce::Identifier& key) -> juce::MemoryBlock
     {
@@ -626,7 +640,11 @@ void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce:
             const auto settings = partAt (*e, statePartKey);
             sources[(size_t) i] = splitmix::Source::plugin;
             if (! slot.applyState (description, settings, links))
+            {
+                if (i == 0)
+                    engine.setPluginCurve ({});   // the old plugin's curve is not this one's
                 slot.load (description, settings, links, true);
+            }
         }
         else if (source == splitmix::Source::file && e != nullptr)
         {
@@ -738,9 +756,16 @@ void SplitMixProcessor::cabBackFromPlugin()
     cabKeep = -1.0f;
 }
 
+void SplitMixProcessor::dropFileReads (int which)
+{
+    ++fileRequests[(size_t) which];
+    (which == 2 ? cabFile : files[(size_t) which]).reading = false;
+}
+
 void SplitMixProcessor::useBuiltIn (int layer)
 {
     const auto i = (size_t) slotIndex (layer);
+    dropFileReads ((int) i);
     if (sources[i] == splitmix::Source::plugin)
     {
         slotFor (layer).unload();
@@ -766,6 +791,7 @@ void SplitMixProcessor::loadPlugin (int layer, const juce::PluginDescription& de
     }
 
     const auto i = (size_t) slotIndex (layer);
+    dropFileReads ((int) i);
     if (layer == splitmix::amp && sources[i] != splitmix::Source::plugin)
         cabOffForPlugin();
     if (sources[i] == splitmix::Source::file)
@@ -793,12 +819,14 @@ void SplitMixProcessor::loadCabFile (const juce::File& file)
 
 void SplitMixProcessor::readFileInBackground (int layer, const juce::File& file, bool cab)
 {
-    auto& target = cab ? cabFile : files[(size_t) slotIndex (layer)];
+    const auto which = cab ? 2 : slotIndex (layer);
+    const auto request = ++fileRequests[(size_t) which];
+    auto& target = cab ? cabFile : files[(size_t) which];
     target.reading = true;
     ++filesReading;
     ++slotChanges;
 
-    fileReader.addJob ([this, a = alive, layer, file, cab]
+    fileReader.addJob ([this, a = alive, layer, file, cab, which, request]
     {
         juce::MemoryBlock bytes;
         juce::String problem;
@@ -818,12 +846,17 @@ void SplitMixProcessor::readFileInBackground (int layer, const juce::File& file,
         auto compressed = problem.isEmpty() ? pack (bytes) : juce::MemoryBlock();
         const auto size = bytes.getSize();
 
-        juce::MessageManager::callAsync ([this, a, layer, cab, name, capture, impulse, problem, size,
+        juce::MessageManager::callAsync ([this, a, layer, cab, name, capture, impulse, problem, size, which, request,
                                           packed = std::move (compressed)]() mutable
         {
             if (! a->load())
                 return;
             --filesReading;
+            if (request != fileRequests[(size_t) which])
+            {
+                slotChanged();   // a later choice won: this read is dropped
+                return;
+            }
             (cab ? cabFile : files[(size_t) slotIndex (layer)]).reading = false;
 
             if (problem.isNotEmpty())
@@ -895,6 +928,7 @@ juce::String SplitMixProcessor::getCabFileName() const
 void SplitMixProcessor::removeFromSlot (int layer)
 {
     const auto i = (size_t) slotIndex (layer);
+    dropFileReads ((int) i);
     if (sources[i] == splitmix::Source::plugin)
     {
         slotFor (layer).unload();
@@ -939,10 +973,11 @@ void SplitMixProcessor::clearLink (int layer, int knob)     { slotFor (layer).cl
 
 double SplitMixProcessor::getTailLengthSeconds() const
 {
+    // Called from any thread: only the slots' atomics are read, never `sources`.
     auto tail = 3.0;
-    if (sources[1] == splitmix::Source::plugin)
+    if (roomSlot.isPlaying())
         tail = juce::jmax (tail, roomSlot.getTailSeconds());
-    if (sources[0] == splitmix::Source::plugin)
+    if (ampSlot.isPlaying())
         tail += ampSlot.getTailSeconds();
     return juce::jmin (tail, 60.0);
 }

@@ -120,6 +120,7 @@ private:
     std::unique_ptr<IrWorker> worker;
 
     juce::AudioBuffer<float> input, dry, cleanBuf, cleanForRoom, ampBuf, roomBuf, mix;
+    juce::AudioBuffer<float> inputLate;   // the trimmed input, as late as the layers: Level match's reference
 
     // Lining up: Clean has two taps (the amp's delay, for the room's feed; the amp's plus the
     // room's, for the Clean layer). The Amp layer waits for the room. Bypass's dry sound and the

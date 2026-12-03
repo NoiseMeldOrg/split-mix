@@ -120,8 +120,11 @@ std::shared_ptr<const UserImpulse> readImpulse (const juce::MemoryBlock& file, c
         return nullptr;
     }
 
+    // The header is checked before any memory is taken for the sound: a broken file cannot ask
+    // for gigabytes (review finding 5).
     auto reader = openAudio (file);
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate < 8000.0 || reader->numChannels == 0)
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate < 8000.0 || reader->sampleRate > 768000.0
+        || reader->numChannels == 0 || reader->numChannels > 8)
     {
         error = "This is not a WAV or AIFF sound file Split Mix can read.";
         return nullptr;
@@ -132,12 +135,9 @@ std::shared_ptr<const UserImpulse> readImpulse (const juce::MemoryBlock& file, c
     const auto length = (int) juce::jmin (reader->lengthInSamples, maxLength);
     const auto channels = room ? juce::jmin (2, (int) reader->numChannels) : 1;
 
-    juce::AudioBuffer<float> all ((int) reader->numChannels, length);
-    reader->read (&all, 0, length, 0, true, true);
-
+    // Only the one or two channels used are read: the first two of a room, the first of a cab.
     juce::AudioBuffer<float> buffer (channels, length);
-    for (int ch = 0; ch < channels; ++ch)
-        buffer.copyFrom (ch, 0, all, ch, 0, length);
+    reader->read (&buffer, 0, length, 0, true, channels > 1);
 
     // A response that was cut short fades out, so it does not end with a click.
     if (reader->lengthInSamples > maxLength)

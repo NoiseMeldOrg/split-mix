@@ -1406,6 +1406,31 @@ void testSlots()
         check (false, "the plugins tab has a search box");
     }
 
+    // Typing survives the end of the quick check that opening the tab starts (review finding 1):
+    // the rows are filled again in place, and the box keeps its text and the keys.
+    r.tap (tabAt (0));
+    r.tap (tabAt (1));
+    check (r.proc.getPluginList().isScanning(), "opening \"Your plugins\" starts a quick check");
+    if (auto* search = r.screen.getSheets().findSearch())
+    {
+        r.tap (r.screen.getLocalPoint (search, search->box().getCentre()));
+        for (auto c : juce::String ("del"))
+            search->keyPressed (juce::KeyPress (c, {}, c));
+        for (int i = 0; i < 200 && r.proc.getPluginList().isScanning(); ++i)
+            pump (25);
+        check (! r.proc.getPluginList().isScanning(), "the quick check ends");
+        r.screen.tick();
+        r.screen.tick();
+        check (r.screen.getSheets().findSearch() == search, "the search box is the same one after the check");
+        check (search->isTyping() && search->getText() == "del" && r.host.typingTarget == search, "and it keeps its text and the keys");
+        check (r.screen.getSheets().findButton ("Split Mix Test Delay") != nullptr, "the rows are filled again for \"del\"");
+        search->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    }
+    else
+    {
+        check (false, "the plugins tab has a search box during the quick check");
+    }
+
     // Knobs for the DAW.
     r.tapButton ("Knobs for the DAW");
     check (r.screen.getSheets().getKind() == Sheet::knobs, "\"Knobs for the DAW\" opens the knobs sheet");
@@ -1803,6 +1828,7 @@ void measureCost()
 //==============================================================================
 int main (int argc, char* argv[])
 {
+    std::cout << std::unitbuf;   // each line shows at once, so a crash shows where it was
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::StringArray args (argv + 1, argc - 1);
 

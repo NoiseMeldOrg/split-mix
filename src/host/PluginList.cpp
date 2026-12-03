@@ -1,5 +1,7 @@
 #include "PluginList.h"
 
+#include <mutex>
+
 #if JUCE_MAC
  #include <sys/sysctl.h>
 #endif
@@ -49,25 +51,28 @@ juce::String keyOf (const juce::PluginDescription& d)
 } // namespace
 
 //==============================================================================
-// Checks one plugin with the helper. Returns false (JUCE then skips the plugin and remembers it)
-// only when the helper crashed or hung on it. A missing helper or a cancelled scan returns true,
-// so nothing is skipped by mistake.
-class PluginList::HelperScanner final : public juce::KnownPluginList::CustomScanner
+// Checks one plugin with the helper, in a process of its own.
+class PluginList::HelperScanner
 {
 public:
     explicit HelperScanner (PluginList& o) : owner (o) {}
 
-    bool findPluginTypesFor (juce::AudioPluginFormat& format, juce::OwnedArray<juce::PluginDescription>& result,
-                             const juce::String& identifier) override
+    enum class Result
+    {
+        found,        // the helper said what is in the file (maybe nothing)
+        crashed,      // the plugin crashed or hung the helper: it is skipped
+        notChecked    // no answer about the plugin (no helper, a cancel, the helper's own fault)
+    };
+
+    Result check (juce::AudioPluginFormat& format, juce::OwnedArray<juce::PluginDescription>& result, const juce::String& identifier)
     {
         // A plugin is skipped only when the helper failed on it twice: once can be bad luck (the
         // system busy, a plugin's first start), and a plugin that really crashes does it again.
         // A plugin that hangs is not tried twice: that would double the wait.
         bool hung = false;
-        if (checkOnce (format, result, identifier, hung))
-            return true;
-        if (hung || stop.load())
-            return ! hung;
+        const auto first = checkOnce (format, result, identifier, hung);
+        if (first != Result::crashed || hung || stop.load())
+            return first;
         result.clear();
         return checkOnce (format, result, identifier, hung);
     }
@@ -75,18 +80,17 @@ public:
     std::atomic<bool> stop { false };
 
 private:
-    bool checkOnce (juce::AudioPluginFormat& format, juce::OwnedArray<juce::PluginDescription>& result,
-                    const juce::String& identifier, bool& hung)
+    Result checkOnce (juce::AudioPluginFormat& format, juce::OwnedArray<juce::PluginDescription>& result,
+                      const juce::String& identifier, bool& hung)
     {
         if (stop.load())
-            return true;
+            return Result::notChecked;
 
         const auto helper = owner.options.helper.existsAsFile() ? owner.options.helper : findHelper();
         if (! helper.existsAsFile())
         {
-            const juce::ScopedLock sl (owner.lock);
-            owner.note = "The plugin checker is missing, so no plugin can be checked. Install Split Mix again.";
-            return true;
+            setNote ("The plugin checker is missing, so no plugin can be checked. Install Split Mix again.");
+            return Result::notChecked;
         }
 
         // A name of its own for each check: several run at once, and a shared name made good
@@ -104,7 +108,7 @@ private:
 
         juce::ChildProcess child;
         if (! child.start (command, 0))
-            return true;
+            return Result::notChecked;
 
         const auto started = juce::Time::getMillisecondCounter();
         while (child.isRunning())
@@ -118,7 +122,7 @@ private:
                 out.deleteFile();
                 part.deleteFile();
                 hung = tooLong;
-                return ! tooLong;
+                return tooLong ? Result::crashed : Result::notChecked;
             }
             juce::Thread::sleep (10);
         }
@@ -127,7 +131,18 @@ private:
         out.deleteFile();
         part.deleteFile();
         if (xml == nullptr)
-            return false;   // it crashed before it wrote a result
+        {
+            // The helper's own faults are not the plugin's (tools/scanner/Scanner.cpp): 2 is a
+            // format it does not know, 4 a result it could not write. 3 is its crash handler; a
+            // death by a signal reads as 0 here, and a Windows crash as its exception code.
+            const auto code = child.getExitCode();
+            if (code == 2 || code == 4)
+            {
+                setNote ("The plugin checker could not save what it found. Is the disk full?");
+                return Result::notChecked;
+            }
+            return Result::crashed;
+        }
 
         for (auto* item : xml->getChildIterator())
         {
@@ -135,13 +150,21 @@ private:
             if (description->loadFromXml (*item))
                 result.add (description.release());
         }
-        return true;
+        return Result::found;
+    }
+
+    void setNote (const juce::String& text)
+    {
+        const juce::ScopedLock sl (owner.lock);
+        owner.note = text;
     }
 
     PluginList& owner;
 };
 
 //==============================================================================
+// The scan works on lists of its own and hands what it found to the shared list in one step,
+// under the lock, at the end. The screen reads the shared list at any time (review finding 2).
 class PluginList::ScanThread final : public juce::Thread
 {
 public:
@@ -164,19 +187,15 @@ public:
                     return finish (false);
         }
 
-        // What another DAW found meanwhile.
+        // What another DAW found meanwhile, then a copy to work from.
         owner.load();
+        juce::KnownPluginList before;
         {
             const juce::ScopedLock sl (owner.lock);
             owner.note.clear();
+            if (auto xml = owner.known.createXml())
+                before.recreateFromXml (*xml);
         }
-
-        auto scanner = std::make_unique<HelperScanner> (owner);
-        auto* scannerPtr = scanner.get();
-        owner.known.setCustomScanner (std::move (scanner));
-
-        if (again)
-            owner.known.clearBlacklistedFiles();
 
         // Everything to look at, from every format.
         struct Item { juce::AudioPluginFormat* format; juce::String id; };
@@ -194,48 +213,101 @@ public:
         }
 
         // Plugins that are gone from the disk leave the list, and the skipped note.
-        for (const auto& type : owner.known.getTypes())
+        juce::Array<juce::PluginDescription> goneTypes;
+        for (const auto& type : before.getTypes())
             if (auto* format = owner.formatFor (type); format == nullptr || ! format->doesPluginStillExist (type))
-                owner.known.removeType (type);
-        for (const auto& id : owner.known.getBlacklistedFiles())
+                goneTypes.add (type);
+        juce::StringArray goneSkipped;
+        for (const auto& id : before.getBlacklistedFiles())
             if (juce::File::isAbsolutePath (id) && ! juce::File (id).exists())
-                owner.known.removeFromBlacklist (id);
+                goneSkipped.add (id);
 
         owner.toCheck.store ((int) items.size());
         owner.checked.store (0);
         owner.sendChangeMessage();
 
-        // Several plugins at once, each in its own helper.
+        // Several plugins at once, each in its own helper. `before` is only read here.
+        HelperScanner scanner (owner);
+        struct Checked { Item item; HelperScanner::Result result; juce::Array<juce::PluginDescription> found; };
+        std::vector<Checked> results;
+        std::mutex resultsLock;
         std::atomic<size_t> next { 0 };
-        juce::ThreadPool pool (juce::ThreadPoolOptions{}.withNumberOfThreads (juce::jmax (1, owner.options.parallel)));
-        for (int t = 0; t < juce::jmax (1, owner.options.parallel); ++t)
-            pool.addJob ([this, &items, &next]
-            {
-                for (;;)
-                {
-                    const auto i = next.fetch_add (1);
-                    if (i >= items.size() || threadShouldExit())
-                        return;
-                    const auto& item = items[i];
-                    if (! owner.known.isListingUpToDate (item.id, *item.format))
-                    {
-                        juce::OwnedArray<juce::PluginDescription> found;
-                        owner.known.scanAndAddFile (item.id, true, found, *item.format);
-                    }
-                    owner.checked.fetch_add (1);
-                    owner.sendChangeMessage();
-                }
-            });
-
-        while (pool.getNumJobs() > 0)
         {
-            if (threadShouldExit())
-                scannerPtr->stop.store (true);
-            juce::Thread::sleep (50);
+            juce::ThreadPool pool (juce::ThreadPoolOptions{}.withNumberOfThreads (juce::jmax (1, owner.options.parallel)));
+            for (int t = 0; t < juce::jmax (1, owner.options.parallel); ++t)
+                pool.addJob ([this, &items, &next, &before, &scanner, &results, &resultsLock]
+                {
+                    for (;;)
+                    {
+                        const auto i = next.fetch_add (1);
+                        if (i >= items.size() || threadShouldExit())
+                            return;
+                        const auto& item = items[i];
+                        const bool skipped = before.getBlacklistedFiles().contains (item.id);
+                        const bool upToDate = ! skipped && before.isListingUpToDate (item.id, *item.format);
+                        if ((skipped && ! again) || upToDate)
+                        {
+                            owner.checked.fetch_add (1);
+                            owner.sendChangeMessage();
+                            continue;
+                        }
+
+                        juce::OwnedArray<juce::PluginDescription> found;
+                        Checked c { item, scanner.check (*item.format, found, item.id), {} };
+                        for (auto* d : found)
+                            c.found.add (*d);
+                        {
+                            const std::lock_guard<std::mutex> g (resultsLock);
+                            results.push_back (std::move (c));
+                        }
+                        owner.checked.fetch_add (1);
+                        owner.sendChangeMessage();
+                    }
+                });
+
+            while (pool.getNumJobs() > 0)
+            {
+                if (threadShouldExit())
+                    scanner.stop.store (true);
+                juce::Thread::sleep (50);
+            }
         }
 
-        owner.known.setCustomScanner (nullptr);
-        finish (! threadShouldExit());
+        if (threadShouldExit())
+            return finish (false);
+
+        // The hand-over: one step, under the lock.
+        {
+            const juce::ScopedLock sl (owner.lock);
+            auto& shared = owner.known;
+            for (const auto& type : goneTypes)
+                shared.removeType (type);
+            for (const auto& id : goneSkipped)
+                shared.removeFromBlacklist (id);
+
+            for (const auto& c : results)
+            {
+                if (c.result == HelperScanner::Result::notChecked)
+                    continue;
+
+                // What was listed for this file before goes; what the check found takes its place.
+                for (const auto& type : shared.getTypes())
+                    if (type.fileOrIdentifier == c.item.id && type.pluginFormatName == c.item.format->getName())
+                        shared.removeType (type);
+
+                if (c.result == HelperScanner::Result::found)
+                {
+                    shared.removeFromBlacklist (c.item.id);
+                    for (const auto& d : c.found)
+                        shared.addType (d);
+                }
+                else
+                {
+                    shared.addToBlacklist (c.item.id);
+                }
+            }
+        }
+        finish (true);
     }
 
 private:
@@ -391,7 +463,8 @@ std::vector<juce::PluginDescription> PluginList::getEffects() const
     // One entry per plugin: the VST3 when it also comes as an AU (its settings travel to Windows
     // and Linux too).
     std::map<juce::String, juce::PluginDescription> byName;
-    for (const auto& d : known.getTypes())
+    const auto types = [this] { const juce::ScopedLock sl (lock); return known.getTypes(); }();
+    for (const auto& d : types)
     {
         if (! isUsable (d))
             continue;
@@ -415,7 +488,8 @@ std::vector<juce::PluginDescription> PluginList::getEffects() const
 juce::StringArray PluginList::getSkipped() const
 {
     juce::StringArray names;
-    for (const auto& id : known.getBlacklistedFiles())
+    const auto ids = [this] { const juce::ScopedLock sl (lock); return known.getBlacklistedFiles(); }();   // a copy
+    for (const auto& id : ids)
     {
         // A VST3 is a file: its name is the file's. An AU's identifier holds its name.
         juce::String name;
@@ -450,6 +524,8 @@ void PluginList::startScan (bool again)
     {
         const juce::ScopedLock sl (lock);
         note.clear();
+        if (again)
+            notMeasured.clear();   // "Look for plugins again" measures every plugin again too
     }
     checked.store (0);
     toCheck.store (0);
@@ -467,7 +543,7 @@ void PluginList::cancelScan()
 
 std::optional<juce::PluginDescription> PluginList::find (const juce::PluginDescription& saved) const
 {
-    const auto types = known.getTypes();
+    const auto types = [this] { const juce::ScopedLock sl (lock); return known.getTypes(); }();
     for (const auto& d : types)
         if (d.isDuplicateOf (saved) && d.pluginFormatName == saved.pluginFormatName)
             return d;

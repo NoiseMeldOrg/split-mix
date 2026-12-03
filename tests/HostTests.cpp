@@ -10,9 +10,11 @@
 #include "engine/UserSounds.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <new>
+#include <thread>
 
 //==============================================================================
 // Counts memory taken on the thread that is "playing sound".
@@ -124,33 +126,55 @@ void plainMix (SplitMixProcessor& p)
     setReal (p, id::levelMatch, 0.0f);
 }
 
-// Plays `seconds` of the input made by `make (sampleIndex)` and returns the left output.
+// Plays `seconds` of the input made by `make (sampleIndex)` and returns the left output. The
+// blocks run on a thread of their own, as in a DAW, while this thread runs the message loop
+// (JUCE's hosting takes other paths off the message thread; review finding 16).
 template <typename Make>
 std::vector<float> play (SplitMixProcessor& p, double seconds, Make&& make, bool countAllocations = false)
 {
     const int total = (int) (48000.0 * seconds);
     std::vector<float> out ((size_t) total);
-    juce::AudioBuffer<float> buffer (2, 512);
-    juce::MidiBuffer midi;
-    for (int pos = 0; pos < total; pos += 512)
+    std::atomic<bool> finished { false };
+    std::thread audio ([&]
     {
-        const auto n = juce::jmin (512, total - pos);
-        buffer.setSize (2, n, false, false, true);
-        for (int i = 0; i < n; ++i)
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midi;
+        for (int pos = 0; pos < total; pos += 512)
         {
-            const auto x = make (pos + i);
-            buffer.setSample (0, i, x);
-            buffer.setSample (1, i, x);
+            const auto n = juce::jmin (512, total - pos);
+            buffer.setSize (2, n, false, false, true);
+            for (int i = 0; i < n; ++i)
+            {
+                const auto x = make (pos + i);
+                buffer.setSample (0, i, x);
+                buffer.setSample (1, i, x);
+            }
+            countingAllocations = countAllocations;
+            p.processBlock (buffer, midi);
+            countingAllocations = false;
+            for (int i = 0; i < n; ++i)
+                out[(size_t) (pos + i)] = buffer.getSample (0, i);
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));   // time for the plugins' timers
         }
-        countingAllocations = countAllocations;
-        p.processBlock (buffer, midi);
-        countingAllocations = false;
-        for (int i = 0; i < n; ++i)
-            out[(size_t) (pos + i)] = buffer.getSample (0, i);
-        pump (1);   // the plugins' timers
-    }
+        finished.store (true);
+    });
+    while (! finished.load())
+        pump (1);
+    audio.join();
     return out;
 }
+
+// Counts the gestures on one of the processor's parameters.
+struct GestureCounter final : juce::AudioProcessorListener
+{
+    explicit GestureCounter (int index) : watched (index) {}
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index) override { if (index == watched) ++begins; }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override { if (index == watched) ++ends; }
+    const int watched;
+    std::atomic<int> begins { 0 }, ends { 0 };
+};
 
 std::vector<float> silenceThen (SplitMixProcessor& p, double seconds)
 {
@@ -377,6 +401,51 @@ void testSaveAndLinks()
     check (about (knob->getValue(), 0.2f, 0.01f), "turning Gain in the plugin moves the DAW knob, so it can be recorded ("
                                                     + juce::String (knob->getValue(), 3) + ")");
 
+    // A drag in the plugin's window while sound plays on its own thread: the plugin's own move is
+    // never sent back to it, and the DAW gets one gesture for it (review finding 4).
+    {
+        pump (500);   // the move above has ended its gesture
+        GestureCounter gestures (knob->getParameterIndex());
+        proc.addListener (&gestures);
+        std::atomic<bool> playing { true };
+        std::thread audio ([&]
+        {
+            juce::AudioBuffer<float> b (2, 512);
+            juce::MidiBuffer m;
+            while (playing.load())
+            {
+                b.clear();
+                proc.processBlock (b, m);
+                std::this_thread::sleep_for (std::chrono::milliseconds (2));
+            }
+        });
+        bool backwards = false;
+        float highest = gain->getValue();
+        gain->beginChangeGesture();
+        for (int step = 1; step <= 40; ++step)
+        {
+            gain->setValueNotifyingHost (0.2f + 0.015f * (float) step);
+            for (int t = 0; t < 5; ++t)
+            {
+                pump (2);
+                const auto now = gain->getValue();
+                if (now < highest - 1.0e-4f)
+                    backwards = true;
+                highest = juce::jmax (highest, now);
+            }
+        }
+        gain->endChangeGesture();
+        pump (300);
+        playing.store (false);
+        audio.join();
+        proc.removeListener (&gestures);
+        check (! backwards, "a drag in the plugin's window never jumps back while sound plays");
+        check (about (knob->getValue(), 0.8f, 0.01f), "the DAW knob ends where the drag ended (" + juce::String (knob->getValue(), 3) + ")");
+        check (gestures.begins.load() == 1 && gestures.ends.load() == 1,
+               "the DAW gets one gesture for the drag (" + juce::String (gestures.begins.load()) + " begun, "
+               + juce::String (gestures.ends.load()) + " ended)");
+    }
+
     // Save, then load into a new copy of Split Mix.
     gain->setValueNotifyingHost (0.8f);
     pump (100);
@@ -459,10 +528,15 @@ void testMissingAndPedal()
     // A plugin that stopped the DAW while it loaded is not tried again from the project.
     SplitMixProcessor withPlugin;
     prepare (withPlugin);
+    const auto pedal = listFile.getSiblingFile ("Split Mix loading.txt");
     withPlugin.loadPlugin (splitmix::amp, *desc);
+    check (pedal.loadFileAsString().startsWith (desc->createIdentifierString()),
+           "the load pedal keeps the plugin's line while it starts (review finding 3)");
+    silenceThen (withPlugin, 0.2);
+    pump (100);
+    check (pedal.loadFileAsString().trim().isEmpty(), "and lets go once it has played");
     juce::MemoryBlock project;
     withPlugin.getStateInformation (project);
-    const auto pedal = listFile.getSiblingFile ("Split Mix loading.txt");
     pedal.replaceWithText (desc->createIdentifierString());
     SplitMixProcessor reopened;
     prepare (reopened);
@@ -592,6 +666,7 @@ static int checkImpulseFolder (const juce::File& folder)
 
 int main (int argc, char* argv[])
 {
+    std::cout << std::unitbuf;   // each line shows at once, so a crash shows where it was
     juce::ScopedJuceInitialiser_GUI gui;
     if (argc == 3 && juce::String (argv[1]) == "--ir-folder")
         return checkImpulseFolder (juce::File (juce::String (argv[2])));

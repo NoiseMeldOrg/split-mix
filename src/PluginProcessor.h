@@ -201,6 +201,10 @@ private:
 
     juce::StringArray messages;
     std::atomic<int> slotChanges { 0 }, filesReading { 0 };
+    // Per slot (amp, room, cab file): the newest request. A file read that ends after a later
+    // choice (another file, a plugin, a project's load) is dropped (review finding 10).
+    std::array<int, 3> fileRequests {};
+    void dropFileReads (int which);
     juce::ThreadPool fileReader { juce::ThreadPoolOptions{}.withNumberOfThreads (1) };
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
 

@@ -47,12 +47,12 @@
 | Host: save and links | A project with two plugins, their settings and a knob link reopens the same. The link works both ways. A missing plugin keeps its state through a save. The load pedal marks a plugin that crashed. |
 | Host: files | Four example captures from NAM's own repo: WaveNet and LSTM play; the two slimmable ones are refused with a message. A room file and a cab file survive a save. |
 | Real impulse responses | `SplitMixHostTests --ir-folder "/Volumes/Win-D$/Impulse Responses"`: 1973 of 1980 files load. The 7 refused are silent (all zeros). |
-| Bitwig, CLAP, Mac mini | UADx Showtime 64 in Amp ("adds 0.7 ms"), Crystalline in Room, names under the bars. A knob linked to Showtime's Volume; Bitwig automation moved it (80% gave 8.2, then 30%). Saved, quit, reopened: both plugins and the link came back. The search box took typing. The crash test plugin was skipped, Bitwig stayed up. After the fix in `4e22685`, a real scan of 179 plugins skips only the crash test plugin. |
+| Bitwig, CLAP, Mac mini | UADx Showtime 64 in Amp ("adds 0.7 ms"), Crystalline in Room, names under the bars. A knob linked to Showtime's Volume; Bitwig automation moved it (80% gave 8.2, then 30%). Saved, quit, reopened: both plugins, their settings and the link came back. Michael did not do a careful A/B listen of the sound before and after the reopen. The search box took typing. The crash test plugin was skipped, Bitwig stayed up. After the fix in `4e22685`, a real scan of 179 plugins skips only the crash test plugin. |
 | Bitwig: a capture file from the web | "Helga B 6505+ Green ch - NoBoost.nam", a public capture from the web, loaded through Amp, From a file. Michael played it: "wow it played". Cab stayed on (2x12), as it should for a capture. |
 | pluginval 1.0.4, strictness 10, in process, with its window tests (`scripts/check-local.sh`, on `986b804`) | VST3: SUCCESS. AU: SUCCESS. |
 | `auval -v aumf Spmx Nmld` | AU VALIDATION SUCCEEDED. |
 | Pictures | `screenshots/plugin/`: the three tabs, the scan, the skipped note, the knobs sheet, the Settings knobs group, the cab file, and the panel states (empty, missing, file, failed, plugin), both themes. `screenshots/mockup-bar-names.png`: the mockup's name under the bar. |
-| GitHub Actions | Run 47003198476 (`bdc0920`): Mac, Windows and Linux passed. Windows took 50 minutes: the new hosting settings changed every file, so the cache missed. The next run shows the usual time. |
+| GitHub Actions | Run 47003198476 (`bdc0920`): Mac, Windows and Linux passed; Windows took 50 minutes, because the new hosting settings changed every file. Run 47015264556 (`2f37a9a`): Windows passed in 15 minutes, but Mac and Linux failed in the screen test (review finding 1, fixed below). |
 
 ## Decisions the PRD did not settle
 
@@ -98,3 +98,30 @@ These are also in `plan.md`. The main ones:
 
 - **A plugin window can open behind Split Mix's window** after a click in Bitwig. Clicking it brings it forward.
 - **A long maker name** still cuts off the delay text on the panel.
+
+## Fixed after the review
+
+Review round 1 (`review.md`) found 5 must-fix faults and 11 nice-to-haves. All 5 must-fix and 10 of the nice-to-haves are fixed. Finding 8 is fixed in part.
+
+| Finding | What changed |
+|---|---|
+| 1, must-fix: the search box was thrown away when the quick check ended | When the check ends, the rows are filled again in place (`Sheets.cpp`, the plugins tab's `onSync`). The box keeps its text and the keys. New screen test: type, let the check end, and the box is the same one, still typing. The screen and host tests print each line at once (`std::unitbuf`), so a crash shows where it was. The screen and host tests passed 5 runs in a row. |
+| 2, must-fix: the skipped list was read and changed on two threads | The scan works on a private copy of the list and hands its results over in one step, under `PluginList::lock`, at the end. Every reader copies under the same lock. Gone plugins are collected first, then removed. During a check the screen shows the list as it was. |
+| 3, must-fix: the load pedal was cleared too early | The line now stays through `setStateInformation`, `prepareToPlay` and the first 8 blocks (or 5 s with no sound, for a stopped DAW). Each line carries a token, and lines of loads under way in this DAW do not count, so the same plugin can load in both slots at once (that broke the save test at first). A load that never finished, an unload and a normal close remove the line. New host test: the line is there while the plugin starts and gone once it has played. |
+| 4, must-fix: a knob link sent the plugin's own move back to it | The timer records the value it gives the DAW knob before it moves it, and the audio thread never sends that value back. The plugin's own gesture begins and ends the DAW knob's gesture; a move with no gesture of its own ends after 300 ms of rest. New host test, with sound on its own thread: a 40-step drag never jumps back, and the DAW sees one gesture. |
+| 5, must-fix: project file parts were unpacked with no size limit | `unpack` reads in 64 KB chunks and stops past 64 MB (the part is then treated as missing). `readImpulse` refuses rates above 768 kHz and more than 8 channels, and reads only the one or two channels it uses. |
+| 6: a change of a plugin's delay cut the sound | The sound fades out over 10 ms, the plugin is prepared again, then it fades back in. If no sound runs, the change goes ahead after 200 ms. |
+| 7: `swapOutAndWait` prepared a plugin the audio thread still held | It now says whether the audio thread let go. If not, the timer tries again on its next tick, and a prepare from another thread tries again 20 ms later. |
+| 8: "not measured" was remembered forever | A timeout is no longer remembered (only a copy that could not be made, or no usable curve). "Look for plugins again" clears the list. Left as is: the second copy is still made on the message thread during a project's load. |
+| 9: a restored project kept the old plugin's curve | `restoreSlots` clears it when the amp's plugin changes. |
+| 10: a late file read won over a later choice | Each slot (and the cab file) has a request number. A read that ends after another file, a plugin, Built in, Remove or a project's load is dropped. |
+| 11: the scanner blamed plugins for its own faults | Only a crash (exit 3, a signal, a Windows exception) or a hang skips a plugin. Exit 2 or 4 means "not checked", and the list says the checker could not save what it found. A missing helper also checks nothing and skips nothing. |
+| 12: the project was marked changed right after it opened | For 1.5 s after a project's load, the plugin's own change calls refresh the saved settings but do not tell the DAW. |
+| 13: Level match compared the input with later layers | Level match now measures against the trimmed input as late as the layers (`Engine::inputLate`). With no plugin delay nothing changes. |
+| 14: a delay over 1 s was cut without a word | The panel says "adds 1.4 s, too long to line up". |
+| 15: two small thread slips | `rate` and `offline` are atomics. A prepare from another thread no longer touches `owned`: it holds the slot silent and asks the message thread. `getTailLengthSeconds` reads the slots' atomics, not `sources`. |
+| 16: the host tests played on the message thread | `play()` runs the blocks on a thread of their own while the main thread runs the message loop. The allocation check still passes. |
+
+Found while fixing: the measuring thread moved the curve away before it checked it, so every measure counted as failed. Fixed in `Measurer::run`.
+
+After these: `ctest` 4 of 4. The screen test has 237 of 237 checks, the host test 85 of 85, the engine test 91 of 91, and there are no warnings.

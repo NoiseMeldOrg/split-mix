@@ -25,6 +25,7 @@ public:
         juce::String maker;                 // the plugin's maker
         juce::String problem;               // why it is missing or did not load
         double latencyMs = 0.0;             // the delay the user's plugin adds
+        static constexpr double maxLinedUpMs = 1000.0;   // Engine::maxSlotDelaySeconds: more is not lined up
         bool windowOpen = false;
         bool loadingFile = false;           // a file is being read for this slot
     };

@@ -16,6 +16,10 @@ constexpr float linkTolerance = 0.0015f;              // above the DAW knob's ow
 constexpr juce::uint32 cacheAfterMs = 500;            // the settings are read again after a quiet moment
 constexpr juce::uint32 remeasureAfterMs = 1500;       // the curve is measured again after the controls stop
 constexpr juce::uint32 measureLimitMs = 10000;        // a plugin slower than this is not measured
+constexpr juce::uint32 pedalBlocks = 8;               // a loaded plugin's pedal line goes after this many blocks
+constexpr juce::uint32 pedalLimitMs = 5000;           // or after this long with no sound (a stopped DAW)
+constexpr juce::uint32 quietAfterLoadMs = 1500;       // a project's load: the plugin's own change calls are not the user's
+constexpr juce::uint32 gestureEndMs = 300;            // a move with no gesture of its own ends after this pause
 
 juce::String parameterIdOf (juce::AudioProcessorParameter& p)
 {
@@ -53,6 +57,7 @@ struct HostedSlot::Live
     juce::MidiBuffer midi;
     int ins = 0, outs = 0, latency = 0;
     std::atomic<bool> prepared { false };
+    std::atomic<juce::uint32> blocksPlayed { 0 };   // for the load pedal
 
     // Per DAW knob: the linked control (nullptr when none) and the value last sent to it.
     std::array<std::atomic<juce::AudioProcessorParameter*>, numKnobs> targets {};
@@ -96,7 +101,7 @@ public:
 class HostedSlot::Measurer final : public juce::Thread
 {
 public:
-    Measurer (juce::AudioPluginInstance& p, double r, std::function<void (AmpCurve, bool)> done)
+    Measurer (juce::AudioPluginInstance& p, double r, std::function<void (AmpCurve, bool, bool)> done)
         : juce::Thread ("Split Mix level curve"), plugin (p), rate (r), onDone (std::move (done)) {}
 
     ~Measurer() override { stopThread (measureLimitMs + 5000); }
@@ -149,14 +154,15 @@ public:
         }
 
         auto curve = measureCurve (run, how);
-        const bool ok = ! curve.isEmpty() && ! how.shouldStop();
-        onDone (std::move (curve), ok);
+        const bool timedOut = how.shouldStop();
+        const bool ok = ! curve.isEmpty() && ! timedOut;   // before the curve is moved away
+        onDone (std::move (curve), ok, timedOut);
     }
 
 private:
     juce::AudioPluginInstance& plugin;
     const double rate;
-    std::function<void (AmpCurve, bool)> onDone;
+    std::function<void (AmpCurve, bool, bool)> onDone;
 };
 
 //==============================================================================
@@ -169,6 +175,9 @@ HostedSlot::HostedSlot (const juce::String& t, bool measure, PluginList& list)
         linkIndex[(size_t) k].store (-1);
         fromPlugin[(size_t) k].store (0.0f);
         fromPluginNew[(size_t) k].store (false);
+        pushedToKnob[(size_t) k].store (-2.0f);
+        pluginGestureBegan[(size_t) k].store (false);
+        pluginGestureEnded[(size_t) k].store (false);
     }
     startTimerHz (30);
 }
@@ -177,6 +186,8 @@ HostedSlot::~HostedSlot()
 {
     alive->store (false);
     stopTimer();
+    clearPendingPedal();
+    pedalEnd (loadingPedal);
     onChange = nullptr;
     onCurve = nullptr;
     onSettingsChanged = nullptr;
@@ -231,32 +242,43 @@ void HostedSlot::setStatus (Status s, const juce::String& message)
 //==============================================================================
 void HostedSlot::prepare (double sampleRate, bool nonRealtime)
 {
-    rate = sampleRate;
-    offline = nonRealtime;
+    rate.store (sampleRate);
+    offline.store (nonRealtime);
     playHead->rate = sampleRate;
 
-    if (owned == nullptr || owned->plugin == nullptr)
-        return;
-
-    if (juce::MessageManager::existsAndIsCurrentThread())
+    if (! juce::MessageManager::existsAndIsCurrentThread())
     {
-        prepareLive (*owned);   // the DAW's sound is stopped while Split Mix prepares
-        activeLatency.store (owned->latency);
+        // A hosted VST3 must be prepared on the message thread, and only that thread may touch
+        // `owned`: the slot is silent until then (review finding 15).
+        holdSilent.store (true);
+        juce::MessageManager::callAsync ([this, a = alive] { if (a->load()) prepareOwnedNow(); });
         return;
     }
 
-    // A hosted VST3 must be prepared on the message thread: silent until then.
-    owned->prepared.store (false);
-    juce::MessageManager::callAsync ([this, a = alive]
+    if (owned == nullptr || owned->plugin == nullptr)
+        return;
+    prepareLive (*owned);   // the DAW's sound is stopped while Split Mix prepares
+    activeLatency.store (owned->latency);
+}
+
+void HostedSlot::prepareOwnedNow()
+{
+    if (owned == nullptr || owned->plugin == nullptr)
     {
-        if (! a->load() || owned == nullptr)
-            return;
-        swapOutAndWait (*owned);
-        prepareLive (*owned);
-        current.store (owned.get());
-        activeLatency.store (owned->latency);
-        changed();
-    });
+        holdSilent.store (false);
+        return;
+    }
+    if (! swapOutAndWait (*owned))
+    {
+        // The audio thread still has it: try again shortly, never prepare it under its feet.
+        juce::Timer::callAfterDelay (20, [this, a = alive] { if (a->load()) prepareOwnedNow(); });
+        return;
+    }
+    prepareLive (*owned);
+    current.store (owned.get());
+    activeLatency.store (owned->latency);
+    holdSilent.store (false);
+    changed();
 }
 
 void HostedSlot::release() {}
@@ -290,13 +312,35 @@ void HostedSlot::install (std::unique_ptr<Live> next)
     sweepRetired();
 }
 
-void HostedSlot::swapOutAndWait (Live& l)
+bool HostedSlot::swapOutAndWait (Live& l)
 {
     if (current.load() == &l)
         current.store (nullptr);
     // One audio block at most; the slot is silent meanwhile.
     for (int i = 0; i < 500 && inUse.load() == &l; ++i)
         juce::Thread::sleep (1);
+    return inUse.load() != &l;
+}
+
+void HostedSlot::clearPendingPedal()
+{
+    pedalEnd (pendingPedal);
+    pendingPedal.clear();
+}
+
+void HostedSlot::endKnobGestures()
+{
+    for (int k = 0; k < numKnobs; ++k)
+    {
+        const auto ki = (size_t) k;
+        if (knobInGesture[ki] && knobs[ki] != nullptr)
+            knobs[ki]->endChangeGesture();
+        knobInGesture[ki] = false;
+        gestureFromPlugin[ki] = false;
+        pluginGestureBegan[ki].store (false);
+        pluginGestureEnded[ki].store (false);
+        pushedToKnob[ki].store (-2.0f);
+    }
 }
 
 void HostedSlot::sweepRetired()
@@ -324,26 +368,85 @@ juce::File HostedSlot::pedalFile() const
     return pluginList.getListFile().getSiblingFile ("Split Mix loading.txt");
 }
 
-bool HostedSlot::pedalHas (const juce::String& id) const
+namespace
 {
-    juce::StringArray lines;
-    lines.addLines (pedalFile().loadFileAsString());
-    return lines.contains (id);
+// The lines this DAW process wrote for loads still under way.
+juce::CriticalSection& pedalLock()
+{
+    static juce::CriticalSection lock;
+    return lock;
 }
 
-void HostedSlot::pedalSet (const juce::String& id, bool on) const
+juce::StringArray& livePedals()
 {
-    // A plugin that crashes the DAW while it loads leaves its line here. The next project load
-    // then shows it as "It did not load" instead of crashing again.
-    const auto file = pedalFile();
+    static juce::StringArray lines;
+    return lines;
+}
+
+juce::String pedalIdOf (const juce::String& line)
+{
+    return line.upToFirstOccurrenceOf ("\t", false, false);
+}
+
+juce::StringArray readPedal (const juce::File& file)
+{
     juce::StringArray lines;
     lines.addLines (file.loadFileAsString());
     lines.removeEmptyStrings();
-    lines.removeString (id);
-    if (on)
-        lines.add (id);
+    return lines;
+}
+
+void writePedal (const juce::File& file, const juce::StringArray& lines)
+{
     file.getParentDirectory().createDirectory();
     file.replaceWithText (lines.joinIntoString ("\n"));
+}
+} // namespace
+
+bool HostedSlot::pedalHas (const juce::String& id) const
+{
+    const juce::ScopedLock sl (pedalLock());
+    for (const auto& line : readPedal (pedalFile()))
+        if (pedalIdOf (line) == id && ! livePedals().contains (line))
+            return true;
+    return false;
+}
+
+juce::String HostedSlot::pedalStart (const juce::String& id) const
+{
+    // A plugin that crashes the DAW while it loads leaves its line here. The next project load
+    // then shows it as "It did not load" instead of crashing again.
+    const juce::ScopedLock sl (pedalLock());
+    const auto line = id + "\t" + juce::Uuid().toString();
+    auto lines = readPedal (pedalFile());
+    lines.add (line);
+    writePedal (pedalFile(), lines);
+    livePedals().add (line);
+    return line;
+}
+
+void HostedSlot::pedalEnd (const juce::String& line) const
+{
+    if (line.isEmpty())
+        return;
+    const juce::ScopedLock sl (pedalLock());
+    livePedals().removeString (line);
+    auto lines = readPedal (pedalFile());
+    if (lines.contains (line))
+    {
+        lines.removeString (line);
+        writePedal (pedalFile(), lines);
+    }
+}
+
+void HostedSlot::pedalClearStale (const juce::String& id) const
+{
+    const juce::ScopedLock sl (pedalLock());
+    auto lines = readPedal (pedalFile());
+    for (int i = lines.size(); --i >= 0;)
+        if (pedalIdOf (lines[i]) == id && ! livePedals().contains (lines[i]))
+            lines.remove (i);
+    writePedal (pedalFile(), lines);
 }
 
 void HostedSlot::load (const juce::PluginDescription& wanted, const juce::MemoryBlock& savedState,
@@ -351,7 +454,13 @@ void HostedSlot::load (const juce::PluginDescription& wanted, const juce::Memory
 {
     closeWindow();
     linking.store (-1);
+    endKnobGestures();
+    clearPendingPedal();
+    fadeOutWanted.store (false);
+    relatchSince = 0;
     const auto generation = ++loadGeneration;
+    pedalEnd (loadingPedal);   // a load that never finished is not a crash
+    loadingPedal.clear();
 
     {
         const juce::ScopedLock sl (cacheLock);
@@ -377,7 +486,7 @@ void HostedSlot::load (const juce::PluginDescription& wanted, const juce::Memory
     const auto id = description.createIdentifierString();
     if (fromProject && pedalHas (id))
     {
-        pedalSet (id, false);
+        pedalClearStale (id);
         setStatus (Status::failed, description.name + " stopped your DAW the last time it loaded, so Split Mix did not load it again. Tap the name to try once more.");
         return;
     }
@@ -390,17 +499,18 @@ void HostedSlot::load (const juce::PluginDescription& wanted, const juce::Memory
     }
 
     setStatus (Status::loading);
-    pedalSet (id, true);
+    const auto pedalLine = pedalStart (id);
+    loadingPedal = pedalLine;
 
-    const auto startRate = rate > 0.0 ? rate : 48000.0;
+    const auto startRate = rate.load() > 0.0 ? rate.load() : 48000.0;
     if (format->requiresUnblockedMessageThreadDuringCreation (description) || ! juce::MessageManager::existsAndIsCurrentThread())
     {
         pluginList.getFormats().createPluginInstanceAsync (description, startRate, blockSize,
-            [this, a = alive, generation, fromProject] (std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& e)
+            [this, a = alive, generation, fromProject, pedalLine] (std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& e)
             {
                 if (a->load())
                 {
-                    finishLoad (std::move (p), e, generation);
+                    finishLoad (std::move (p), e, generation, pedalLine, fromProject);
                     if (! fromProject && status == Status::playing)
                         pluginList.noteUsed (title == "Amp" ? 0 : 1, description);
                 }
@@ -410,19 +520,26 @@ void HostedSlot::load (const juce::PluginDescription& wanted, const juce::Memory
 
     juce::String loadError;
     auto instance = pluginList.getFormats().createPluginInstance (description, startRate, blockSize, loadError);
-    finishLoad (std::move (instance), loadError, generation);
+    finishLoad (std::move (instance), loadError, generation, pedalLine, fromProject);
     if (! fromProject && status == Status::playing)
         pluginList.noteUsed (title == "Amp" ? 0 : 1, description);
 }
 
-void HostedSlot::finishLoad (std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& loadError, int generation)
+void HostedSlot::finishLoad (std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& loadError, int generation,
+                             const juce::String& pedalLine, bool fromProject)
 {
-    pedalSet (description.createIdentifierString(), false);
+    // The pedal line stays through the risky steps (the saved settings, the prepare, the first
+    // blocks), so a plugin that takes the DAW down in any of them is not loaded again next time.
     if (generation != loadGeneration)
+    {
+        pedalEnd (pedalLine);
         return;   // a newer load started meanwhile
+    }
+    loadingPedal.clear();
 
     if (p == nullptr)
     {
+        pedalEnd (pedalLine);
         setStatus (Status::failed, loadError.isNotEmpty() ? loadError : description.name + " did not start.");
         return;
     }
@@ -433,6 +550,7 @@ void HostedSlot::finishLoad (std::unique_ptr<juce::AudioPluginInstance> p, const
     // A MIDI effect, or anything else that takes no sound in or gives none out, cannot play here.
     if (p->getTotalNumInputChannels() == 0 || p->getTotalNumOutputChannels() == 0)
     {
+        pedalEnd (pedalLine);
         setStatus (Status::failed, description.name + " takes no sound in, so it cannot play in a slot. Choose an effect.");
         return;
     }
@@ -462,6 +580,10 @@ void HostedSlot::finishLoad (std::unique_ptr<juce::AudioPluginInstance> p, const
         const juce::ScopedLock sl (cacheLock);
         projectState.reset();
     }
+    pendingPedal = pedalLine;
+    pendingSince = juce::Time::getMillisecondCounter();
+    // An Audio Unit sends its change calls later, through the run loop: they are the load's own.
+    quietUntil = fromProject ? pendingSince + quietAfterLoadMs : 0;
     setStatus (Status::playing);
 
     if (measures)
@@ -475,7 +597,13 @@ void HostedSlot::unload()
 {
     closeWindow();
     linking.store (-1);
+    endKnobGestures();
+    clearPendingPedal();
+    fadeOutWanted.store (false);
+    relatchSince = 0;
     ++loadGeneration;
+    pedalEnd (loadingPedal);
+    loadingPedal.clear();
     install (nullptr);
     if (! measuring.load())
         measureCopy.reset();
@@ -600,6 +728,9 @@ void HostedSlot::clearLink (int knob)
 {
     if (! juce::isPositiveAndBelow (knob, numKnobs))
         return;
+    if (knobInGesture[(size_t) knob] && knobs[(size_t) knob] != nullptr)
+        knobs[(size_t) knob]->endChangeGesture();
+    knobInGesture[(size_t) knob] = false;
     links[(size_t) knob] = {};
     linkIndex[(size_t) knob].store (-1);
     if (owned != nullptr)
@@ -651,21 +782,21 @@ void HostedSlot::startMeasure()
     }
 
     auto* format = pluginList.formatFor (description);
-    const auto measureRate = rate > 0.0 ? rate : 48000.0;
+    const auto measureRate = rate.load() > 0.0 ? rate.load() : 48000.0;
     if (measureCopy == nullptr)
     {
         if (format == nullptr || format->requiresUnblockedMessageThreadDuringCreation (description))
         {
             // An AUv3 is made asynchronously, and a second copy of it is not worth the wait:
             // Level match catches up slowly instead.
-            finishMeasure ({}, false, false);
+            finishMeasure ({}, false, false, false);
             return;
         }
         juce::String e;
         measureCopy = pluginList.getFormats().createPluginInstance (description, measureRate, blockSize, e);
         if (measureCopy == nullptr)
         {
-            finishMeasure ({}, false, false);
+            finishMeasure ({}, false, false, false);
             return;
         }
         measureCopy->disableNonMainBuses();
@@ -685,18 +816,18 @@ void HostedSlot::startMeasure()
     measuredAt = juce::Time::getMillisecondCounter();
     const auto generation = loadGeneration;
     measurer = std::make_unique<Measurer> (*measureCopy, measureRate,
-        [this, a = alive, generation] (AmpCurve measured, bool ok)
+        [this, a = alive, generation] (AmpCurve measured, bool ok, bool timedOut)
         {
-            juce::MessageManager::callAsync ([this, a, generation, curve = std::move (measured), ok]() mutable
+            juce::MessageManager::callAsync ([this, a, generation, curve = std::move (measured), ok, timedOut]() mutable
             {
                 if (a->load())
-                    finishMeasure (std::move (curve), ok, generation != loadGeneration);
+                    finishMeasure (std::move (curve), ok, timedOut, generation != loadGeneration);
             });
         });
     measurer->startThread (juce::Thread::Priority::low);
 }
 
-void HostedSlot::finishMeasure (AmpCurve curve, bool ok, bool stale)
+void HostedSlot::finishMeasure (AmpCurve curve, bool ok, bool timedOut, bool stale)
 {
     measurer.reset();   // its thread has finished
     measuring.store (false);
@@ -712,9 +843,11 @@ void HostedSlot::finishMeasure (AmpCurve curve, bool ok, bool stale)
 
     if (! ok)
     {
+        // Level match catches up slowly for it. Remembered only when no copy could be made or it
+        // gave no usable curve: a slow try (a busy computer) is tried again at the next load.
         curve = {};
-        if (status == Status::playing)
-            pluginList.setNotMeasured (description);   // Level match catches up slowly for it
+        if (status == Status::playing && ! timedOut)
+            pluginList.setNotMeasured (description);
     }
 
     if (measureCopy != nullptr)
@@ -745,6 +878,66 @@ void HostedSlot::audioProcessorParameterChangeGestureBegin (juce::AudioProcessor
 {
     if (linking.load() >= 0)
         touchedByGesture.store (index);
+    for (int k = 0; k < numKnobs; ++k)
+        if (linkIndex[(size_t) k].load() == index)
+            pluginGestureBegan[(size_t) k].store (true);
+}
+
+void HostedSlot::audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index)
+{
+    for (int k = 0; k < numKnobs; ++k)
+        if (linkIndex[(size_t) k].load() == index)
+            pluginGestureEnded[(size_t) k].store (true);
+}
+
+// A control the user turns in the plugin's window moves its DAW knob, so the DAW can record it:
+// one gesture per move (the plugin's own, or a pause ends it), and the audio thread does not send
+// the value back to the plugin (review finding 4).
+void HostedSlot::syncKnobsFromPlugin (juce::uint32 now)
+{
+    for (int k = 0; k < numKnobs; ++k)
+    {
+        const auto ki = (size_t) k;
+        auto* knob = knobs[ki];
+        if (knob == nullptr)
+            continue;
+
+        if (pluginGestureBegan[ki].exchange (false))
+        {
+            if (! knobInGesture[ki])
+                knob->beginChangeGesture();
+            knobInGesture[ki] = true;
+            gestureFromPlugin[ki] = true;   // the plugin's gesture ends it from now on
+            knobMovedAt[ki] = now;
+        }
+
+        if (fromPluginNew[ki].exchange (false))
+        {
+            const auto value = fromPlugin[ki].load();
+            if (std::abs (knob->getValue() - value) > linkTolerance)
+            {
+                if (! knobInGesture[ki])
+                {
+                    knob->beginChangeGesture();
+                    knobInGesture[ki] = true;
+                    gestureFromPlugin[ki] = false;
+                }
+                pushedToKnob[ki].store (value);   // before the knob moves: the audio thread skips it
+                knob->setValueNotifyingHost (value);
+                knobMovedAt[ki] = now;
+            }
+        }
+
+        const bool ended = pluginGestureEnded[ki].exchange (false);
+        if (knobInGesture[ki] && ((ended && gestureFromPlugin[ki])
+                                  || (! gestureFromPlugin[ki] && now - knobMovedAt[ki] > gestureEndMs)
+                                  || now - knobMovedAt[ki] > 10 * pedalLimitMs))
+        {
+            knob->endChangeGesture();
+            knobInGesture[ki] = false;
+            gestureFromPlugin[ki] = false;
+        }
+    }
 }
 
 void HostedSlot::audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&)
@@ -756,31 +949,46 @@ void HostedSlot::audioProcessorChanged (juce::AudioProcessor*, const ChangeDetai
 void HostedSlot::timerCallback()
 {
     sweepRetired();
+    const auto now = juce::Time::getMillisecondCounter();
 
     auto* live = owned.get();
+
+    // The load pedal: the plugin has played a few blocks (or the DAW plays nothing), so it loads.
+    if (pendingPedal.isNotEmpty()
+        && (live == nullptr || live->blocksPlayed.load() >= pedalBlocks || now - pendingSince > pedalLimitMs))
+        clearPendingPedal();
+
     if (live == nullptr || live->plugin == nullptr || status != Status::playing)
         return;
 
-    // A new delay: the VST3 rules want the plugin stopped and started again to use it.
-    if (live->prepared.load() && live->plugin->getLatencySamples() != live->latency)
+    // A new delay: the VST3 rules want the plugin stopped and started again to use it. The sound
+    // fades out first and back in after, so the change never clicks (review finding 6).
+    if (relatchSince == 0 && live->prepared.load() && live->plugin->getLatencySamples() != live->latency)
     {
-        swapOutAndWait (*live);
-        prepareLive (*live);
-        current.store (live);
-        activeLatency.store (live->latency);
-        changed();
+        fadedOut.store (false);
+        fadeOutWanted.store (true);
+        relatchSince = now;
+    }
+    if (relatchSince != 0 && (fadedOut.load() || now - relatchSince > 200))
+    {
+        if (swapOutAndWait (*live))
+        {
+            prepareLive (*live);
+            fadeOutWanted.store (false);
+            fadeInWanted.store (true);
+            current.store (live);
+            activeLatency.store (live->latency);
+            relatchSince = 0;
+            changed();
+        }
+        else
+        {
+            current.store (live);   // the audio thread still has it: try again next tick
+        }
     }
     tailSeconds.store (juce::jmax (0.0, live->plugin->getTailLengthSeconds()));
 
-    // A control the user turned in the plugin's window moves its DAW knob, so the DAW can record it.
-    for (int k = 0; k < numKnobs; ++k)
-        if (fromPluginNew[(size_t) k].exchange (false))
-            if (auto* knob = knobs[(size_t) k]; knob != nullptr && std::abs (knob->getValue() - fromPlugin[(size_t) k].load()) > linkTolerance)
-            {
-                knob->beginChangeGesture();
-                knob->setValueNotifyingHost (fromPlugin[(size_t) k].load());
-                knob->endChangeGesture();
-            }
+    syncKnobsFromPlugin (now);
 
     // Link mode: the first control the user touches (a gesture first, else a value change).
     if (const auto k = linking.load(); k >= 0)
@@ -802,13 +1010,14 @@ void HostedSlot::timerCallback()
     }
 
     // The settings changed: read them again after a quiet moment, and measure the amp again
-    // while its window is open.
-    const auto now = juce::Time::getMillisecondCounter();
+    // while its window is open. Right after a project's load the changes are the load's own, so
+    // the project is not marked as changed (review finding 12).
     const auto lastChange = lastPluginChange.load();
     if (stateDirty.load() && now - lastChange > cacheAfterMs)
     {
+        const bool loadsOwn = quietUntil != 0 && (int) (quietUntil - lastChange) > 0;
         refreshCache();
-        if (onSettingsChanged)
+        if (onSettingsChanged && ! loadsOwn)
             onSettingsChanged();
     }
     if (measures && window != nullptr && lastChange > measuredAt && now - lastChange > remeasureAfterMs && ! measuring.load())
@@ -831,7 +1040,7 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
         inUse.store (live);
     } while (live != current.load());
 
-    if (live == nullptr || ! live->prepared.load() || n > blockSize || live->plugin == nullptr)
+    if (live == nullptr || ! live->prepared.load() || n > blockSize || live->plugin == nullptr || holdSilent.load())
     {
         inUse.store (nullptr);
         io.clear (0, n);
@@ -869,6 +1078,8 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
         if (std::abs (v - live->lastSent[(size_t) k].load (std::memory_order_relaxed)) <= 1.0e-5f)
             continue;
         live->lastSent[(size_t) k].store (v, std::memory_order_relaxed);
+        if (std::abs (v - pushedToKnob[(size_t) k].load()) <= 1.0e-5f)
+            continue;   // the plugin's own move, given to the knob: never sent back
        #if JUCE_MAC
         if (live->au != nullptr)
         {
@@ -884,6 +1095,8 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
     live->midi.clear();
     juce::AudioBuffer<float> view (buffer.getArrayOfWritePointers(), channels, n);
     live->plugin->processBlock (view, live->midi);
+    if (live->blocksPlayed.load (std::memory_order_relaxed) < pedalBlocks)
+        live->blocksPlayed.fetch_add (1, std::memory_order_relaxed);
 
     if (live->outs >= 2)
     {
@@ -923,21 +1136,36 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
             }
     }
 
-    // A plugin that just came in fades in, so it never starts with a click.
-    if (live != heard)
+    // A plugin that just came in fades in, so it never starts with a click; so does one that was
+    // prepared again for a new delay.
+    const auto step = rate.load() > 0.0 ? (float) (1.0 / (0.01 * rate.load())) : 0.01f;
+    if (live != heard || fadeInWanted.exchange (false))
     {
         heard = live;
         fadeIn = 0.0f;
+        fadeOut = 1.0f;
     }
     if (fadeIn < 1.0f)
     {
-        const auto step = rate > 0.0 ? (float) (1.0 / (0.01 * rate)) : 0.01f;
         for (int i = 0; i < n; ++i)
         {
             fadeIn = juce::jmin (1.0f, fadeIn + step);
             io.getWritePointer (0)[i] *= fadeIn;
             io.getWritePointer (1)[i] *= fadeIn;
         }
+    }
+
+    // Before a new delay is taken in, the sound fades out (the message thread waits for it).
+    if (fadeOutWanted.load())
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            fadeOut = juce::jmax (0.0f, fadeOut - step);
+            io.getWritePointer (0)[i] *= fadeOut;
+            io.getWritePointer (1)[i] *= fadeOut;
+        }
+        if (fadeOut <= 0.0f)
+            fadedOut.store (true);
     }
     return true;
 }

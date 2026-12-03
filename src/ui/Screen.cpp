@@ -713,6 +713,8 @@ juce::String Screen::unitNote (int layer) const
         auto maker = info.maker;
         if (maker.endsWithChar (')') && maker.containsChar ('('))
             maker = maker.upToLastOccurrenceOf ("(", false, false).trim();
+        if (info.latencyMs > host::Slots::Info::maxLinedUpMs)   // review finding 14
+            return maker + ", adds " + juce::String (info.latencyMs / 1000.0, 1) + " s, too long to line up";
         return maker + (info.latencyMs >= 0.05 ? ", adds " + juce::String (info.latencyMs, 1) + " ms" : juce::String());
     }
     return "Built in" + stereo;

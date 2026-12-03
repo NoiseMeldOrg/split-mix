@@ -110,43 +110,58 @@ private:
     class PlayHead;
     class Measurer;
 
-    void finishLoad (std::unique_ptr<juce::AudioPluginInstance>, const juce::String& loadError, int generation);
+    void finishLoad (std::unique_ptr<juce::AudioPluginInstance>, const juce::String& loadError, int generation,
+                     const juce::String& pedalLine, bool fromProject);
     void prepareLive (Live&);
+    void prepareOwnedNow();
     void install (std::unique_ptr<Live>);
-    void swapOutAndWait (Live&);
+    bool swapOutAndWait (Live&);
+    void clearPendingPedal();
+    void endKnobGestures();
+    void syncKnobsFromPlugin (juce::uint32 now);
     void sweepRetired();
     void resolveLinks (Live&);
     void resolveLink (Live&, int knob);
     void refreshCache();
     void setStatus (Status, const juce::String& message = {});
     void startMeasure();
-    void finishMeasure (AmpCurve, bool ok, bool stale);
+    void finishMeasure (AmpCurve, bool ok, bool timedOut, bool stale);
     void changed();
 
     // juce::AudioProcessorListener: may be called on any thread, so they only set atomics.
     void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value) override;
     void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override;
     void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index) override;
-    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override {}
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override;
 
     void timerCallback() override;
 
+    // The load pedal: a line per load under way, "id<tab>token". A line left by an earlier run
+    // of the DAW means a crash; lines of loads under way in this DAW do not count (the same
+    // plugin can load in both slots at once).
     juce::File pedalFile() const;
     bool pedalHas (const juce::String& id) const;
-    void pedalSet (const juce::String& id, bool on) const;
+    juce::String pedalStart (const juce::String& id) const;   // returns the line
+    void pedalEnd (const juce::String& line) const;
+    void pedalClearStale (const juce::String& id) const;
 
     const juce::String title;
     const bool measures;
     PluginList& pluginList;
     std::shared_ptr<std::atomic<bool>> alive;
 
-    double rate = 0.0;
-    bool offline = false;
+    std::atomic<double> rate { 0.0 };        // written by prepare, from any thread
+    std::atomic<bool> offline { false };
+    std::atomic<bool> holdSilent { false };  // a prepare from another thread waits for the message thread
 
     std::atomic<Status> status { Status::empty };
     juce::PluginDescription description;
     juce::String error;
     int loadGeneration = 0;
+    juce::String loadingPedal;          // the newest load's line in the load pedal file
+    juce::String pendingPedal;          // loaded: its pedal line goes once it has played a little
+    juce::uint32 pendingSince = 0;
+    juce::uint32 quietUntil = 0;        // a project's own load is not a change by the user
     juce::MemoryBlock projectState;     // the saved settings, kept while missing, failed or loading
     juce::MemoryBlock cachedState;      // the last settings read on the message thread
     juce::CriticalSection cacheLock;    // guards both, as a save can come from any thread
@@ -161,12 +176,19 @@ private:
     std::unique_ptr<PlayHead> playHead;
     Live* heard = nullptr;      // audio thread: the plugin heard last, for a fade-in on a new one
     float fadeIn = 1.0f;
+    float fadeOut = 1.0f;       // audio thread: falls to 0 before the plugin is prepared again
+    std::atomic<bool> fadeOutWanted { false }, fadedOut { false }, fadeInWanted { false };
+    juce::uint32 relatchSince = 0;   // a new delay waits for the fade out (message thread)
 
     std::array<juce::RangedAudioParameter*, numKnobs> knobs {};
     std::array<Link, numKnobs> links;
     std::array<std::atomic<int>, numKnobs> linkIndex;          // the plugin's parameter index, or -1
     std::array<std::atomic<float>, numKnobs> fromPlugin;        // the linked control's newest value
     std::array<std::atomic<bool>, numKnobs> fromPluginNew;
+    std::array<std::atomic<float>, numKnobs> pushedToKnob;      // the value the timer gave the DAW knob
+    std::array<std::atomic<bool>, numKnobs> pluginGestureBegan, pluginGestureEnded;
+    std::array<bool, numKnobs> knobInGesture {}, gestureFromPlugin {};   // message thread
+    std::array<juce::uint32, numKnobs> knobMovedAt {};
     std::atomic<int> linking { -1 }, touchedByGesture { -1 }, touchedByValue { -1 };
     std::atomic<juce::uint32> lastPluginChange { 0 };
 

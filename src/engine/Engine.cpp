@@ -197,7 +197,7 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
     roomStage.prepare (rate, maxChunk, params, roomIr);
     levelMatch.prepare (rate);
 
-    for (auto* b : { &input, &dry, &cleanBuf, &cleanForRoom, &ampBuf, &roomBuf, &mix })
+    for (auto* b : { &input, &dry, &cleanBuf, &cleanForRoom, &ampBuf, &roomBuf, &mix, &inputLate })
         b->setSize (2, maxChunk, false, true, false);
 
     // Room for each slot's delay, up to a second each.
@@ -419,6 +419,7 @@ void Engine::processChunk (const float* const* in, float* const* out,
             cleanDelay.push (ch, input.getSample (ch, i));
             cleanForRoom.setSample (ch, i, cleanDelay.tap (ch, alignAmp));
             cleanBuf.setSample (ch, i, cleanDelay.tap (ch, total));
+            inputLate.setSample (ch, i, cleanBuf.getSample (ch, i));
         }
         cleanDelay.advance();
     }
@@ -517,8 +518,9 @@ void Engine::processChunk (const float* const* in, float* const* out,
         }
     }
 
-    // 7. Level match measures the layers before their bars.
-    levelMatch.analyse (input, { layers[0], layers[1], layers[2] }, { true, params.ampOn, params.roomOn },
+    // 7. Level match measures the layers before their bars, against the input as late as they
+    //    are: with a plugin that adds delay, a phrase's start is not counted before it is heard.
+    levelMatch.analyse (inputLate, { layers[0], layers[1], layers[2] }, { true, params.ampOn, params.roomOn },
                         ampUnscale.data(), roomUnscale.data(), crossUnscale.data(), ! params.ampStereo, numOut == 1, n);
 
     // 8. Bars, Mute and Solo, Level match and Output, sample by sample, and the sum.

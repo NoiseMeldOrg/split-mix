@@ -689,8 +689,17 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& wh
                 const auto i = slots.getSlotInfo (layer);
                 return juce::String ((int) i.source) + juce::String ((int) i.status) + i.name + juce::String (i.latencyMs);
             };
+            // When a quick check ends, the rows are filled again in place. The search box stays,
+            // with its text, and keeps the keys if the user is typing in it.
             if (list.isScanning())
-                page->onSync = [raw, &list] { if (! list.isScanning()) raw->rebuildWith = "1r"; };
+                page->onSync = [&list, fill, waiting = std::make_shared<bool> (true)]
+                {
+                    if (*waiting && ! list.isScanning())
+                    {
+                        *waiting = false;
+                        fill();
+                    }
+                };
         }
     }
     else
