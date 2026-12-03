@@ -177,6 +177,15 @@ int AmpStage::getLatencySamples (const EngineParams& params) const noexcept
     return 0;
 }
 
+int AmpStage::getCaptureLatencyForRate (double captureRate) const
+{
+    if (hostRate <= 0.0 || captureRate <= 0.0 || std::abs (hostRate - captureRate) <= 0.5)
+        return 0;
+    Resampler r (captureRate);
+    r.Reset (hostRate, maxBlockSize > 0 ? maxBlockSize : 1024);
+    return r.GetLatency();
+}
+
 const AmpCurve& AmpStage::activeCurve() const noexcept
 {
     static const AmpCurve flat;

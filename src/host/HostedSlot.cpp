@@ -27,6 +27,7 @@ constexpr juce::uint32 pedalBlocks = 8;               // a loaded plugin's pedal
 constexpr juce::uint32 pedalLimitMs = 5000;           // or after this long with no sound (a stopped DAW)
 constexpr juce::uint32 quietAfterLoadMs = 1500;       // a project's load: the plugin's own change calls are not the user's
 constexpr juce::uint32 gestureEndMs = 300;            // a move with no gesture of its own ends after this pause
+constexpr juce::uint32 projectMeasureDelayMs = 2000;  // phase 4 leftover: defer measuring copy 2 s after project load
 
 juce::String parameterIdOf (juce::AudioProcessorParameter& p)
 {
@@ -173,8 +174,8 @@ private:
 };
 
 //==============================================================================
-HostedSlot::HostedSlot (const juce::String& t, bool measure, PluginList& list)
-    : title (t), measures (measure), pluginList (list), alive (std::make_shared<std::atomic<bool>> (true)),
+HostedSlot::HostedSlot (const juce::String& t, int index, bool measure, PluginList& list)
+    : title (t), slotIdx (index), measures (measure), pluginList (list), alive (std::make_shared<std::atomic<bool>> (true)),
       playHead (std::make_unique<PlayHead>())
 {
     for (int k = 0; k < numKnobs; ++k)
@@ -198,6 +199,8 @@ HostedSlot::~HostedSlot()
     onChange = nullptr;
     onCurve = nullptr;
     onSettingsChanged = nullptr;
+    onBeforeLinkCreated = nullptr;
+    onLinkCreated = nullptr;
     window.reset();
     measurer.reset();          // waits for it
     measureCopy.reset();
@@ -221,6 +224,63 @@ HostedSlot::~HostedSlot()
 void HostedSlot::setKnobs (const std::array<juce::RangedAudioParameter*, numKnobs>& k)
 {
     knobs = k;
+}
+
+void HostedSlot::setActive (bool shouldBeActive)
+{
+    const bool wasActive = active.exchange (shouldBeActive);
+    if (wasActive == shouldBeActive)
+        return;
+
+    if (! shouldBeActive)
+    {
+        closeWindow();
+        linking.store (-1);
+        endKnobGestures();
+        for (int k = 0; k < numKnobs; ++k)
+        {
+            fromPluginNew[(size_t) k].store (false);
+            pluginGestureBegan[(size_t) k].store (false);
+            pluginGestureEnded[(size_t) k].store (false);
+        }
+        return;
+    }
+
+    if (measures && needsMeasureWhenActive && status.load() == Status::playing && ! measuring.load())
+    {
+        needsMeasureWhenActive = false;
+        deferredMeasureAt = juce::Time::getMillisecondCounter() + projectMeasureDelayMs;
+    }
+}
+
+void HostedSlot::syncKnobsToHost()
+{
+    if (owned == nullptr || owned->plugin == nullptr)
+        return;
+
+    for (int k = 0; k < numKnobs; ++k)
+    {
+        const auto ki = (size_t) k;
+        fromPluginNew[ki].store (false);
+        pluginGestureBegan[ki].store (false);
+        pluginGestureEnded[ki].store (false);
+
+        auto* p = owned->targets[ki].load();
+        auto* knob = knobs[ki];
+        if (p == nullptr || knob == nullptr)
+            continue;
+
+        const auto value = p->getValue();
+        const auto snapped = knob->convertTo0to1 (knob->convertFrom0to1 (value));
+        pushedToKnob[ki].store (snapped);
+        owned->lastSent[ki].store (snapped);
+        if (std::abs (knob->getValue() - value) > linkTolerance)
+        {
+            knob->beginChangeGesture();
+            knob->setValueNotifyingHost (value);
+            knob->endChangeGesture();
+        }
+    }
 }
 
 juce::AudioPluginInstance* HostedSlot::getInstance() const noexcept
@@ -494,7 +554,8 @@ void HostedSlot::pedalClearStale (const juce::String& id) const
 }
 
 void HostedSlot::load (const juce::PluginDescription& wanted, const juce::MemoryBlock& savedState,
-                       const std::array<Link, numKnobs>& savedLinks, bool fromProject)
+                       const std::array<Link, numKnobs>& savedLinks, bool fromProject,
+                       AmpCurve readyCurve, bool quiet)
 {
     closeWindow();
     linking.store (-1);
@@ -502,6 +563,9 @@ void HostedSlot::load (const juce::PluginDescription& wanted, const juce::Memory
     clearPendingPedal();
     fadeOutWanted.store (false);
     relatchSince = 0;
+    deferredMeasureAt = 0;
+    needsMeasureWhenActive = false;
+    pendingReadyCurve = std::move (readyCurve);
     const auto generation = ++loadGeneration;
     pedalEnd (loadingPedal);   // a load that never finished is not a crash
     loadingPedal.clear();
@@ -547,16 +611,17 @@ void HostedSlot::load (const juce::PluginDescription& wanted, const juce::Memory
     loadingPedal = pedalLine;
 
     const auto startRate = rate.load() > 0.0 ? rate.load() : 48000.0;
+    const bool quietLoad = fromProject || quiet;
     if (format->requiresUnblockedMessageThreadDuringCreation (description) || ! juce::MessageManager::existsAndIsCurrentThread())
     {
         pluginList.getFormats().createPluginInstanceAsync (description, startRate, blockSize,
-            [this, a = alive, generation, fromProject, pedalLine] (std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& e)
+            [this, a = alive, generation, fromProject, quietLoad, pedalLine] (std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& e)
             {
                 if (a->load())
                 {
-                    finishLoad (std::move (p), e, generation, pedalLine, fromProject);
-                    if (! fromProject && status == Status::playing)
-                        pluginList.noteUsed (title == "Amp" ? 0 : 1, description);
+                    finishLoad (std::move (p), e, generation, pedalLine, fromProject, quietLoad);
+                    if (! fromProject && ! quietLoad && status == Status::playing)
+                        pluginList.noteUsed (slotIdx, description);
                 }
             });
         return;
@@ -564,13 +629,13 @@ void HostedSlot::load (const juce::PluginDescription& wanted, const juce::Memory
 
     juce::String loadError;
     auto instance = pluginList.getFormats().createPluginInstance (description, startRate, blockSize, loadError);
-    finishLoad (std::move (instance), loadError, generation, pedalLine, fromProject);
-    if (! fromProject && status == Status::playing)
-        pluginList.noteUsed (title == "Amp" ? 0 : 1, description);
+    finishLoad (std::move (instance), loadError, generation, pedalLine, fromProject, quietLoad);
+    if (! fromProject && ! quietLoad && status == Status::playing)
+        pluginList.noteUsed (slotIdx, description);
 }
 
 void HostedSlot::finishLoad (std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& loadError, int generation,
-                             const juce::String& pedalLine, bool fromProject)
+                             const juce::String& pedalLine, bool fromProject, bool quiet)
 {
     // The pedal line stays through the risky steps (the saved settings, the prepare, the first
     // blocks), so a plugin that takes the DAW down in any of them is not loaded again next time.
@@ -627,13 +692,32 @@ void HostedSlot::finishLoad (std::unique_ptr<juce::AudioPluginInstance> p, const
     pendingPedal = pedalLine;
     pendingSince = juce::Time::getMillisecondCounter();
     // An Audio Unit sends its change calls later, through the run loop: they are the load's own.
-    quietUntil = fromProject ? pendingSince + quietAfterLoadMs : 0;
+    quietUntil = quiet ? pendingSince + quietAfterLoadMs : 0;
     setStatus (Status::playing);
 
     if (measures)
     {
         measuredAt = 0;
-        startMeasure();
+        if (! pendingReadyCurve.isEmpty())
+        {
+            auto ready = std::move (pendingReadyCurve);
+            pendingReadyCurve = {};
+            if (onCurve)
+                onCurve (std::move (ready));
+        }
+        else if (! active.load())
+        {
+            needsMeasureWhenActive = true;
+        }
+        else if (fromProject)
+        {
+            // Defer the measuring copy 2 s after a project load so loading stays light.
+            deferredMeasureAt = pendingSince + projectMeasureDelayMs;
+        }
+        else
+        {
+            startMeasure();
+        }
     }
 }
 
@@ -645,6 +729,9 @@ void HostedSlot::unload()
     clearPendingPedal();
     fadeOutWanted.store (false);
     relatchSince = 0;
+    deferredMeasureAt = 0;
+    needsMeasureWhenActive = false;
+    pendingReadyCurve = {};
     ++loadGeneration;
     pedalEnd (loadingPedal);
     loadingPedal.clear();
@@ -675,9 +762,15 @@ bool HostedSlot::applyState (const juce::PluginDescription& wanted, const juce::
     links = savedLinks;
     resolveLinks (*owned);
     refreshCache();
+    quietUntil = juce::Time::getMillisecondCounter() + quietAfterLoadMs;
     changed();
     if (measures)
-        startMeasure();
+    {
+        if (active.load())
+            startMeasure();
+        else
+            needsMeasureWhenActive = true;
+    }
     return true;
 }
 
@@ -737,15 +830,23 @@ void HostedSlot::resolveLink (Live& l, int k)
         }
        #endif
 
-        // The DAW knob starts where the control is, so nothing jumps.
+        // The DAW knob starts where the control is, so nothing jumps. Only when this side is heard:
+        // an inactive side must never overwrite the heard side's DAW knobs.
         const auto value = p->getValue();
-        if (auto* knob = knobs[ki]; knob != nullptr && std::abs (knob->getValue() - value) > linkTolerance)
+        if (active.load())
         {
-            knob->beginChangeGesture();
-            knob->setValueNotifyingHost (value);
-            knob->endChangeGesture();
+            if (auto* knob = knobs[ki]; knob != nullptr && std::abs (knob->getValue() - value) > linkTolerance)
+            {
+                knob->beginChangeGesture();
+                knob->setValueNotifyingHost (value);
+                knob->endChangeGesture();
+            }
+            l.lastSent[ki].store (knobs[ki] != nullptr ? knobs[ki]->getValue() : value);
         }
-        l.lastSent[ki].store (knobs[ki] != nullptr ? knobs[ki]->getValue() : value);
+        else
+        {
+            l.lastSent[ki].store (value);
+        }
         linkIndex[ki].store (p->getParameterIndex());
         l.targets[ki].store (p);
         return;
@@ -939,6 +1040,7 @@ void HostedSlot::audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*,
 // the value back to the plugin (review finding 4).
 void HostedSlot::syncKnobsFromPlugin (juce::uint32 now)
 {
+    const juce::ScopedValueSetter<bool> guard (syncingFromPlugin, true);
     for (int k = 0; k < numKnobs; ++k)
     {
         const auto ki = (size_t) k;
@@ -1009,19 +1111,35 @@ void HostedSlot::timerCallback()
 
     // A new delay: the VST3 rules want the plugin stopped and started again to use it. The sound
     // fades out first and back in after, so the change never clicks (review finding 6).
+    // On an inactive side, process() is not running, so relatch immediately without waiting for fade-out.
+    const bool isNowActive = active.load();
     if (relatchSince == 0 && live->prepared.load() && live->plugin->getLatencySamples() != live->latency)
     {
-        fadedOut.store (false);
-        fadeOutWanted.store (true);
-        relatchSince = now;
+        if (isNowActive)
+        {
+            fadedOut.store (false);
+            fadeOutWanted.store (true);
+            relatchSince = now;
+        }
+        else if (swapOutAndWait (*live))
+        {
+            prepareLive (*live);
+            current.store (live);
+            activeLatency.store (live->latency);
+            changed();
+        }
+        else
+        {
+            current.store (live);
+        }
     }
-    if (relatchSince != 0 && (fadedOut.load() || now - relatchSince > 200))
+    if (relatchSince != 0 && (! isNowActive || fadedOut.load() || now - relatchSince > 200))
     {
         if (swapOutAndWait (*live))
         {
             prepareLive (*live);
             fadeOutWanted.store (false);
-            fadeInWanted.store (true);
+            fadeInWanted.store (isNowActive);
             current.store (live);
             activeLatency.store (live->latency);
             relatchSince = 0;
@@ -1034,6 +1152,9 @@ void HostedSlot::timerCallback()
     }
     tailSeconds.store (juce::jmax (0.0, live->plugin->getTailLengthSeconds()));
 
+    if (! isNowActive)
+        return;
+
     syncKnobsFromPlugin (now);
 
     // Link mode: the first control the user touches (a gesture first, else a value change).
@@ -1045,11 +1166,15 @@ void HostedSlot::timerCallback()
         const auto params = live->plugin->getParameters();
         if (juce::isPositiveAndBelow (index, params.size()) && params[index]->isAutomatable())
         {
+            if (onBeforeLinkCreated)
+                onBeforeLinkCreated();
             auto* p = params[index];
             links[(size_t) k] = { parameterIdOf (*p), p->getName (60) };
             resolveLink (*live, k);
             linking.store (-1);
             changed();
+            if (onLinkCreated)
+                onLinkCreated();
             if (onSettingsChanged)
                 onSettingsChanged();
         }
@@ -1065,6 +1190,12 @@ void HostedSlot::timerCallback()
         refreshCache();
         if (onSettingsChanged && ! loadsOwn)
             onSettingsChanged();
+    }
+    if (deferredMeasureAt != 0 && (int) (now - deferredMeasureAt) >= 0)
+    {
+        deferredMeasureAt = 0;
+        if (measures && ! measuring.load())
+            startMeasure();
     }
     if (measures && window != nullptr && lastChange > measuredAt && now - lastChange > remeasureAfterMs && ! measuring.load())
         startMeasure();
@@ -1113,8 +1244,10 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
         }
     }
 
-    // The DAW's knobs turn their linked controls, only when they moved.
-    for (int k = 0; k < numKnobs; ++k)
+    // The DAW's knobs turn their linked controls, only when this side is active (an outgoing
+    // side fading out for 15 ms after an A/B switch must not absorb the new side's knob values).
+    if (active.load (std::memory_order_relaxed))
+        for (int k = 0; k < numKnobs; ++k)
     {
         auto* target = live->targets[(size_t) k].load();
         auto* knob = knobs[(size_t) k];

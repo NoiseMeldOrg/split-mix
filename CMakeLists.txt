@@ -189,6 +189,7 @@ set(SPLIT_MIX_PLUGIN_SOURCES
     src/host/HostedSlot.cpp
     src/host/PluginList.cpp
     src/host/PluginWindow.cpp
+    src/host/SlotSwitch.cpp
     src/Parameters.cpp
     src/PluginProcessor.cpp
     src/PluginEditor.cpp

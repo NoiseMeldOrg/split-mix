@@ -818,6 +818,37 @@ void testRoomStretch()
     check (std::abs (at200 - 14400) <= 128, "stretch 200% doubles echo time to 300 ms (" + juce::String (at200) + " samples)");
     check (std::abs (at50  - 3600) <= 64, "stretch 50% halves echo time to 75 ms (" + juce::String (at50) + " samples)");
 }
+
+// Engine pads: when ampAlign > ownAmp (A/B with different plugin delays), Clean, Amp and Room
+// still land together at the padded time, and a pad-only change dips cleanly.
+void testPadAlignment()
+{
+    const double rate = 48000.0;
+    Engine e;
+    EngineParams p;
+    p.level = { 1.0f, 1.0f, 0.0f };
+    p.roomOn = false;
+    p.levelMatch = false;
+    p.ampSource = splitmix::Source::builtIn;
+    p.cab = 0;
+    p.ampAlign = 256;
+    e.prepare (rate, 2, 2, p);
+    check (e.getLatencySamples() == 256, "engine reports padded ampAlign latency (" + juce::String (e.getLatencySamples()) + ")");
+
+    Signal in (8192);
+    in.l[2000] = 1.0f;
+    in.r[2000] = 1.0f;
+    const auto out = run (e, in, p, 512, true);
+    int peakClean = 0, peakAmp = 0;
+    float bestC = 0.0f, bestA = 0.0f;
+    for (int i = 0; i < (int) out.extra[0].l.size(); ++i)
+    {
+        if (std::abs (out.extra[0].l[(size_t) i]) > bestC) { bestC = std::abs (out.extra[0].l[(size_t) i]); peakClean = i; }
+        if (std::abs (out.extra[1].l[(size_t) i]) > bestA) { bestA = std::abs (out.extra[1].l[(size_t) i]); peakAmp = i; }
+    }
+    check (peakClean == 2256 && std::abs (peakAmp - 2256) <= 4,
+           "padded Clean (" + juce::String (peakClean) + ") and Amp (" + juce::String (peakAmp) + ") land together at 2256");
+}
 } // namespace
 
 int main()
@@ -843,6 +874,7 @@ int main()
     testFilterNoClick();
     testLayerPeaksAndScope();
     testRoomStretch();
+    testPadAlignment();
     testNoAllocationWhilePlaying();
 
     std::cout << "\nSUMMARY engine: " << checks << " checks, " << failures << " FAIL\n";

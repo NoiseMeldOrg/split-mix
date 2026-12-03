@@ -43,9 +43,20 @@ public:
         bool isLinked() const { return paramId.isNotEmpty(); }
     };
 
-    // `title`: "Amp" or "Room". `measure`: measure the plugin's level curve (the amp slot).
-    HostedSlot (const juce::String& title, bool measure, PluginList&);
+    // `title`: "Amp" or "Room". `slotIndex`: 0 for amp, 1 for room (for the recents list).
+    // `measure`: measure the plugin's level curve (the amp slot).
+    HostedSlot (const juce::String& title, int slotIndex, bool measure, PluginList&);
     ~HostedSlot() override;
+
+    // A/B sides (phase 5): an inactive slot stays loaded and prepared, never touches the DAW's
+    // knobs, never starts measuring, and has its window closed.
+    void setActive (bool shouldBeActive);
+    bool isActive() const noexcept { return active.load(); }
+    // Message thread (called right before activating this side): move the DAW knobs to match
+    // this side's linked plugin controls without echoing back to the plugin.
+    void syncKnobsToHost();
+    // True while the timer is forwarding a control move from the plugin's window to a DAW knob.
+    bool isSyncingFromPlugin() const noexcept { return syncingFromPlugin; }
 
     // The DAW's eight knobs for this slot ("Amp knob 1" to 8). Set once.
     void setKnobs (const std::array<juce::RangedAudioParameter*, numKnobs>&);
@@ -55,10 +66,11 @@ public:
     void release();
 
     // Message thread. Loads a plugin, with its saved settings and links when it comes from a
-    // project. A plugin that stopped the DAW the last time it loaded from a project is not tried
-    // again from a project; a pick in the list always tries.
+    // project or preset. `readyCurve`: a curve already measured (e.g. copied from A to B), so no
+    // measuring copy is needed. `quiet`: suppress `onSettingsChanged` for 1.5 s (AU run-loop noise).
     void load (const juce::PluginDescription&, const juce::MemoryBlock& savedState = {},
-               const std::array<Link, numKnobs>& savedLinks = {}, bool fromProject = false);
+               const std::array<Link, numKnobs>& savedLinks = {}, bool fromProject = false,
+               AmpCurve readyCurve = {}, bool quiet = false);
     void unload();
 
     // A project's settings for the plugin already playing here (same plugin): applied to it as
@@ -94,6 +106,8 @@ public:
     std::function<void()> onChange;              // status, links or delay changed (message thread)
     std::function<void (AmpCurve)> onCurve;      // a measured level curve; empty: not measured
     std::function<void()> onSettingsChanged;     // the user changed the plugin's settings or a link
+    std::function<void()> onBeforeLinkCreated;   // right before Link mode saves a new knob link (for undo)
+    std::function<void()> onLinkCreated;         // right after Link mode saved a new knob link (for undo)
 
     // Audio thread: the DAW's position for this block, passed on to the plugin.
     void setBlockPosition (const juce::Optional<juce::AudioPlayHead::PositionInfo>&) noexcept;
@@ -111,7 +125,7 @@ private:
     class Measurer;
 
     void finishLoad (std::unique_ptr<juce::AudioPluginInstance>, const juce::String& loadError, int generation,
-                     const juce::String& pedalLine, bool fromProject);
+                     const juce::String& pedalLine, bool fromProject, bool quiet);
     void prepareLive (Live&);
     void prepareOwnedNow();
     void install (std::unique_ptr<Live>);
@@ -146,9 +160,12 @@ private:
     void pedalClearStale (const juce::String& id) const;
 
     const juce::String title;
+    const int slotIdx;
     const bool measures;
     PluginList& pluginList;
     std::shared_ptr<std::atomic<bool>> alive;
+    std::atomic<bool> active { true };
+    bool syncingFromPlugin = false;
 
     std::atomic<double> rate { 0.0 };        // written by prepare, from any thread
     std::atomic<bool> offline { false };
@@ -198,6 +215,9 @@ private:
     std::unique_ptr<Measurer> measurer;
     std::atomic<bool> measuring { false };
     juce::uint32 measuredAt = 0;
+    juce::uint32 deferredMeasureAt = 0;
+    bool needsMeasureWhenActive = false;
+    AmpCurve pendingReadyCurve;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HostedSlot)
 };

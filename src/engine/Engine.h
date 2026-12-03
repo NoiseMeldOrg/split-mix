@@ -51,6 +51,8 @@ public:
     // The total delay the layers are lined up to now: the amp's plus the room's. Changes on the
     // audio thread when a loaded plugin changes its delay; the plugin side tells the DAW.
     int getLatencySamples() const noexcept { return latencyNow.load (std::memory_order_relaxed); }
+    int getBuiltInAmpLatency() const noexcept { return amp.getBuiltInLatency(); }
+    int getCaptureLatencyForRate (double captureRate) const { return amp.getCaptureLatencyForRate (captureRate); }
 
     // The longest delay one slot may add and still be kept in time.
     static constexpr double maxSlotDelaySeconds = 1.0;
@@ -124,9 +126,10 @@ private:
 
     // Lining up: Clean has two taps (the amp's delay, for the room's feed; the amp's plus the
     // room's, for the Clean layer). The Amp layer waits for the room. Bypass's dry sound and the
-    // Drive value Level match reads wait for the total.
-    dsp::TapDelay cleanDelay, dryDelay, ampWait, driveWait;
-    int alignAmp = 0, alignRoom = 0, maxSlotDelay = 0;
+    // Drive value Level match reads wait for the total. ampPad and roomPad delay a shorter A/B
+    // side so both sides share the larger delay and switching never shifts timing.
+    dsp::TapDelay cleanDelay, dryDelay, ampWait, driveWait, ampPad, roomPad;
+    int alignAmp = 0, alignRoom = 0, activePadAmp = 0, activePadRoom = 0, maxSlotDelay = 0;
     juce::SmoothedValue<float> alignGain;
     std::atomic<int> latencyNow { 0 };
 

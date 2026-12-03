@@ -63,6 +63,10 @@ public:
     // Samples of delay the amp now playing adds: a capture's rate conversion (0 when the DAW
     // runs at the capture's rate) or the user's plugin.
     int getLatencySamples (const EngineParams&) const noexcept;
+    int getBuiltInLatency() const noexcept { return builtInLatency; }
+    // Message thread only (allocates a temporary resampler if rates differ): delay a capture
+    // file at `captureRate` will add at this stage's current host rate.
+    int getCaptureLatencyForRate (double captureRate) const;
 
     // The voice playing now (a change waits for a short dip to zero), and where the amp comes from.
     int getActiveVoice() const noexcept { return activeVoice; }

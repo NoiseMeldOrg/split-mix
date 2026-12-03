@@ -210,6 +210,8 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
     cleanDelay.prepare (2, 2 * maxSlotDelay);
     dryDelay.prepare (2, 2 * maxSlotDelay);
     ampWait.prepare (2, maxSlotDelay);
+    ampPad.prepare (2, maxSlotDelay);
+    roomPad.prepare (2, maxSlotDelay);
     driveWait.prepare (1, 2 * maxSlotDelay);
     driveWait.push (0, params.driveDb);
     for (int i = 0; i < driveWait.maxDelay(); ++i)
@@ -218,8 +220,12 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
         driveWait.advance();
     }
 
-    alignAmp = juce::jlimit (0, maxSlotDelay, amp.getLatencySamples (params));
-    alignRoom = params.roomSource == Source::plugin ? juce::jlimit (0, maxSlotDelay, params.roomPluginLatency) : 0;
+    const auto ownAmp = juce::jlimit (0, maxSlotDelay, amp.getLatencySamples (params));
+    const auto ownRoom = params.roomSource == Source::plugin ? juce::jlimit (0, maxSlotDelay, params.roomPluginLatency) : 0;
+    alignAmp = juce::jlimit (0, maxSlotDelay, juce::jmax (ownAmp, params.ampAlign));
+    alignRoom = juce::jlimit (0, maxSlotDelay, juce::jmax (ownRoom, params.roomAlign));
+    activePadAmp = alignAmp - ownAmp;
+    activePadRoom = alignRoom - ownRoom;
     latencyNow.store (alignAmp + alignRoom, std::memory_order_relaxed);
 
     const auto setUp = [this] (auto& s, float value, double seconds = rampSeconds)
@@ -377,19 +383,28 @@ void Engine::processChunk (const float* const* in, float* const* out,
                            const std::array<float* const*, numLayers>& extra,
                            int offset, int n, const EngineParams& params) noexcept
 {
-    // 0. The delays to line up to: what the amp and the room add now. A change dips the output
-    //    to zero, switches, and comes back, so the jump in time is never heard as a click.
+    // 0. The delays to line up to: what the amp and the room add now, padded up to the larger
+    //    delay of A and B. A change (including a pad-only change) dips the output to zero,
+    //    switches, and comes back, so the jump in time is never heard as a click.
     {
-        const auto wantAmp = juce::jlimit (0, maxSlotDelay, amp.getLatencySamples (params));
-        const auto wantRoom = roomStage.isPluginActive() ? juce::jlimit (0, maxSlotDelay, params.roomPluginLatency) : 0;
-        const bool changed = wantAmp != alignAmp || wantRoom != alignRoom;
+        const auto ownAmp = juce::jlimit (0, maxSlotDelay, amp.getLatencySamples (params));
+        const auto ownRoom = roomStage.isPluginActive() ? juce::jlimit (0, maxSlotDelay, params.roomPluginLatency) : 0;
+        const auto wantAmp = juce::jlimit (0, maxSlotDelay, juce::jmax (ownAmp, params.ampAlign));
+        const auto wantRoom = juce::jlimit (0, maxSlotDelay, juce::jmax (ownRoom, params.roomAlign));
+        const auto wantPadAmp = wantAmp - ownAmp;
+        const auto wantPadRoom = wantRoom - ownRoom;
+        const bool changed = wantAmp != alignAmp || wantRoom != alignRoom
+                          || wantPadAmp != activePadAmp || wantPadRoom != activePadRoom;
         if (changed && ! alignGain.isSmoothing() && alignGain.getCurrentValue() <= 0.0f)
         {
             alignAmp = wantAmp;
             alignRoom = wantRoom;
+            activePadAmp = wantPadAmp;
+            activePadRoom = wantPadRoom;
             latencyNow.store (alignAmp + alignRoom, std::memory_order_relaxed);
         }
-        alignGain.setTargetValue (wantAmp != alignAmp || wantRoom != alignRoom ? 0.0f : 1.0f);
+        alignGain.setTargetValue (wantAmp != alignAmp || wantRoom != alignRoom
+                                  || wantPadAmp != activePadAmp || wantPadRoom != activePadRoom ? 0.0f : 1.0f);
     }
     const auto total = alignAmp + alignRoom;
 
@@ -444,6 +459,19 @@ void Engine::processChunk (const float* const* in, float* const* out,
         ampBuf.clear (0, n);
     }
 
+    // Pad the amp output so a shorter side lines up with the other side's delay (before the room hears it).
+    // Always pushed and advanced so stale audio never freezes when the amp is off.
+    for (int i = 0; i < n; ++i)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            ampPad.push (ch, ampBuf.getSample (ch, i));
+            if (activePadAmp > 0)
+                ampBuf.setSample (ch, i, ampPad.tap (ch, activePadAmp));
+        }
+        ampPad.advance();
+    }
+
     // 4. Room: hears the amp before its bar; plus the clean sound if asked, or instead of the amp when it is off.
     roomPanel.setTargetValue (params.roomOn ? 1.0f : 0.0f);
     const bool roomRunning = params.roomOn || roomPanel.getCurrentValue() > 0.0f;
@@ -466,6 +494,18 @@ void Engine::processChunk (const float* const* in, float* const* out,
         feedAmp.skip (n);
         feedClean.skip (n);
         roomBuf.clear (0, n);
+    }
+
+    // Pad the room output so a shorter side lines up with the other side's delay.
+    for (int i = 0; i < n; ++i)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            roomPad.push (ch, roomBuf.getSample (ch, i));
+            if (activePadRoom > 0)
+                roomBuf.setSample (ch, i, roomPad.tap (ch, activePadRoom));
+        }
+        roomPad.advance();
     }
 
     // The Amp layer waits for the room (after the room heard it). Always written, so a new

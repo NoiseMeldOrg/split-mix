@@ -645,6 +645,94 @@ void testFiles()
     proc.removeFromSlot (splitmix::room);
     check (proc.getSlotInfo (splitmix::room).status == Status::empty, "Remove leaves the Room slot empty");
 }
+
+//==============================================================================
+// A and B sides: different plugins with different delays stay lined up, knobs do not leak,
+// and state v4 saves and restores both sides.
+void testSides()
+{
+    std::cout << "\nA and B sides\n";
+    SplitMixProcessor proc;
+    prepare (proc);
+    plainMix (proc);
+
+    const auto desc = testDelay (proc.getPluginList());
+    check (desc.has_value(), "test plugin ready for A/B tests");
+    if (! desc.has_value())
+        return;
+
+    // Load TestDelay (64 samples default) in Side A Amp, link Amp knob 1 to Gain, set Clean level 80%.
+    proc.loadPlugin (splitmix::amp, *desc);
+    check (waitFor ([&] { return proc.getSlotInfo (splitmix::amp).status == Status::playing; }, 5000), "side A amp plugin loads");
+    setReal (proc, id::cleanLevel, 80.0f);
+
+    auto* gainA = pluginParameter (proc.getHostedSlot (0, splitmix::amp).getInstance(), "Gain");
+    check (gainA != nullptr, "side A has Gain parameter");
+    if (gainA != nullptr)
+    {
+        gainA->setValueNotifyingHost (0.8f);
+        proc.startLinking (splitmix::amp, 0);
+        gainA->setValueNotifyingHost (0.75f);
+        check (waitFor ([&] { return proc.getKnobInfo (splitmix::amp, 0).linked; }, 2000), "side A knob 1 links to Gain");
+    }
+    check (! proc.hasSideB(), "side B is not created until first used");
+
+    // First tap on B: copies A (parameters, plugin, settings and links).
+    proc.hearSide (1);
+    check (proc.hasSideB() && proc.getHeardSide() == 1, "first tap on B creates B and switches to it");
+    check (waitFor ([&] { return proc.getSlotInfo (splitmix::amp).status == Status::playing; }, 5000), "side B copied the amp plugin");
+    check (about (getReal (proc, id::cleanLevel), 80.0f, 0.5f), "side B starts with A's Clean level");
+    check (proc.getKnobInfo (splitmix::amp, 0).linked, "side B copied A's knob link");
+
+    // Make B different: Clean 40%, TestDelay switched to Long (256 samples), Gain = 0.25.
+    setReal (proc, id::cleanLevel, 40.0f);
+    auto* longB = pluginParameter (proc.getHostedSlot (1, splitmix::amp).getInstance(), "Long");
+    auto* gainB = pluginParameter (proc.getHostedSlot (1, splitmix::amp).getInstance(), "Gain");
+    if (longB != nullptr)
+        longB->setValueNotifyingHost (1.0f);
+    if (gainB != nullptr)
+        gainB->setValueNotifyingHost (0.25f);
+    pump (200);
+    silenceThen (proc, 0.5);
+    pump (300);
+    check (waitFor ([&] { return proc.getLatencySamples() == 256; }, 3000),
+           "latency grows to B's 256 samples (" + juce::String (proc.getLatencySamples()) + ")");
+    const auto clickB = click (proc);
+    const int peakB = peakAt (clickB);
+
+    // Switch back to A (64-sample plugin): reported latency stays 256, click lands at the exact same sample,
+    // and A's Clean level (80%) and Gain (~0.75) return without B's knob value leaking.
+    allocationsWhilePlaying.store (0);
+    proc.hearSide (0);
+    check (proc.getHeardSide() == 0 && about (getReal (proc, id::cleanLevel), 80.0f, 0.5f), "switching back to A restores A's parameters");
+    const auto clickA = click (proc);
+    const int peakA = peakAt (clickA);
+    check (proc.getLatencySamples() == 256, "reported latency stays 256 on A (" + juce::String (proc.getLatencySamples()) + ")");
+    check (peakA == 2256 && peakB == 2256, "click lands at 2256 on both A (" + juce::String (peakA) + ") and B (" + juce::String (peakB) + ")");
+    check (gainA != nullptr && about (gainA->getValue(), 0.75f, 0.03f), "B's Gain did not leak into A");
+    check (gainB != nullptr && about (gainB->getValue(), 0.25f, 0.03f), "A's Gain did not leak into B");
+
+    // Zero audio-thread allocations during A/B switch while playing.
+    allocationsWhilePlaying.store (0);
+    play (proc, 0.1, [] (int) { return 0.0f; }, true);
+    proc.hearSide (1);
+    play (proc, 0.1, [] (int) { return 0.0f; }, true);
+    check (allocationsWhilePlaying.load() == 0, "no memory taken on the audio thread across an A/B switch (" + juce::String (allocationsWhilePlaying.load()) + ")");
+
+    // State v4 saves and restores both sides, with B heard.
+    juce::MemoryBlock saved;
+    proc.getStateInformation (saved);
+    SplitMixProcessor restored;
+    prepare (restored);
+    restored.setStateInformation (saved.getData(), (int) saved.getSize());
+    check (waitFor ([&] { return restored.getSlotInfo (splitmix::amp).status == Status::playing
+                              && restored.getHostedSlot (0, splitmix::amp).isPlaying(); }, 5000),
+           "state v4 restores both A and B plugins");
+    check (restored.getHeardSide() == 1 && restored.hasSideB(), "state v4 restores heard=B and sideBCreated");
+    check (about (getReal (restored, id::cleanLevel), 40.0f, 0.5f), "restored side B has Clean 40%");
+    restored.hearSide (0);
+    check (about (getReal (restored, id::cleanLevel), 80.0f, 0.5f), "restored side A has Clean 80%");
+}
 } // namespace
 
 // "--ir-folder <folder>": reads every WAV and AIFF file under a folder as a room recording and as
@@ -694,6 +782,7 @@ int main (int argc, char* argv[])
     testSaveAndLinks();
     testMissingAndPedal();
     testFiles();
+    testSides();
 
     pump (200);
     std::cout << "\n" << (checks - failures) << " of " << checks << " checks passed\n";

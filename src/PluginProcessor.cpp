@@ -16,10 +16,23 @@ namespace id = splitmix::params::id;
 // The extra output switches, as properties of the saved state.
 const juce::Identifier extraOutputKeys[] { "extraOutClean", "extraOutAmp", "extraOutRoom" };
 
-// The slots in the saved state (phase 4).
+// The slots in the saved state (phase 4) and A/B sides (phase 5).
 const juce::Identifier slotTag { "SLOT" }, cabFileTag { "CABFILE" }, linkTag { "LINK" }, pluginTag { "PLUGIN" },
+                       sideTag { "SIDE" }, paramTag { "PARAM" }, idKey { "id" }, valueKey { "value" },
+                       heardKey { "heard" },
                        layerKey { "layer" }, sourceKey { "source" }, partKey { "part" }, statePartKey { "statePart" },
                        nameKey { "name" }, cabKeepKey { "cabKeep" }, knobKey { "knob" }, paramKey { "param" };
+
+int addOrReusePart (juce::Array<juce::MemoryBlock>& parts, const juce::MemoryBlock& block)
+{
+    for (int i = 0; i < parts.size(); ++i)
+        if (parts.getReference (i).getSize() == block.getSize()
+            && (block.getSize() == 0 || std::memcmp (parts.getReference (i).getData(), block.getData(), block.getSize()) == 0))
+            return i;
+    const auto idx = parts.size();
+    parts.add (block);
+    return idx;
+}
 
 // A project from phase 4 on starts with these four bytes, then the XML and the binary parts.
 constexpr char partsMagic[4] { 'S', 'M', 'X', '1' };
@@ -79,8 +92,6 @@ splitmix::Source sourceFrom (const juce::String& name)
     if (name == "nothing") return splitmix::Source::nothing;
     return splitmix::Source::builtIn;
 }
-
-int layerOfIndex (int i) { return i == 0 ? splitmix::amp : splitmix::room; }
 } // namespace
 
 // The main mix, plus one extra stereo output per layer, off until the user turns it on.
@@ -97,8 +108,7 @@ juce::AudioProcessor::BusesProperties SplitMixProcessor::makeBuses()
 SplitMixProcessor::SplitMixProcessor()
     : AudioProcessor (makeBuses()),
       state (*this, nullptr, stateTag, splitmix::params::createLayout()),
-      ampSlot ("Amp", true, *pluginList),
-      roomSlot ("Room", false, *pluginList)
+      sides { std::make_unique<Side> (*pluginList), std::make_unique<Side> (*pluginList) }
 {
     bypass = dynamic_cast<juce::AudioParameterBool*> (state.getParameter (id::bypass));
     jassert (bypass != nullptr);
@@ -146,28 +156,58 @@ SplitMixProcessor::SplitMixProcessor()
     raws.roomFilter = raw (id::roomFilter);
     raws.roomStretch = raw (id::roomStretch);
 
-    // The slots: the engine calls them on the audio thread for the user's plugins.
-    for (int i = 0; i < 2; ++i)
+    // Both sides' slots live for the processor's full lifetime; Side B starts inactive until used.
+    sides[0]->amp.setActive (true);
+    sides[0]->room.setActive (true);
+    sides[1]->amp.setActive (false);
+    sides[1]->room.setActive (false);
+    captureSideParams (*sides[0]);
+    sides[1]->params = sides[0]->params;
+
+    for (int s = 0; s < 2; ++s)
     {
-        auto& slot = i == 0 ? ampSlot : roomSlot;
-        std::array<juce::RangedAudioParameter*, splitmix::host::HostedSlot::numKnobs> knobs {};
-        for (int k = 0; k < splitmix::host::HostedSlot::numKnobs; ++k)
-            knobs[(size_t) k] = state.getParameter (splitmix::params::knobId (i == 0, k + 1));
-        slot.setKnobs (knobs);
-        slot.onChange = [this, &slot]
+        auto& side = *sides[(size_t) s];
+        for (int i = 0; i < 2; ++i)
         {
-            if (slot.getStatus() == splitmix::host::HostedSlot::Status::failed && slot.getError().isNotEmpty())
-                message (slot.getError());
-            slotChanged();
+            auto& slot = side.slot (i);
+            std::array<juce::RangedAudioParameter*, splitmix::host::HostedSlot::numKnobs> knobs {};
+            for (int k = 0; k < splitmix::host::HostedSlot::numKnobs; ++k)
+                knobs[(size_t) k] = state.getParameter (splitmix::params::knobId (i == 0, k + 1));
+            slot.setKnobs (knobs);
+            slot.onChange = [this, s, &slot]
+            {
+                if (s == heardSide.load() && slot.getStatus() == splitmix::host::HostedSlot::Status::failed && slot.getError().isNotEmpty())
+                    message (slot.getError());
+                updateSideAtomics (*sides[(size_t) s]);
+                if (pendingSide == s && s == 1)
+                {
+                    using S = splitmix::host::HostedSlot::Status;
+                    if (sides[1]->amp.getStatus() != S::loading && sides[1]->room.getStatus() != S::loading)
+                    {
+                        finishHearSide (1);
+                        return;
+                    }
+                }
+                slotChanged();
+            };
+            slot.onSettingsChanged = [this] { markProjectChanged(); };
+        }
+        side.amp.onCurve = [this, s] (splitmix::AmpCurve curve)
+        {
+            sides[(size_t) s]->pluginCurve = curve;
+            if (s == heardSide.load())
+                engine.setPluginCurve (std::move (curve));
         };
     }
-    ampSlot.onCurve = [this] (splitmix::AmpCurve curve) { engine.setPluginCurve (std::move (curve)); };
-    ampSlot.onSettingsChanged = roomSlot.onSettingsChanged = [this] { markProjectChanged(); };
-    engine.setExternal (splitmix::amp, &ampSlot);
-    engine.setExternal (splitmix::room, &roomSlot);
 
+    ampSwitch.setTarget (&sides[0]->amp);
+    roomSwitch.setTarget (&sides[0]->room);
+    engine.setExternal (splitmix::amp, &ampSwitch);
+    engine.setExternal (splitmix::room, &roomSwitch);
+
+    updateEngineSlots();
     rebuildRecord();
-    startTimerHz (10);
+    startTimerHz (30);
 }
 
 SplitMixProcessor::~SplitMixProcessor()
@@ -178,6 +218,8 @@ SplitMixProcessor::~SplitMixProcessor()
     closePluginWindows();
     engine.setExternal (splitmix::amp, nullptr);
     engine.setExternal (splitmix::room, nullptr);
+    ampSwitch.setTarget (nullptr);
+    roomSwitch.setTarget (nullptr);
 }
 
 splitmix::EngineParams SplitMixProcessor::readParams() const noexcept
@@ -218,23 +260,59 @@ splitmix::EngineParams SplitMixProcessor::readParams() const noexcept
     e.roomStretch = get (raws.roomStretch) / 100.0f;
 
     // The slots: a slot with nothing playing (empty, missing, not loaded) acts as switched off.
-    e.ampSource = (splitmix::Source) engineSource[0].load (std::memory_order_relaxed);
-    e.roomSource = (splitmix::Source) engineSource[1].load (std::memory_order_relaxed);
-    e.ampOn = e.ampOn && slotPlays[0].load (std::memory_order_relaxed);
-    e.roomOn = e.roomOn && slotPlays[1].load (std::memory_order_relaxed);
-    e.ampPluginLatency = ampSlot.getActiveLatency();
-    e.roomPluginLatency = roomSlot.getActiveLatency();
-    e.cabFileLoaded = cabFileReady.load (std::memory_order_relaxed);
+    const auto h = heardSide.load (std::memory_order_relaxed);
+    const auto& heard = *sides[(size_t) h];
+    e.ampSource = (splitmix::Source) heard.atomicSource[0].load (std::memory_order_relaxed);
+    e.roomSource = (splitmix::Source) heard.atomicSource[1].load (std::memory_order_relaxed);
+    e.ampOn = e.ampOn && heard.atomicPlays[0].load (std::memory_order_relaxed);
+    e.roomOn = e.roomOn && heard.atomicPlays[1].load (std::memory_order_relaxed);
+    e.ampPluginLatency = ampSwitch.getProcessingLatency();
+    e.roomPluginLatency = roomSwitch.getProcessingLatency();
+    e.cabFileLoaded = heard.cabFileReady.load (std::memory_order_relaxed);
+
+    // Alignment across A and B: both sides line up to the larger delay for each slot, so
+    // switching between A and B never shifts the timing or the delay reported to the DAW.
+    const auto sideAmpLatency = [this] (const Side& s) noexcept -> int
+    {
+        const auto src = (splitmix::Source) s.atomicSource[0].load (std::memory_order_relaxed);
+        if (src == splitmix::Source::builtIn) return builtInAmpLatency.load (std::memory_order_relaxed);
+        if (src == splitmix::Source::file)    return s.captureLatency.load (std::memory_order_relaxed);
+        if (src == splitmix::Source::plugin)  return s.amp.getActiveLatency();
+        return 0;
+    };
+    const auto sideRoomLatency = [] (const Side& s) noexcept -> int
+    {
+        const auto src = (splitmix::Source) s.atomicSource[1].load (std::memory_order_relaxed);
+        return src == splitmix::Source::plugin ? s.room.getActiveLatency() : 0;
+    };
+    if (sideBCreated.load (std::memory_order_relaxed))
+    {
+        e.ampAlign = juce::jmax (sideAmpLatency (*sides[0]), sideAmpLatency (*sides[1]));
+        e.roomAlign = juce::jmax (sideRoomLatency (*sides[0]), sideRoomLatency (*sides[1]));
+    }
+    else
+    {
+        e.ampAlign = sideAmpLatency (*sides[0]);
+        e.roomAlign = sideRoomLatency (*sides[0]);
+    }
     return e;
 }
 
 void SplitMixProcessor::prepareToPlay (double sampleRate, int)
 {
-    // The user's plugins first, so the engine lines up to their delays.
-    ampSlot.prepare (sampleRate, isNonRealtime());
-    roomSlot.prepare (sampleRate, isNonRealtime());
+    // Prepare all four slots first, then the switches, so the engine lines up to their delays.
+    for (auto& side : sides)
+    {
+        side->amp.prepare (sampleRate, isNonRealtime());
+        side->room.prepare (sampleRate, isNonRealtime());
+    }
+    ampSwitch.prepare (sampleRate);
+    roomSwitch.prepare (sampleRate);
 
     engine.prepare (sampleRate, getMainBusNumInputChannels(), getMainBusNumOutputChannels(), readParams());
+    builtInAmpLatency.store (engine.getBuiltInAmpLatency(), std::memory_order_relaxed);
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        updateCaptureLatencies();
 
     // The delay: the amp's (its rate conversion, or the user's plugin) plus the room plugin's.
     // When it changes while sound plays, the timer tells the DAW.
@@ -317,12 +395,16 @@ void SplitMixProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         }
     }
 
-    // The DAW's position, for the user's plugins (a delay synced to the tempo, say).
+    // The DAW's position, for the user's plugins (all four slots, so an outgoing side during a
+    // 15 ms A/B fade-out still receives the playhead).
     if (auto* head = getPlayHead())
     {
         const auto position = head->getPosition();
-        ampSlot.setBlockPosition (position);
-        roomSlot.setBlockPosition (position);
+        for (auto& side : sides)
+        {
+            side->amp.setBlockPosition (position);
+            side->room.setBlockPosition (position);
+        }
     }
 
     engine.process (mainIn.getArrayOfReadPointers(), mainOut.getArrayOfWritePointers(), extra,
@@ -350,22 +432,32 @@ void SplitMixProcessor::getStateInformation (juce::MemoryBlock& destData)
     if (xml == nullptr)
         return;
 
-    // The slots: the record, plus each plugin's own settings, read now.
+    // The slots and the unheard side: the record, plus each plugin's own settings, read now.
     juce::Array<juce::MemoryBlock> parts;
+    int savedHeard = 0;
     {
         const juce::ScopedLock sl (recordLock);
+        savedHeard = recordHeardSide;
         if (slotsRecord != nullptr)
             for (auto* child : slotsRecord->getChildIterator())
                 xml->addChildElement (new juce::XmlElement (*child));
         parts = recordParts;
     }
-    for (auto* slotXml : xml->getChildWithTagNameIterator (slotTag.toString()))
-        if (slotXml->getStringAttribute (sourceKey.toString()) == "plugin" && ! slotXml->hasAttribute (statePartKey.toString()))
-        {
-            auto& slot = slotXml->getStringAttribute (layerKey.toString()) == "room" ? roomSlot : ampSlot;
-            slotXml->setAttribute (statePartKey.toString(), parts.size());
-            parts.add (slot.getStateForProject());
-        }
+    xml->setAttribute (heardKey.toString(), savedHeard == 1 ? "B" : "A");
+
+    const auto attachPluginStates = [&] (juce::XmlElement& parent, Side& side)
+    {
+        for (auto* slotXml : parent.getChildWithTagNameIterator (slotTag.toString()))
+            if (slotXml->getStringAttribute (sourceKey.toString()) == "plugin" && ! slotXml->hasAttribute (statePartKey.toString()))
+            {
+                auto& slot = slotXml->getStringAttribute (layerKey.toString()) == "room" ? side.room : side.amp;
+                slotXml->setAttribute (statePartKey.toString(), parts.size());
+                parts.add (slot.getStateForProject());
+            }
+    };
+    attachPluginStates (*xml, *sides[(size_t) savedHeard]);
+    if (auto* otherXml = xml->getChildByName (sideTag.toString()))
+        attachPluginStates (*otherXml, *sides[(size_t) (1 - savedHeard)]);
 
     // "SMX1", the XML's size and the XML, the number of parts, then each part's size and bytes.
     juce::MemoryOutputStream out (destData, false);
@@ -416,12 +508,15 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (xml == nullptr || ! xml->hasTagName (stateTag.toString()))
         return;
 
-    // The slots are not parameters: they come out before the parameters are read.
+    // The slots and the unheard side are not APVTS parameters: strip them before ValueTree::fromXml.
     auto slots = std::make_unique<juce::XmlElement> ("SLOTS");
+    if (xml->hasAttribute (heardKey.toString()))
+        slots->setAttribute (heardKey.toString(), xml->getStringAttribute (heardKey.toString()));
     for (auto* child = xml->getFirstChildElement(); child != nullptr;)
     {
         auto* next = child->getNextElement();
-        if (child->hasTagName (slotTag.toString()) || child->hasTagName (cabFileTag.toString()))
+        if (child->hasTagName (slotTag.toString()) || child->hasTagName (cabFileTag.toString())
+            || child->hasTagName (sideTag.toString()))
         {
             xml->removeChildElement (child, false);
             slots->addChildElement (child);
@@ -438,11 +533,10 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
     for (int k = 0; k < splitmix::numLayers; ++k)
         extraOutputOn[(size_t) k].store ((bool) tree.getProperty (extraOutputKeys[k], false), std::memory_order_relaxed);
 
-    // An older project lacks the parameters added since (Room filter, phase 3b) and may hold ones
-    // that are gone (phase 1's "amp_low_cut"). The gone ones are dropped. A missing one, or one
-    // with no readable value, loads at its default: JUCE would otherwise keep whatever this copy
-    // of the plugin had before the project loaded.
-    static const juce::Identifier paramTag { "PARAM" }, idKey { "id" }, valueKey { "value" };
+    // An older project lacks the parameters added since (Room filter, phase 3b; Room stretch, phase 5)
+    // and may hold ones that are gone (phase 1's "amp_low_cut"). The gone ones are dropped. A missing
+    // one, or one with no readable value, loads at its default: JUCE would otherwise keep whatever
+    // this copy of the plugin had before the project loaded.
     const auto known = splitmix::params::allIdsInOrder();
     for (int i = tree.getNumChildren(); --i >= 0;)
     {
@@ -478,6 +572,8 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
         const juce::ScopedLock sl (recordLock);
         slotsRecord = std::make_unique<juce::XmlElement> (*slots);
         recordParts = parts;
+        recordHeardSide = slots->getStringAttribute (heardKey.toString()) == "B" ? 1 : 0;
+        recordSideBCreated = slots->getChildByName (sideTag.toString()) != nullptr || recordHeardSide == 1;
         restorePending = true;
     }
     std::shared_ptr<juce::XmlElement> shared (slots.release());
@@ -506,19 +602,35 @@ void SplitMixProcessor::message (const juce::String& text)
     ++slotChanges;
 }
 
-void SplitMixProcessor::updateEngineSlots()
+void SplitMixProcessor::updateSideAtomics (Side& side)
 {
     for (int i = 0; i < 2; ++i)
     {
-        const auto source = sources[(size_t) i];
-        const auto& slot = i == 0 ? ampSlot : roomSlot;
+        const auto source = side.sources[(size_t) i];
+        const auto& slot = side.slot (i);
         const bool plays = source == splitmix::Source::builtIn
                         || (source == splitmix::Source::plugin && slot.isPlaying())
-                        || (source == splitmix::Source::file && (i == 0 ? files[0].capture != nullptr : files[1].impulse != nullptr));
-        engineSource[(size_t) i].store ((int) source);
-        slotPlays[(size_t) i].store (plays);
+                        || (source == splitmix::Source::file && (i == 0 ? side.files[0].capture != nullptr : side.files[1].impulse != nullptr));
+        side.atomicSource[(size_t) i].store ((int) source, std::memory_order_relaxed);
+        side.atomicPlays[(size_t) i].store (plays, std::memory_order_relaxed);
     }
-    cabFileReady.store (cabFile.impulse != nullptr);
+    side.cabFileReady.store (side.cabFile.impulse != nullptr, std::memory_order_relaxed);
+}
+
+void SplitMixProcessor::updateCaptureLatencies()
+{
+    for (auto& side : sides)
+    {
+        const auto cap = side->files[0].capture;
+        side->captureLatency.store (cap != nullptr ? engine.getCaptureLatencyForRate (cap->rate) : 0,
+                                    std::memory_order_relaxed);
+    }
+}
+
+void SplitMixProcessor::updateEngineSlots()
+{
+    for (auto& side : sides)
+        updateSideAtomics (*side);
 }
 
 void SplitMixProcessor::slotChanged()
@@ -534,21 +646,160 @@ void SplitMixProcessor::markProjectChanged()
     updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 
-void SplitMixProcessor::rebuildRecord()
+void SplitMixProcessor::captureSideParams (Side& side) const
 {
-    auto record = std::make_unique<juce::XmlElement> ("SLOTS");
-    juce::Array<juce::MemoryBlock> parts;
+    const auto ids = splitmix::params::allIdsInOrder();
+    side.params.resize ((size_t) ids.size(), 0.0f);
+    for (int i = 0; i < ids.size(); ++i)
+        if (auto* p = state.getParameter (ids[i]))
+            side.params[(size_t) i] = p->convertFrom0to1 (p->getValue());
+}
+
+void SplitMixProcessor::applySideParams (const Side& side)
+{
+    const auto ids = splitmix::params::allIdsInOrder();
+    if ((int) side.params.size() != ids.size())
+        return;
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        if (ids[i] == id::bypass)
+            continue;
+        if (auto* p = state.getParameter (ids[i]))
+        {
+            const auto norm = p->convertTo0to1 (side.params[(size_t) i]);
+            if (std::abs (p->getValue() - norm) > 1.0e-6f)
+            {
+                p->beginChangeGesture();
+                p->setValueNotifyingHost (norm);
+                p->endChangeGesture();
+            }
+        }
+    }
+}
+
+void SplitMixProcessor::hearSide (int sideIndex)
+{
+    sideIndex = juce::jlimit (0, 1, sideIndex);
+    const int cur = heardSide.load();
+    if (sideIndex == cur)
+    {
+        pendingSide = -1;
+        return;
+    }
+
+    // Store the currently heard side's parameters before leaving it.
+    captureSideParams (*sides[(size_t) cur]);
+
+    // Side B is created lazily on first tap as a copy of A, so a plugin loads a second time
+    // only when B is actually used.
+    if (sideIndex == 1 && ! sideBCreated.load())
+    {
+        auto& a = *sides[0];
+        auto& b = *sides[1];
+        b.params = a.params;
+        b.sources = a.sources;
+        b.files = a.files;
+        b.cabFile = a.cabFile;
+        b.cabKeep = a.cabKeep;
+        b.pluginCurve = a.pluginCurve;
+        b.captureLatency.store (a.captureLatency.load (std::memory_order_relaxed), std::memory_order_relaxed);
+        sideBCreated.store (true);
+
+        for (int i = 0; i < 2; ++i)
+        {
+            if (a.sources[(size_t) i] == splitmix::Source::plugin)
+            {
+                const auto settings = a.slot (i).getStateForProject();
+                const auto links = a.slot (i).getLinks();
+                b.slot (i).load (a.slot (i).getDescription(), settings, links, false,
+                                 i == 0 ? a.pluginCurve : splitmix::AmpCurve {}, true);
+            }
+            else
+            {
+                b.slot (i).unload();
+            }
+        }
+        updateSideAtomics (b);
+
+        using S = splitmix::host::HostedSlot::Status;
+        if (b.amp.getStatus() == S::loading || b.room.getStatus() == S::loading)
+        {
+            // Keep A playing until B's async plugins are ready or failed.
+            pendingSide = 1;
+            slotChanged();
+            return;
+        }
+    }
+
+    finishHearSide (sideIndex);
+    markProjectChanged();
+}
+
+void SplitMixProcessor::finishHearSide (int sideIndex)
+{
+    pendingSide = -1;
+    const int prev = heardSide.load();
+    if (sideIndex == prev)
+        return;
+
+    auto& oldSide = *sides[(size_t) prev];
+    auto& newSide = *sides[(size_t) sideIndex];
+
+    // Cancel any in-flight file reads from the previous side so they cannot overwrite the new side.
+    for (int k = 0; k < 3; ++k)
+        dropFileReads (k);
+
+    oldSide.amp.setActive (false);
+    oldSide.room.setActive (false);
+
+    heardSide.store (sideIndex);
+
+    // Apply the new side's parameters and sync linked DAW knobs BEFORE handing the new side's
+    // slots to the audio thread or marking them active, so knob values never leak across sides.
+    applySideParams (newSide);
+    newSide.amp.syncKnobsToHost();
+    newSide.room.syncKnobsToHost();
+
+    // Flip audio-thread switches and push the new side's files and curve to the engine.
+    ampSwitch.setTarget (&newSide.amp);
+    roomSwitch.setTarget (&newSide.room);
+    engine.setUserCapture (newSide.sources[0] == splitmix::Source::file ? newSide.files[0].capture : nullptr);
+    engine.setUserRoom (newSide.sources[1] == splitmix::Source::file ? newSide.files[1].impulse : nullptr);
+    engine.setUserCab (newSide.cabFile.impulse);
+    engine.setPluginCurve (newSide.sources[0] == splitmix::Source::plugin ? newSide.pluginCurve : splitmix::AmpCurve {});
+
+    newSide.amp.setActive (true);
+    newSide.room.setActive (true);
+
+    slotChanged();
+}
+
+void SplitMixProcessor::appendSideXml (juce::XmlElement& parent, const Side& side,
+                                       juce::Array<juce::MemoryBlock>& parts, bool includeParams) const
+{
+    if (includeParams)
+    {
+        const auto ids = splitmix::params::allIdsInOrder();
+        for (int i = 0; i < ids.size() && i < (int) side.params.size(); ++i)
+        {
+            if (ids[i] == id::bypass)
+                continue;
+            auto* p = parent.createNewChildElement (paramTag.toString());
+            p->setAttribute (idKey.toString(), ids[i]);
+            p->setAttribute (valueKey.toString(), (double) side.params[(size_t) i]);
+        }
+    }
 
     for (int i = 0; i < 2; ++i)
     {
-        const auto source = sources[(size_t) i];
-        auto* e = record->createNewChildElement (slotTag.toString());
+        const auto source = side.sources[(size_t) i];
+        auto* e = parent.createNewChildElement (slotTag.toString());
         e->setAttribute (layerKey.toString(), i == 0 ? "amp" : "room");
         e->setAttribute (sourceKey.toString(), sourceName (source));
 
         if (source == splitmix::Source::plugin)
         {
-            const auto& slot = i == 0 ? ampSlot : roomSlot;
+            const auto& slot = side.slot (i);
             if (auto desc = slot.getDescription().createXml())
             {
                 desc->setTagName (pluginTag.toString());
@@ -564,23 +815,36 @@ void SplitMixProcessor::rebuildRecord()
                     l->setAttribute (nameKey.toString(), links[(size_t) k].name);
                 }
         }
-        else if (source == splitmix::Source::file && files[(size_t) i].packed.getSize() > 0)
+        else if (source == splitmix::Source::file && side.files[(size_t) i].packed.getSize() > 0)
         {
-            e->setAttribute (nameKey.toString(), files[(size_t) i].name);
-            e->setAttribute (partKey.toString(), parts.size());
-            parts.add (files[(size_t) i].packed);
+            e->setAttribute (nameKey.toString(), side.files[(size_t) i].name);
+            e->setAttribute (partKey.toString(), addOrReusePart (parts, side.files[(size_t) i].packed));
         }
 
-        if (i == 0 && cabKeep >= 0.0f)
-            e->setAttribute (cabKeepKey.toString(), cabKeep);
+        if (i == 0 && side.cabKeep >= 0.0f)
+            e->setAttribute (cabKeepKey.toString(), side.cabKeep);
     }
 
-    if (cabFile.packed.getSize() > 0)
+    if (side.cabFile.packed.getSize() > 0)
     {
-        auto* c = record->createNewChildElement (cabFileTag.toString());
-        c->setAttribute (nameKey.toString(), cabFile.name);
-        c->setAttribute (partKey.toString(), parts.size());
-        parts.add (cabFile.packed);
+        auto* c = parent.createNewChildElement (cabFileTag.toString());
+        c->setAttribute (nameKey.toString(), side.cabFile.name);
+        c->setAttribute (partKey.toString(), addOrReusePart (parts, side.cabFile.packed));
+    }
+}
+
+void SplitMixProcessor::rebuildRecord()
+{
+    auto record = std::make_unique<juce::XmlElement> ("SLOTS");
+    juce::Array<juce::MemoryBlock> parts;
+
+    const int h = heardSide.load();
+    const bool hasB = sideBCreated.load();
+    appendSideXml (*record, *sides[(size_t) h], parts, false);
+    if (hasB)
+    {
+        auto* other = record->createNewChildElement (sideTag.toString());
+        appendSideXml (*other, *sides[(size_t) (1 - h)], parts, true);
     }
 
     const juce::ScopedLock sl (recordLock);
@@ -588,43 +852,66 @@ void SplitMixProcessor::rebuildRecord()
         return;   // a project's slots are still to be restored: its record stays
     slotsRecord = std::move (record);
     recordParts = std::move (parts);
+    recordHeardSide = h;
+    recordSideBCreated = hasB;
 }
 
-void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce::Array<juce::MemoryBlock>& parts)
+void SplitMixProcessor::restoreOneSide (Side& side, const juce::XmlElement& container,
+                                        const juce::Array<juce::MemoryBlock>& parts, bool isHeard, bool quiet)
 {
-    {
-        const juce::ScopedLock sl (recordLock);
-        restorePending = false;
-    }
-    for (int k = 0; k < 3; ++k)
-        dropFileReads (k);
-
     const auto partAt = [&parts] (const juce::XmlElement& e, const juce::Identifier& key) -> juce::MemoryBlock
     {
         const auto index = e.getIntAttribute (key.toString(), -1);
         return juce::isPositiveAndBelow (index, parts.size()) ? parts.getReference (index) : juce::MemoryBlock();
     };
 
+    if (! isHeard)
+    {
+        // Clean decimal-comma numbers on the unheard side's parameters too.
+        auto sideTree = juce::ValueTree::fromXml (container);
+        splitmix::cleanStateNumbers (sideTree);
+        const auto ids = splitmix::params::allIdsInOrder();
+        side.params.resize ((size_t) ids.size(), 0.0f);
+        for (int i = 0; i < ids.size(); ++i)
+        {
+            if (auto* p = state.getParameter (ids[i]))
+            {
+                auto child = sideTree.getChildWithProperty (idKey, ids[i]);
+                if (child.isValid() && child.hasProperty (valueKey))
+                    side.params[(size_t) i] = (float) (double) child.getProperty (valueKey);
+                else
+                    side.params[(size_t) i] = p->convertFrom0to1 (p->getDefaultValue());
+            }
+        }
+    }
+
     for (int i = 0; i < 2; ++i)
     {
-        const auto layer = layerOfIndex (i);
-        auto& slot = i == 0 ? ampSlot : roomSlot;
+        auto& slot = side.slot (i);
         const juce::XmlElement* e = nullptr;
-        for (auto* s : slots.getChildWithTagNameIterator (slotTag.toString()))
+        for (auto* s : container.getChildWithTagNameIterator (slotTag.toString()))
             if (s->getStringAttribute (layerKey.toString()) == (i == 0 ? "amp" : "room"))
                 e = s;
 
         // An older project, or a slot it did not save: built in.
         const auto source = e != nullptr ? sourceFrom (e->getStringAttribute (sourceKey.toString())) : splitmix::Source::builtIn;
         if (i == 0)
-            cabKeep = e != nullptr ? (float) e->getDoubleAttribute (cabKeepKey.toString(), -1.0) : -1.0f;
+            side.cabKeep = e != nullptr ? (float) e->getDoubleAttribute (cabKeepKey.toString(), -1.0) : -1.0f;
 
         if (source != splitmix::Source::plugin)
             slot.unload();
         if (source != splitmix::Source::file)
         {
-            files[(size_t) i] = {};
-            if (i == 0) engine.setUserCapture (nullptr); else engine.setUserRoom (nullptr);
+            side.files[(size_t) i] = {};
+            if (i == 0)
+            {
+                side.captureLatency.store (0, std::memory_order_relaxed);
+                if (isHeard) engine.setUserCapture (nullptr);
+            }
+            else if (isHeard)
+            {
+                engine.setUserRoom (nullptr);
+            }
         }
 
         if (source == splitmix::Source::plugin && e != nullptr)
@@ -640,50 +927,108 @@ void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce:
                     links[(size_t) k] = { l->getStringAttribute (paramKey.toString()), l->getStringAttribute (nameKey.toString()) };
             }
             const auto settings = partAt (*e, statePartKey);
-            sources[(size_t) i] = splitmix::Source::plugin;
+            side.sources[(size_t) i] = splitmix::Source::plugin;
             if (! slot.applyState (description, settings, links))
             {
                 if (i == 0)
-                    engine.setPluginCurve ({});   // the old plugin's curve is not this one's
-                slot.load (description, settings, links, true);
+                {
+                    side.pluginCurve = {};
+                    if (isHeard)
+                        engine.setPluginCurve ({});   // the old plugin's curve is not this one's
+                }
+                slot.load (description, settings, links, true, {}, quiet);
             }
         }
         else if (source == splitmix::Source::file && e != nullptr)
         {
             // Read here, at once, so the project sounds right from its first block.
-            auto& f = files[(size_t) i];
+            auto& f = side.files[(size_t) i];
             f = {};
             f.name = e->getStringAttribute (nameKey.toString());
             f.packed = partAt (*e, partKey);
             const auto raw = unpack (f.packed);
             juce::String problem;
             if (i == 0)
+            {
                 f.capture = splitmix::user::readCapture (raw, f.name, problem);
+                side.captureLatency.store (f.capture != nullptr ? engine.getCaptureLatencyForRate (f.capture->rate) : 0,
+                                           std::memory_order_relaxed);
+                if (isHeard)
+                    engine.setUserCapture (f.capture);
+            }
             else
+            {
                 f.impulse = splitmix::user::readImpulse (raw, f.name, true, problem);
+                if (isHeard)
+                    engine.setUserRoom (f.impulse);
+            }
             f.problem = problem;
-            if (i == 0) engine.setUserCapture (f.capture); else engine.setUserRoom (f.impulse);
-            sources[(size_t) i] = splitmix::Source::file;
-            if (problem.isNotEmpty())
+            side.sources[(size_t) i] = splitmix::Source::file;
+            if (problem.isNotEmpty() && isHeard)
                 message (f.name + ": " + problem);
         }
         else
         {
-            sources[(size_t) i] = source;
+            side.sources[(size_t) i] = source;
         }
-        juce::ignoreUnused (layer);
     }
 
-    cabFile = {};
-    if (auto* c = slots.getChildByName (cabFileTag.toString()))
+    side.cabFile = {};
+    if (auto* c = container.getChildByName (cabFileTag.toString()))
     {
-        cabFile.name = c->getStringAttribute (nameKey.toString());
-        cabFile.packed = partAt (*c, partKey);
+        side.cabFile.name = c->getStringAttribute (nameKey.toString());
+        side.cabFile.packed = partAt (*c, partKey);
         juce::String problem;
-        cabFile.impulse = splitmix::user::readImpulse (unpack (cabFile.packed), cabFile.name, false, problem);
-        cabFile.problem = problem;
+        side.cabFile.impulse = splitmix::user::readImpulse (unpack (side.cabFile.packed), side.cabFile.name, false, problem);
+        side.cabFile.problem = problem;
     }
-    engine.setUserCab (cabFile.impulse);
+    if (isHeard)
+        engine.setUserCab (side.cabFile.impulse);
+}
+
+void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce::Array<juce::MemoryBlock>& parts)
+{
+    {
+        const juce::ScopedLock sl (recordLock);
+        restorePending = false;
+    }
+    pendingSide = -1;
+    for (int k = 0; k < 3; ++k)
+        dropFileReads (k);
+
+    const int h = slots.getStringAttribute (heardKey.toString()) == "B" ? 1 : 0;
+    const auto* otherXml = slots.getChildByName (sideTag.toString());
+    const bool hasB = otherXml != nullptr || h == 1;
+
+    // Set active flags BEFORE loading plugins so the unheard side's resolveLink never touches DAW knobs.
+    sides[(size_t) h]->amp.setActive (true);
+    sides[(size_t) h]->room.setActive (true);
+    sides[(size_t) (1 - h)]->amp.setActive (false);
+    sides[(size_t) (1 - h)]->room.setActive (false);
+
+    heardSide.store (h);
+    sideBCreated.store (hasB);
+    ampSwitch.setTarget (&sides[(size_t) h]->amp);
+    roomSwitch.setTarget (&sides[(size_t) h]->room);
+
+    restoreOneSide (*sides[(size_t) h], slots, parts, true, true);
+    if (otherXml != nullptr)
+    {
+        restoreOneSide (*sides[(size_t) (1 - h)], *otherXml, parts, false, true);
+    }
+    else
+    {
+        auto& other = *sides[(size_t) (1 - h)];
+        other.amp.unload();
+        other.room.unload();
+        other.sources = { splitmix::Source::builtIn, splitmix::Source::builtIn };
+        other.files = {};
+        other.cabFile = {};
+        other.cabKeep = -1.0f;
+        other.pluginCurve = {};
+        other.captureLatency.store (0, std::memory_order_relaxed);
+        captureSideParams (other);
+    }
 
     slotChanged();
 }
@@ -691,9 +1036,10 @@ void SplitMixProcessor::restoreSlots (const juce::XmlElement& slots, const juce:
 splitmix::host::Slots::Info SplitMixProcessor::getSlotInfo (int layer) const
 {
     const auto i = (size_t) slotIndex (layer);
+    const auto& side = currentSide();
     Info info;
-    info.source = sources[i];
-    info.loadingFile = files[i].reading;
+    info.source = side.sources[i];
+    info.loadingFile = side.files[i].reading;
 
     switch (info.source)
     {
@@ -703,7 +1049,7 @@ splitmix::host::Slots::Info SplitMixProcessor::getSlotInfo (int layer) const
 
         case splitmix::Source::plugin:
         {
-            const auto& slot = slotFor (layer);
+            const auto& slot = side.slot ((int) i);
             using S = splitmix::host::HostedSlot::Status;
             const auto s = slot.getStatus();
             info.status = s == S::playing ? Status::playing : s == S::loading ? Status::loading
@@ -718,7 +1064,7 @@ splitmix::host::Slots::Info SplitMixProcessor::getSlotInfo (int layer) const
 
         case splitmix::Source::file:
         {
-            const auto& f = files[i];
+            const auto& f = side.files[i];
             info.name = f.name;
             info.status = (i == 0 ? f.capture != nullptr : f.impulse != nullptr) ? Status::playing : Status::failed;
             info.problem = f.problem;
@@ -735,9 +1081,10 @@ splitmix::host::Slots::Info SplitMixProcessor::getSlotInfo (int layer) const
 void SplitMixProcessor::cabOffForPlugin()
 {
     // Most amp plugins have their own cabinet. Cab comes back when the amp is built in again.
+    auto& side = currentSide();
     auto* cab = state.getParameter (id::ampCab);
-    if (cabKeep < 0.0f)
-        cabKeep = cab->convertFrom0to1 (cab->getValue());
+    if (side.cabKeep < 0.0f)
+        side.cabKeep = cab->convertFrom0to1 (cab->getValue());
     if (cab->convertFrom0to1 (cab->getValue()) != 0.0f)
     {
         cab->beginChangeGesture();
@@ -749,37 +1096,48 @@ void SplitMixProcessor::cabOffForPlugin()
 
 void SplitMixProcessor::cabBackFromPlugin()
 {
-    if (cabKeep < 0.0f)
+    auto& side = currentSide();
+    if (side.cabKeep < 0.0f)
         return;
     auto* cab = state.getParameter (id::ampCab);
     cab->beginChangeGesture();
-    cab->setValueNotifyingHost (cab->convertTo0to1 (cabKeep));
+    cab->setValueNotifyingHost (cab->convertTo0to1 (side.cabKeep));
     cab->endChangeGesture();
-    cabKeep = -1.0f;
+    side.cabKeep = -1.0f;
 }
 
 void SplitMixProcessor::dropFileReads (int which)
 {
     ++fileRequests[(size_t) which];
-    (which == 2 ? cabFile : files[(size_t) which]).reading = false;
+    for (auto& side : sides)
+        (which == 2 ? side->cabFile : side->files[(size_t) which]).reading = false;
 }
 
 void SplitMixProcessor::useBuiltIn (int layer)
 {
     const auto i = (size_t) slotIndex (layer);
+    auto& side = currentSide();
     dropFileReads ((int) i);
-    if (sources[i] == splitmix::Source::plugin)
+    if (side.sources[i] == splitmix::Source::plugin)
     {
-        slotFor (layer).unload();
+        side.slot ((int) i).unload();
         if (layer == splitmix::amp)
             cabBackFromPlugin();
     }
-    if (sources[i] == splitmix::Source::file)
+    if (side.sources[i] == splitmix::Source::file)
     {
-        files[i] = {};
-        if (layer == splitmix::amp) engine.setUserCapture (nullptr); else engine.setUserRoom (nullptr);
+        side.files[i] = {};
+        if (layer == splitmix::amp)
+        {
+            side.captureLatency.store (0, std::memory_order_relaxed);
+            engine.setUserCapture (nullptr);
+        }
+        else
+        {
+            engine.setUserRoom (nullptr);
+        }
     }
-    sources[i] = splitmix::Source::builtIn;
+    side.sources[i] = splitmix::Source::builtIn;
     slotChanged();
     markProjectChanged();
 }
@@ -793,18 +1151,30 @@ void SplitMixProcessor::loadPlugin (int layer, const juce::PluginDescription& de
     }
 
     const auto i = (size_t) slotIndex (layer);
+    auto& side = currentSide();
     dropFileReads ((int) i);
-    if (layer == splitmix::amp && sources[i] != splitmix::Source::plugin)
+    if (layer == splitmix::amp && side.sources[i] != splitmix::Source::plugin)
         cabOffForPlugin();
-    if (sources[i] == splitmix::Source::file)
+    if (side.sources[i] == splitmix::Source::file)
     {
-        files[i] = {};
-        if (layer == splitmix::amp) engine.setUserCapture (nullptr); else engine.setUserRoom (nullptr);
+        side.files[i] = {};
+        if (layer == splitmix::amp)
+        {
+            side.captureLatency.store (0, std::memory_order_relaxed);
+            engine.setUserCapture (nullptr);
+        }
+        else
+        {
+            engine.setUserRoom (nullptr);
+        }
     }
-    sources[i] = splitmix::Source::plugin;
+    side.sources[i] = splitmix::Source::plugin;
     if (layer == splitmix::amp)
+    {
+        side.pluginCurve = {};
         engine.setPluginCurve ({});   // the new plugin is measured; until then, the slow catch-up
-    slotFor (layer).load (description);
+    }
+    side.slot ((int) i).load (description);
     slotChanged();
     markProjectChanged();
 }
@@ -821,14 +1191,16 @@ void SplitMixProcessor::loadCabFile (const juce::File& file)
 
 void SplitMixProcessor::readFileInBackground (int layer, const juce::File& file, bool cab)
 {
+    const auto sideIdx = heardSide.load();
     const auto which = cab ? 2 : slotIndex (layer);
     const auto request = ++fileRequests[(size_t) which];
-    auto& target = cab ? cabFile : files[(size_t) which];
+    auto& side = *sides[(size_t) sideIdx];
+    auto& target = cab ? side.cabFile : side.files[(size_t) which];
     target.reading = true;
     ++filesReading;
     ++slotChanges;
 
-    fileReader.addJob ([this, a = alive, layer, file, cab, which, request]
+    fileReader.addJob ([this, a = alive, sideIdx, layer, file, cab, which, request]
     {
         juce::MemoryBlock bytes;
         juce::String problem;
@@ -848,18 +1220,19 @@ void SplitMixProcessor::readFileInBackground (int layer, const juce::File& file,
         auto compressed = problem.isEmpty() ? pack (bytes) : juce::MemoryBlock();
         const auto size = bytes.getSize();
 
-        juce::MessageManager::callAsync ([this, a, layer, cab, name, capture, impulse, problem, size, which, request,
+        juce::MessageManager::callAsync ([this, a, sideIdx, layer, cab, name, capture, impulse, problem, size, which, request,
                                           packed = std::move (compressed)]() mutable
         {
             if (! a->load())
                 return;
             --filesReading;
-            if (request != fileRequests[(size_t) which])
+            if (request != fileRequests[(size_t) which] || sideIdx != heardSide.load())
             {
-                slotChanged();   // a later choice won: this read is dropped
+                slotChanged();   // a later choice or side switch won: this read is dropped
                 return;
             }
-            (cab ? cabFile : files[(size_t) slotIndex (layer)]).reading = false;
+            auto& s = *sides[(size_t) sideIdx];
+            (cab ? s.cabFile : s.files[(size_t) slotIndex (layer)]).reading = false;
 
             if (problem.isNotEmpty())
             {
@@ -872,88 +1245,121 @@ void SplitMixProcessor::readFileInBackground (int layer, const juce::File& file,
                          + juce::String ((double) packed.getSize() / (1024.0 * 1024.0), 1) + " MB.");
 
             if (cab)
-                setCabFile (impulse, name, std::move (packed));
+                setCabFile (sideIdx, impulse, name, std::move (packed));
             else
-                setFile (layer, capture, impulse, name, std::move (packed));
+                setFile (sideIdx, layer, capture, impulse, name, std::move (packed));
         });
     });
 }
 
-void SplitMixProcessor::setFile (int layer, std::shared_ptr<const splitmix::UserCapture> capture,
+void SplitMixProcessor::setFile (int sideIdx, int layer, std::shared_ptr<const splitmix::UserCapture> capture,
                                  std::shared_ptr<const splitmix::UserImpulse> impulse,
                                  const juce::String& name, juce::MemoryBlock packed)
 {
     const auto i = (size_t) slotIndex (layer);
-    if (sources[i] == splitmix::Source::plugin)
+    auto& side = *sides[(size_t) sideIdx];
+    const bool isHeard = sideIdx == heardSide.load();
+    if (side.sources[i] == splitmix::Source::plugin)
     {
-        slotFor (layer).unload();
-        if (layer == splitmix::amp)
+        side.slot ((int) i).unload();
+        if (layer == splitmix::amp && isHeard)
             cabBackFromPlugin();
     }
 
-    auto& f = files[i];
+    auto& f = side.files[i];
     f.capture = std::move (capture);
     f.impulse = std::move (impulse);
     f.name = name;
     f.packed = std::move (packed);
     f.problem.clear();
-    if (layer == splitmix::amp) engine.setUserCapture (f.capture); else engine.setUserRoom (f.impulse);
-    sources[i] = splitmix::Source::file;
+    if (layer == splitmix::amp)
+    {
+        side.captureLatency.store (f.capture != nullptr ? engine.getCaptureLatencyForRate (f.capture->rate) : 0,
+                                   std::memory_order_relaxed);
+        if (isHeard)
+            engine.setUserCapture (f.capture);
+    }
+    else if (isHeard)
+    {
+        engine.setUserRoom (f.impulse);
+    }
+    side.sources[i] = splitmix::Source::file;
     slotChanged();
     markProjectChanged();
 }
 
-void SplitMixProcessor::setCabFile (std::shared_ptr<const splitmix::UserImpulse> impulse, const juce::String& name, juce::MemoryBlock packed)
+void SplitMixProcessor::setCabFile (int sideIdx, std::shared_ptr<const splitmix::UserImpulse> impulse,
+                                    const juce::String& name, juce::MemoryBlock packed)
 {
-    cabFile.impulse = std::move (impulse);
-    cabFile.name = name;
-    cabFile.packed = std::move (packed);
-    cabFile.problem.clear();
-    engine.setUserCab (cabFile.impulse);
+    auto& side = *sides[(size_t) sideIdx];
+    const bool isHeard = sideIdx == heardSide.load();
+    side.cabFile.impulse = std::move (impulse);
+    side.cabFile.name = name;
+    side.cabFile.packed = std::move (packed);
+    side.cabFile.problem.clear();
+    if (isHeard)
+        engine.setUserCab (side.cabFile.impulse);
     updateEngineSlots();
 
-    // Loading a cab file chooses it: Cab "Your cab file".
-    auto* cab = state.getParameter (id::ampCab);
-    cab->beginChangeGesture();
-    cab->setValueNotifyingHost (cab->convertTo0to1 (4.0f));
-    cab->endChangeGesture();
-    cabKeep = -1.0f;
+    if (isHeard)
+    {
+        // Loading a cab file chooses it: Cab "Your cab file".
+        auto* cab = state.getParameter (id::ampCab);
+        cab->beginChangeGesture();
+        cab->setValueNotifyingHost (cab->convertTo0to1 (4.0f));
+        cab->endChangeGesture();
+        side.cabKeep = -1.0f;
+    }
     slotChanged();
     markProjectChanged();
 }
 
 juce::String SplitMixProcessor::getCabFileName() const
 {
+    const auto& cabFile = currentSide().cabFile;
     return cabFile.impulse != nullptr ? cabFile.name : juce::String();
 }
 
 void SplitMixProcessor::removeFromSlot (int layer)
 {
     const auto i = (size_t) slotIndex (layer);
+    auto& side = currentSide();
     dropFileReads ((int) i);
-    if (sources[i] == splitmix::Source::plugin)
+    if (side.sources[i] == splitmix::Source::plugin)
     {
-        slotFor (layer).unload();
+        side.slot ((int) i).unload();
         if (layer == splitmix::amp)
             cabBackFromPlugin();
     }
-    files[i] = {};
-    if (layer == splitmix::amp) engine.setUserCapture (nullptr); else engine.setUserRoom (nullptr);
-    sources[i] = splitmix::Source::nothing;
+    side.files[i] = {};
+    if (layer == splitmix::amp)
+    {
+        side.captureLatency.store (0, std::memory_order_relaxed);
+        engine.setUserCapture (nullptr);
+    }
+    else
+    {
+        engine.setUserRoom (nullptr);
+    }
+    side.sources[i] = splitmix::Source::nothing;
     slotChanged();
     markProjectChanged();
 }
 
 void SplitMixProcessor::openPluginWindow (int layer)
 {
-    if (sources[(size_t) slotIndex (layer)] == splitmix::Source::plugin)
+    const auto i = (size_t) slotIndex (layer);
+    if (currentSide().sources[i] == splitmix::Source::plugin)
         slotFor (layer).openWindow();
 }
 
 void SplitMixProcessor::closePluginWindows()
 {
-    ampSlot.closeWindow();
-    roomSlot.closeWindow();
+    for (auto& side : sides)
+    {
+        side->amp.closeWindow();
+        side->room.closeWindow();
+    }
 }
 
 splitmix::host::Slots::KnobInfo SplitMixProcessor::getKnobInfo (int layer, int knob) const
@@ -975,12 +1381,13 @@ void SplitMixProcessor::clearLink (int layer, int knob)     { slotFor (layer).cl
 
 double SplitMixProcessor::getTailLengthSeconds() const
 {
-    // Called from any thread: only the slots' atomics are read, never `sources`.
+    // Called from any thread: only the heard side's atomics are read, never `sources`.
+    const auto& side = *sides[(size_t) heardSide.load (std::memory_order_relaxed)];
     auto tail = 3.0;
-    if (roomSlot.isPlaying())
-        tail = juce::jmax (tail, roomSlot.getTailSeconds());
-    if (ampSlot.isPlaying())
-        tail += ampSlot.getTailSeconds();
+    if (side.room.isPlaying())
+        tail = juce::jmax (tail, side.room.getTailSeconds());
+    if (side.amp.isPlaying())
+        tail += side.amp.getTailSeconds();
     return juce::jmin (tail, 60.0);
 }
 

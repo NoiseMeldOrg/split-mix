@@ -6,9 +6,11 @@
 #include "engine/UserSounds.h"
 #include "host/HostedSlot.h"
 #include "host/PluginList.h"
+#include "host/SlotSwitch.h"
 #include "host/Slots.h"
 
 #include <array>
+#include <vector>
 
 // Split Mix: one sound, played clean, through an amp and through a room.
 // The sound itself is in engine/; this class connects it to the DAW. Since phase 4 it also holds
@@ -60,7 +62,9 @@ public:
     // 3 (phase 4): the slots (the user's plugins with their settings and knob links, and the
     // user's files) are saved too, after the XML, as binary parts (see getStateInformation).
     // An older project loads with built-in slots.
-    static constexpr int stateVersion = 3;
+    // 4 (phase 5): A and B sides (heard="A|B", optional <SIDE> child for the unheard side),
+    // preset name and edited mark. Version 3 and older load as side A only.
+    static constexpr int stateVersion = 4;
 
     // Reads a saved project: its XML, and (from phase 4 on) its binary parts. A project from
     // before phase 4 is JUCE's plain XML block. Returns nullptr when it is neither.
@@ -88,8 +92,18 @@ public:
     // Closes the user's plugin windows (when Split Mix's own window closes).
     void closePluginWindows();
 
-    // For the tests: the slot of a layer, and whether a file is still being read.
-    splitmix::host::HostedSlot& getHostedSlot (int layer) { return layer == splitmix::amp ? ampSlot : roomSlot; }
+    // A and B sides (phase 5). Message thread (except getHeardSide / hasSideB).
+    int getHeardSide() const noexcept { return heardSide.load (std::memory_order_relaxed); }
+    bool hasSideB() const noexcept { return sideBCreated.load (std::memory_order_relaxed); }
+    void hearSide (int sideIndex);
+
+    // For the tests: the slot of a layer (heard side, or explicit side 0=A / 1=B), and file state.
+    splitmix::host::HostedSlot& getHostedSlot (int layer) { return slotFor (layer); }
+    splitmix::host::HostedSlot& getHostedSlot (int side, int layer)
+    {
+        return slotIndex (layer) == 0 ? sides[(size_t) juce::jlimit (0, 1, side)]->amp
+                                      : sides[(size_t) juce::jlimit (0, 1, side)]->room;
+    }
     bool isReadingFile() const noexcept { return filesReading.load() > 0; }
 
     float getLevelMatchDb() const noexcept { return engine.getLevelMatchDb(); }
@@ -122,21 +136,54 @@ private:
         juce::String problem;
     };
 
+    struct Side
+    {
+        explicit Side (splitmix::host::PluginList& list)
+            : amp ("Amp", 0, true, list), room ("Room", 1, false, list) {}
+
+        splitmix::host::HostedSlot amp, room;
+        std::array<splitmix::Source, 2> sources { splitmix::Source::builtIn, splitmix::Source::builtIn };
+        std::array<SlotFile, 2> files;
+        SlotFile cabFile;
+        float cabKeep = -1.0f;   // the Cab a user's amp plugin turned off, to bring back; -1: none
+        splitmix::AmpCurve pluginCurve;
+        // Stored parameter values when this side is NOT heard (indexed by allIdsInOrder(), Bypass ignored).
+        std::vector<float> params;
+
+        // Read by the audio thread at the start of each block (lock-free).
+        std::array<std::atomic<int>, 2> atomicSource { 0, 0 };
+        std::array<std::atomic<bool>, 2> atomicPlays { true, true };
+        std::atomic<int> captureLatency { 0 };
+        std::atomic<bool> cabFileReady { false };
+
+        splitmix::host::HostedSlot& slot (int idx) noexcept { return idx == 0 ? amp : room; }
+        const splitmix::host::HostedSlot& slot (int idx) const noexcept { return idx == 0 ? amp : room; }
+    };
+
     static int slotIndex (int layer) noexcept { return layer == splitmix::room ? 1 : 0; }
-    splitmix::host::HostedSlot& slotFor (int layer) { return slotIndex (layer) == 0 ? ampSlot : roomSlot; }
-    const splitmix::host::HostedSlot& slotFor (int layer) const { return slotIndex (layer) == 0 ? ampSlot : roomSlot; }
+    Side& currentSide() noexcept { return *sides[(size_t) heardSide.load (std::memory_order_relaxed)]; }
+    const Side& currentSide() const noexcept { return *sides[(size_t) heardSide.load (std::memory_order_relaxed)]; }
+    splitmix::host::HostedSlot& slotFor (int layer) { return currentSide().slot (slotIndex (layer)); }
+    const splitmix::host::HostedSlot& slotFor (int layer) const { return currentSide().slot (slotIndex (layer)); }
 
     void setSource (int layer, splitmix::Source);
     void updateEngineSlots();
+    void updateSideAtomics (Side&);
+    void updateCaptureLatencies();
     void slotChanged();
     void markProjectChanged();
     void message (const juce::String&);
     void cabOffForPlugin();
     void cabBackFromPlugin();
-    void setFile (int layer, std::shared_ptr<const splitmix::UserCapture>, std::shared_ptr<const splitmix::UserImpulse>,
+    void setFile (int sideIdx, int layer, std::shared_ptr<const splitmix::UserCapture>, std::shared_ptr<const splitmix::UserImpulse>,
                   const juce::String& name, juce::MemoryBlock packed);
-    void setCabFile (std::shared_ptr<const splitmix::UserImpulse>, const juce::String& name, juce::MemoryBlock packed);
+    void setCabFile (int sideIdx, std::shared_ptr<const splitmix::UserImpulse>, const juce::String& name, juce::MemoryBlock packed);
     void readFileInBackground (int layer, const juce::File&, bool cab);
+    void captureSideParams (Side&) const;
+    void applySideParams (const Side&);
+    void finishHearSide (int sideIndex);
+    void appendSideXml (juce::XmlElement& parent, const Side& side, juce::Array<juce::MemoryBlock>& parts, bool includeParams) const;
+    void restoreOneSide (Side& side, const juce::XmlElement& container, const juce::Array<juce::MemoryBlock>& parts, bool isHeard, bool quiet);
     void rebuildRecord();
     void restoreSlots (const juce::XmlElement& slots, const juce::Array<juce::MemoryBlock>& parts);
     void timerCallback() override;
@@ -179,18 +226,15 @@ private:
 
     splitmix::Engine engine;
 
-    // The slots (phase 4). The plugin list is shared by every Split Mix in this DAW.
+    // The slots (phase 4) and A/B sides (phase 5). Both sides live for the processor's full
+    // lifetime so audio-thread pointers in SlotSwitch never dangle.
     juce::SharedResourcePointer<splitmix::host::PluginList> pluginList;
-    splitmix::host::HostedSlot ampSlot, roomSlot;
-    std::array<splitmix::Source, 2> sources { splitmix::Source::builtIn, splitmix::Source::builtIn };
-    std::array<SlotFile, 2> files;
-    SlotFile cabFile;
-    float cabKeep = -1.0f;   // the Cab a user's amp plugin turned off, to bring back; -1: none
-
-    // Read by the audio thread at the start of each block.
-    std::array<std::atomic<int>, 2> engineSource { 0, 0 };
-    std::array<std::atomic<bool>, 2> slotPlays { true, true };
-    std::atomic<bool> cabFileReady { false };
+    std::array<std::unique_ptr<Side>, 2> sides;
+    splitmix::host::SlotSwitch ampSwitch, roomSwitch;
+    std::atomic<int> heardSide { 0 };
+    std::atomic<bool> sideBCreated { false };
+    std::atomic<int> builtInAmpLatency { 0 };
+    int pendingSide = -1;   // message thread: waiting for an async plugin on B to finish loading
 
     // The slots as the project keeps them, rebuilt on the message thread at each change, so a
     // save from any thread has them (the user's plugins' own settings are added at save time).
@@ -198,6 +242,8 @@ private:
     juce::CriticalSection recordLock;
     std::unique_ptr<juce::XmlElement> slotsRecord;
     juce::Array<juce::MemoryBlock> recordParts;
+    int recordHeardSide = 0;
+    bool recordSideBCreated = false;
     bool restorePending = false;
 
     juce::StringArray messages;

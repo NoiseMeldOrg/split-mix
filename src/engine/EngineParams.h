@@ -52,5 +52,9 @@ struct EngineParams
     bool cabFileLoaded = false; // Cab choice 4 ("Your cab file") has a file to play
     int ampPluginLatency = 0;   // samples the user's own amp plugin delays its sound
     int roomPluginLatency = 0;  // the same for the room plugin
+    // Phase 5 (A and B): the larger delay of the two sides for each slot, so switching A and B
+    // keeps the total latency and layer alignment constant.
+    int ampAlign = 0;
+    int roomAlign = 0;
 };
 } // namespace splitmix
