@@ -17,6 +17,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
    - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - done, go given 2026-12-02 ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
 4. [Your own plugins and files](phases/4-your-own-plugins/) - done, waiting for go ([review](phases/4-your-own-plugins/review.md), [plan](phases/4-your-own-plugins/plan.md), [log](phases/4-your-own-plugins/log.md), [pictures](phases/4-your-own-plugins/screenshots/))
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - not started
+   - **5b.** [The A/B crossfader](phases/5b-ab-crossfader/) - not started (added 2026-12-02)
 6. [Installers and release](phases/6-installers-release/) - not started
 
 The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read: `open cycles/2026-12-01-first-release/prd.html`. Phase 3b is in `prd.md` only: `prd.html` was not rebuilt after 2026-12-02.
@@ -100,6 +101,7 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-02 (phase 4): With the user's own plugin in a slot, the name under that layer's mix bar shows the plugin's name, cut short with dots (Michael's choice, against keeping Amp and Room). The panel title stays Amp or Room, so it still matches the DAW's parameter names, which never change. Mockup first, built in phase 4.
 - 2026-12-02 (phase 4): The plugin list leaves out instruments, Split Mix itself, Audio Unit MIDI effects, and plugins that take no sound in. A VST3 that takes no sound in can only be told once it loads: it then shows "It did not load" with the reason.
 - 2026-12-02 (phase 4): Users can add their own plugin folders: a "Plugin folders" group in Settings to add and remove folders, which the next scan also looks in (Michael's choice). Today Split Mix looks only in the system's usual VST3 folders and every AU. Built in phase 5, with the finished Settings sheet. Mockup first. On Windows many people keep plugins outside Common Files\VST3.
+- 2026-12-02 (phase 4 gate): **A and B can hold different amp and room plugins** (Michael asked). Both sides stay loaded, so the switch is instant; only the side heard runs; the DAW gets the larger delay of the two. Built in phase 5 with A and B. **An A/B crossfader** comes in a new **phase 5b** (Michael chose option 1, against putting both in phase 5): one new DAW parameter, "A/B morph"; controls slide, and what cannot slide (two different plugins, built-in amps, cabinets, rooms or files) runs twice and crossfades, only while the fader is between the ends. Mockup first.
 - 2026-12-02: A plugins page on the Noise Meld website, some day (Michael). It is a job for the website repo, on the roadmap's "Later" list.
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 

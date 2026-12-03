@@ -101,6 +101,8 @@ What the DAW project saves for one copy of Split Mix.
 - **amp slot and room slot:** what is loaded in each
 - **extra outputs:** which layers also go to their own output
 - **room hears:** the amp only, or the amp and the clean sound
+- **A and B (phase 5):** two full settings, each with its own amp slot, room slot, plugin settings and knob links, and which side is heard
+- **A/B morph (phase 5b):** where the crossfader sits between A and B
 
 Related to: Slot, Knob link.
 
@@ -193,6 +195,7 @@ Related to: Slot.
 - Pan and Width: each layer has both. Pan runs from full left to full right. Width runs from mono to 150%. On a mono output they do nothing. Width does nothing for the amp while it runs in mono.
 - Bypass lets the sound pass through unchanged. It keeps the same delay as when the plugin is on, and it fades so it never clicks. It is a parameter the DAW can see.
 - Undo and redo work on changes to the sound. One gesture, such as a sweep across the bars, is one step. A and B hold two settings, and B starts as a copy of A.
+- A and B each hold everything, the slots too: A and B can use different amp plugins and different room plugins (Michael, 2026-12-02). Both sides stay loaded, so a switch is instant, with no load wait and no second license box. Only the side heard runs. The DAW is told the larger delay of the two sides, and the other side is lined up to it, so a switch never changes the timing. A crossfader between A and B comes in phase 5b.
 - Help: a tap on ? turns Help on. Then a tap or a pointer on any control shows what it does, at the top of the window, and nothing changes. Every control has a help text. The texts are `H` in `design/mockup/kit.js`.
 - Filter: the Amp panel and the Room panel each have one Filter knob, like a DJ filter. It starts in the middle, which is off. Turned up, it is a low cut from 20 to 500 Hz; in the Amp it sits before the amp. Turned down, it is a high cut from 20 kHz down to 1 kHz; in the Amp it sits after the amp. In the Room the whole Filter sits after the room. No switch, no resonance. The tile's name follows its side: Filter, Low cut or High cut.
 - The Room panel has Filter, Size, Distance and Tone. Size sets how long the room rings, for the built-in rooms and for a room file. Distance is a delay before the room, from 0 to 60 ms, like a microphone moved away from the amp. It shows as metres and milliseconds. Tone makes the room layer darker or brighter. With the user's own reverb plugin, Size is dim and says "In plugin".
@@ -410,7 +413,7 @@ Split Mix becomes easy to live with: presets, MIDI learn, the rest of the settin
 - The finished settings sheet, with the MIDI list and the help for the link knobs.
 - Plugin folders in the settings: the user adds or removes folders, and the next scan also looks there (Michael, 2026-12-02). The mockup comes first.
 - An About box: version, credits, the licenses of every part, a Support Split Mix button, and a Check for updates link that opens the web page. The plugin itself still never goes online.
-- Undo and redo, and A and B.
+- Undo and redo, and A and B. A and B can hold different amp and room plugins (see the locked details): B starts as a copy of A, with its own copies of A's plugins and their settings; both sides stay loaded and only the side heard runs; the DAW gets the larger delay of the two; a switch fades in about 30 ms. The project and a preset save both sides.
 - Each of the user's presets as one file, and a button that shows the preset folder.
 - The final built-in amp voices, cabinets and rooms, each with permission on record.
 - A Stretch control for the room's recording, about 50% to 200%: slower makes the room bigger and darker, faster makes it smaller and brighter. It takes the place of the Room panel's Tone tile, so the Room panel shows Filter, Size, Distance and Stretch. "Room tone" stays a DAW parameter with no tile. With the user's own reverb plugin, Stretch is dim and says "In plugin", like Size. It is the DAW parameter "Room stretch", added at the end of the list (Michael, 2026-12-02). The mockup comes first.
@@ -423,7 +426,32 @@ Split Mix becomes easy to live with: presets, MIDI learn, the rest of the settin
 
 ### Done when
 
-Michael saves a preset, restarts Bitwig and loads it again. He links a knob on his controller to the Room bar with MIDI learn, and it still works after a restart. Every built-in sound in the list has a line in `design/content-permissions.md`.
+Michael saves a preset, restarts Bitwig and loads it again. He links a knob on his controller to the Room bar with MIDI learn, and it still works after a restart. He sets A with one amp plugin and B with another, and the A/B switch changes between them at once, in time. Every built-in sound in the list has a line in `design/content-permissions.md`.
+
+---
+
+## Phase 5b: The A/B crossfader
+
+Added by Michael on 2026-12-02, at the phase 4 gate. A fader that moves the sound from A to B, so a song can travel from one setting to another.
+
+### What gets built
+
+- A crossfader between A and B, and a new DAW parameter, "A/B morph", added at the end of the list: 0% is A, 100% is B. The DAW can automate it.
+- Controls that can slide, slide: Input, Drive, Tone, the Filters, Size, Distance, the bars, Pan, Width, Output and the eight knobs of a user's plugin (when both sides use the same plugin).
+- What cannot slide is played twice and faded: in a slot where A and B differ (two amp plugins, two room plugins, two built-in amps, cabinets, rooms or files), both run and their sound is crossfaded at equal power. Both run only while the fader is between the ends; at full A or full B only one runs, so the extra computer power is spent only during a fade.
+- Switches (Flip, on or off, mono or stereo, the room's feed) change at the middle, with the usual short fade.
+- The timing stays right through the fade: both sides are lined up to the larger delay, as in phase 5.
+- Level match keeps the loudness steady through a morph, as for a Drive move.
+- The mockup comes first: where the fader sits (the header is full).
+
+### What phase 5b does NOT include
+
+- Sliding a plugin's own settings beyond its eight linked knobs.
+- More than two settings to morph between.
+
+### Done when
+
+In Bitwig, Michael sets A with one amp plugin and one room plugin, and B with another amp plugin and another room plugin. He automates "A/B morph" from A to B over eight bars and hears a smooth change: no click, no jump in level with Level match on, and no shift in timing.
 
 ---
 
