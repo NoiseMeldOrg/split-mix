@@ -383,7 +383,7 @@ function plugin(el,opt={}){
   /* Input and Output: a slim fader beside the meter. The name under it opens its sheet. */
   const fader=k=>`<div class="fad" data-k="${k}"><div class="tile ft" data-help="${k}"><div class="ic"></div><div class="track"><div class="fill"></div><i class="zero"></i></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].label}"></div></div></div>`;
   const ioLab=k=>`<button class="lab iolab" data-help="lab_io" aria-label="${T[k].label}: steps, reset and MIDI learn"><span>${T[k].label}${UI.down}</span><small></small></button>`;
-  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span>${NAME[k]}${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
+  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span><b class="lbn">${NAME[k]}</b>${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
   el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
   <header class="hd">
     <div class="left"><button class="nm raised" data-help="nm" aria-label="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
@@ -471,6 +471,10 @@ function plugin(el,opt={}){
       c.classList.toggle('muted',!off&&(S.bypass||!audible(k))); c.classList.toggle('poff',off);
       c.querySelector('.fill').style.height=(off?Math.max(v,.04):v)*100+'%';
       c.querySelector('.ic').innerHTML=IC[k](v);
+      /* With the user's own plugin in a slot, the name under its bar is the plugin's, cut short with dots.
+         The panel title stays Amp or Room, as the DAW's parameter names do. */
+      const sl=S.slots[k], own=k!=='clean'&&sl&&sl.src==='plugin'&&sl.state==='loaded';
+      c.querySelector('.lbn').textContent=own?sl.name:NAME[k]; c.querySelector('.lab').title=own?sl.name:'';
       c.querySelector('small').textContent=off?'Off':fmtPct(v)+(S.pan[k]?', '+panText(S.pan[k]):'');
       c.querySelector('.hit').setAttribute('aria-valuetext',fmtPct(v));
       c.querySelector('.m').classList.toggle('on',S.mute[k]); c.querySelector('.m').setAttribute('aria-pressed',S.mute[k]);

@@ -224,6 +224,7 @@
 .bt .bub{ top:-6px; }
 .barc .lab::before{ content:''; position:absolute; inset:-3px 0; }
 .barc .lab span{ display:flex; align-items:center; justify-content:center; gap:4px; }
+.barc .lab .lbn{ display:block; flex:0 1 auto; min-width:0; max-width:80px; font-weight:inherit; line-height:inherit; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .barc .lab svg{ width:10px; height:10px; color:var(--muted); }
 .barc .lab{ width:98px; height:44px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; }
 /* Muted, silenced by another layer's Solo, or bypassed: gray at the same height, with no live part. The top line stays. */
