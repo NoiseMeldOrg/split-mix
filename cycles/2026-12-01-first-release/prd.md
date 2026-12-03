@@ -408,6 +408,7 @@ Split Mix becomes easy to live with: presets, MIDI learn, the rest of the settin
 - A preset that names a plugin the computer does not have loads the rest and shows the slot as missing.
 - MIDI learn for every main control, with Mute and Solo, from the sheet that opens on a press and hold. Links are listed in the settings and can be cleared.
 - The finished settings sheet, with the MIDI list and the help for the link knobs.
+- Plugin folders in the settings: the user adds or removes folders, and the next scan also looks there (Michael, 2026-12-02). The mockup comes first.
 - An About box: version, credits, the licenses of every part, a Support Split Mix button, and a Check for updates link that opens the web page. The plugin itself still never goes online.
 - Undo and redo, and A and B.
 - Each of the user's presets as one file, and a button that shows the preset folder.

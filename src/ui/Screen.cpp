@@ -708,7 +708,13 @@ juce::String Screen::unitNote (int layer) const
     if (info.source == Source::file)
         return "From a file" + stereo;
     if (info.source == Source::plugin)
-        return info.maker + (info.latencyMs >= 0.05 ? ", adds " + juce::String (info.latencyMs, 1) + " ms" : juce::String());
+    {
+        // "Universal Audio (UADx)" reads as "Universal Audio", so the delay still fits after it.
+        auto maker = info.maker;
+        if (maker.endsWithChar (')') && maker.containsChar ('('))
+            maker = maker.upToLastOccurrenceOf ("(", false, false).trim();
+        return maker + (info.latencyMs >= 0.05 ? ", adds " + juce::String (info.latencyMs, 1) + " ms" : juce::String());
+    }
     return "Built in" + stereo;
 }
 

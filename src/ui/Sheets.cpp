@@ -230,6 +230,12 @@ public:
     bool wantsRebuild = false;
     juce::String rebuildWith;                  // set: the sheet is built again, with this as its `what`
 
+    // Another sheet, opened on the next tick: a page must not be replaced from inside the click
+    // of one of its own buttons (the button would be deleted while it runs).
+    void openNext (Sheet kind, const juce::String& what) { nextKind = kind; nextWhat = what; }
+    Sheet nextKind = Sheet::none;
+    juce::String nextWhat;
+
     juce::OwnedArray<Button> buttons;
     juce::OwnedArray<Segmented> segments;
     std::unique_ptr<Body> body;
@@ -758,7 +764,7 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& wh
     if (hasPlugin)
     {
         auto& knobs = footLinkRight (*page, ui, "Knobs for the DAW");
-        knobs.onClick = [&ui, layer] { ui.openSheet (Sheet::knobs, juce::String (layer)); };
+        knobs.onClick = [raw, layer] { raw->openNext (Sheet::knobs, juce::String (layer)); };
         fromRight = knobs.getShape().getWidth() + 52.0f;
     }
     if (tab == 1 && ! showingProgress)
@@ -1005,7 +1011,7 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
         rowLabels->push_back ({ y, text });
         auto& b = page->button (inner, text + " knobs", { 441.0f, y + 1.0f, 96.0f, 44.0f }, 22.0f);
         b.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "8 knobs", ui.fonts().text (14.0f), ui.pal().ink); };
-        b.onClick = [&ui, layer] { ui.openSheet (Sheet::knobs, juce::String (layer)); };
+        b.onClick = [raw, layer] { raw->openNext (Sheet::knobs, juce::String (layer)); };
         y += 46.0f;
     }
     endGroup();
@@ -1156,6 +1162,14 @@ void SheetLayer::refresh()
 {
     if (page == nullptr)
         return;
+
+    if (page->nextKind != Sheet::none)
+    {
+        const auto nextKind = page->nextKind;
+        const auto nextWhat = page->nextWhat;
+        open (nextKind, nextWhat);
+        return;
+    }
 
     if (page->wantsRebuild || page->rebuildWith.isNotEmpty())
     {

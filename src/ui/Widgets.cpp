@@ -1216,6 +1216,7 @@ void SearchBox::paint (juce::Graphics& g)
         g.setColour (p.ink);
         g.fillRect (juce::Rectangle<float> (x, b.getCentreY() - 9.0f, 1.5f, 18.0f));
     }
-    paintFocusRing (g);
+    // No focus ring: the caret shows the box is in use, as in the mockup (outline: none). A ring
+    // also fell outside the list it sits in and was cut off on the left (Michael, in Bitwig).
 }
 } // namespace splitmix::ui
