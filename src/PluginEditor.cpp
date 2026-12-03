@@ -30,6 +30,7 @@ SplitMixEditor::SplitMixEditor (SplitMixProcessor& p)
 
 SplitMixEditor::~SplitMixEditor()
 {
+    fileChooser.reset();
     keyMonitor.stop();
     settings->removeChangeListener (this);
     // The user's plugin windows close with Split Mix's own (phase 4).

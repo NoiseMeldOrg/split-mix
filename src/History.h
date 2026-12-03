@@ -51,9 +51,6 @@ public:
     void beginGroup (int side, bool withSlots, const CaptureParamsFn& captureParams, const CaptureFullFn& captureFull);
     bool endGroup (int side, const CaptureParamsFn& captureParams, const CaptureFullFn& captureFull);
 
-    // Pushes a slot change outside a group (or marks the active group as containing a slot change).
-    bool recordSlotChange (int side, Snapshot before, Snapshot after);
-
     // Returns true if undo/redo ran. `apply` executes with recording suppressed by the caller.
     bool undo (int side, const ApplyFn& apply);
     bool redo (int side, const ApplyFn& apply);

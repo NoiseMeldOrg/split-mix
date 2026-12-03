@@ -510,7 +510,14 @@ void PluginList::removeUserFolder (const juce::String& path)
             }
         if (changed)
         {
-            // Drop cached VST3 entries that lived only inside the removed custom folder.
+            // Keep cached VST3 entries still covered by either the default/test VST3 folders
+            // or another custom folder; drop only those unique to the removed custom folder.
+            juce::FileSearchPath keptPaths = options.vst3Folders;
+            if (keptPaths.getNumPaths() == 0)
+                for (auto* f : formats.getFormats())
+                    if (f->getName() == "VST3")
+                        keptPaths.addPath (f->getDefaultLocationsToSearch());
+
             juce::Array<juce::PluginDescription> toDrop;
             for (const auto& t : known.getTypes())
             {
@@ -520,6 +527,9 @@ void PluginList::removeUserFolder (const juce::String& path)
                 if (! pf.isAChildOf (removed))
                     continue;
                 bool keptByAnother = false;
+                for (int j = 0; j < keptPaths.getNumPaths(); ++j)
+                    if (pf.isAChildOf (keptPaths[j]))
+                        keptByAnother = true;
                 for (const auto& other : userFolders)
                     if (pf.isAChildOf (juce::File (other)))
                         keptByAnother = true;

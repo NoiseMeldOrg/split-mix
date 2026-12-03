@@ -80,7 +80,8 @@ public:
 
 private:
     void loadFromDisk();
-    void saveToDisk();
+    juce::MemoryBlock serializeLocked() const;
+    void writeBytesToDisk (const juce::MemoryBlock& bytes);
     void rebuildTables();
 
     juce::File file;
@@ -130,7 +131,10 @@ private:
 
     // Learn hand-off (written by message thread, captured by audio thread).
     std::atomic<int> learningControl { -1 };
+    std::atomic<juce::uint32> learnGen { 0 };
     std::atomic<bool> learnedReady { false };
+    std::atomic<int> learnedControl { -1 };
+    std::atomic<juce::uint32> learnedGen { 0 };
     std::atomic<bool> learnedIsNote { false };
     std::atomic<int> learnedChannel { 1 };
     std::atomic<int> learnedNumber { 0 };

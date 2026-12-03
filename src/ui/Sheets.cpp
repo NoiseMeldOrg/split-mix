@@ -264,6 +264,7 @@ public:
     std::function<juce::String()> signature;   // everything the page shows; a change redraws it
     std::function<void()> onSync;              // puts the parameters' values into the page's controls
     bool wantsRebuild = false;
+    bool autoStartTyping = false;
     juce::String rebuildWith;                  // set: the sheet is built again, with this as its `what`
 
     // Another sheet, opened on the next tick: a page must not be replaced from inside the click
@@ -414,10 +415,10 @@ std::unique_ptr<SheetPage> layerPage (Ui& ui, int layer)
         ui.host().session().endUndoGroup();
     };
 
-    const auto builtLearnState = ses.getMidiLearningParam() + "|" + juce::String ((int) ses.isMidiLearnHintDue());
-    page->onSync = [raw, &ses, builtLearnState]
+    const auto builtLearnState = ses.getMidiLearningParam() + "|" + juce::String ((int) ses.isMidiLearnHintDue()) + "|" + juce::String ((int) monoAmp());
+    page->onSync = [raw, &ses, monoAmp, builtLearnState]
     {
-        const auto cur = ses.getMidiLearningParam() + "|" + juce::String ((int) ses.isMidiLearnHintDue());
+        const auto cur = ses.getMidiLearningParam() + "|" + juce::String ((int) ses.isMidiLearnHintDue()) + "|" + juce::String ((int) monoAmp());
         if (cur != builtLearnState)
             raw->wantsRebuild = true;
     };
@@ -1185,12 +1186,13 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     {
         auto& add = page->button (inner, "Add a folder", { 419.0f, y + 1.0f, 118.0f, 44.0f }, 22.0f);
         add.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "Add a folder", ui.fonts().text (14.0f), ui.pal().ink); };
-        add.onClick = [&host, &pluginList, raw]
+        add.onClick = [&host, &pluginList, safePage = juce::Component::SafePointer<SheetPage> (raw)]
         {
-            host.chooseFolder ("Choose a VST3 plugin folder", [&pluginList, raw] (const juce::File& folder)
+            host.chooseFolder ("Choose a VST3 plugin folder", [&pluginList, safePage] (const juce::File& folder)
             {
                 pluginList.addUserFolder (folder);
-                raw->wantsRebuild = true;
+                if (safePage != nullptr)
+                    safePage->wantsRebuild = true;
             });
         };
         y += 46.0f;
@@ -1312,13 +1314,14 @@ std::unique_ptr<SheetPage> presetsPage (Ui& ui, const juce::String& what)
                 if (err.isNotEmpty())
                 {
                     ui.toast (err);
+                    raw->search->startTyping();
                     return;
                 }
                 raw->rebuildWith = "r";
             };
             page->search->onReturn = commitRename;
             page->search->onEscape = [raw] { raw->rebuildWith = "r"; };
-            page->search->startTyping();
+            page->autoStartTyping = true;
 
             auto& saveBtn = page->button (inner, "Save name", { 374.0f, y + 1.0f, 84.0f, 44.0f }, 22.0f);
             saveBtn.onPaint = [&ui] (juce::Graphics& g, const Button& self)
@@ -1530,8 +1533,12 @@ std::unique_ptr<SheetPage> licensesPage (Ui& ui)
     const auto& code = codeLicenses();
     const auto& sounds = soundLicenses();
 
-    const auto totalRows = (float) (code.size() + sounds.size());
-    const float noteY = 2.0f + totalRows * 46.0f + 12.0f;
+    float rowsHeight = 2.0f;
+    for (const auto& e : code)
+        rowsHeight += drawRowText (nullptr, ui, 14.0f, rowsHeight, e.name, e.note, 360.0f, ui.pal().muted);
+    for (const auto& e : sounds)
+        rowsHeight += drawRowText (nullptr, ui, 14.0f, rowsHeight, e.name, e.note, 360.0f, ui.pal().muted);
+    const float noteY = rowsHeight + 12.0f;
     const juce::String footerNote ("Split Mix itself is open source under the AGPLv3 license. Each built-in amp, cabinet and room is listed here with its maker.");
     const auto noteH = drawParagraph (nullptr, ui.fonts().text (12.0f), ui.pal().muted, footerNote, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f);
     body.setContentHeight (noteY + noteH + 10.0f);
@@ -1542,9 +1549,9 @@ std::unique_ptr<SheetPage> licensesPage (Ui& ui)
         float y = 2.0f;
         const auto drawEntry = [&] (const LicenseEntry& e)
         {
-            drawRowText (&g, ui, 14.0f, y, e.name, e.note, 360.0f, p.muted);
-            drawText (g, ui.fonts().text (12.0f), p.muted, e.license, { 384.0f, y, 156.0f, 46.0f }, juce::Justification::centredRight, true);
-            y += 46.0f;
+            const auto h = drawRowText (&g, ui, 14.0f, y, e.name, e.note, 360.0f, p.muted);
+            drawText (g, ui.fonts().text (12.0f), p.muted, e.license, { 384.0f, y, 156.0f, h }, juce::Justification::centredRight, true);
+            y += h;
         };
         for (const auto& e : code)
             drawEntry (e);
@@ -1623,8 +1630,14 @@ void SheetLayer::open (Sheet newKind, const juce::String& newWhat)
     setVisible (true);
     repaint();
 
+    // Start typing AFTER page is attached and visible so grabKeyboardFocus() succeeds on all platforms.
+    if (page->autoStartTyping && page->search != nullptr)
+    {
+        page->search->startTyping();
+        return;
+    }
+
     // Focus moves into the sheet: onto Done for a keyboard user, onto the layer otherwise.
-    // Never steal focus away from a search or inline rename box that just started typing!
     if (page->search != nullptr && page->search->isTyping())
         return;
     if (controlHadFocus)

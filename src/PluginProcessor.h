@@ -232,7 +232,7 @@ private:
 
     // AudioProcessorListener (audioProcessorParameterChanged runs on the audio thread during DAW automation).
     void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value) override;
-    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const juce::AudioProcessor::ChangeDetails&) override {}
     void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index) override;
     void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override;
 
@@ -306,6 +306,7 @@ private:
     juce::String recordPresetName;
     bool recordPresetEdited = false;
     bool restorePending = false;
+    std::atomic<int> restoreGeneration { 0 };
 
     juce::StringArray messages;
     std::atomic<int> slotChanges { 0 }, filesReading { 0 };

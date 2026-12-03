@@ -308,7 +308,7 @@ splitmix::EngineParams SplitMixProcessor::readParams() const noexcept
     e.roomStretch = get (raws.roomStretch) / 100.0f;
 
     // The slots: a slot with nothing playing (empty, missing, not loaded) acts as switched off.
-    const auto h = heardSide.load (std::memory_order_relaxed);
+    const auto h = heardSide.load (std::memory_order_acquire);
     const auto& heard = *sides[(size_t) h];
     e.ampSource = (splitmix::Source) heard.atomicSource[0].load (std::memory_order_relaxed);
     e.roomSource = (splitmix::Source) heard.atomicSource[1].load (std::memory_order_relaxed);
@@ -361,6 +361,15 @@ void SplitMixProcessor::prepareToPlay (double sampleRate, int)
     builtInAmpLatency.store (engine.getBuiltInAmpLatency(), std::memory_order_relaxed);
     if (juce::MessageManager::existsAndIsCurrentThread())
         updateCaptureLatencies();
+    else
+        juce::MessageManager::callAsync ([this, a = alive] { if (a->load()) updateCaptureLatencies(); });
+
+    // Re-prepare alignment if built-in or capture latency changed at this sample rate, so the
+    // very first block and reported DAW delay match immediately.
+    const auto refreshed = readParams();
+    const auto expectedLatency = refreshed.ampAlign + refreshed.roomAlign;
+    if (expectedLatency != engine.getLatencySamples())
+        engine.prepare (sampleRate, getMainBusNumInputChannels(), getMainBusNumOutputChannels(), refreshed);
 
     // The delay: the amp's (its rate conversion, or the user's plugin) plus the room plugin's.
     // When it changes while sound plays, the timer tells the DAW.
@@ -543,15 +552,25 @@ std::unique_ptr<juce::XmlElement> SplitMixProcessor::readProject (const void* da
     juce::MemoryBlock text;
     in.readIntoMemoryBlock (text, textSize);
     auto xml = juce::parseXML (text.toString());
+    if (xml == nullptr || in.getNumBytesRemaining() < 4)
+        return nullptr;
 
     const auto count = in.readInt();
-    for (int i = 0; parts != nullptr && i < count && ! in.isExhausted(); ++i)
+    if (count < 0 || count > 64)
+        return nullptr;
+
+    for (int i = 0; i < count; ++i)
     {
+        if (in.getNumBytesRemaining() < 4)
+            return nullptr;
         const auto size = in.readInt();
+        if (size < 0 || size > in.getNumBytesRemaining())
+            return nullptr;
         juce::MemoryBlock part;
-        if (size > 0 && size <= in.getNumBytesRemaining())
+        if (size > 0)
             in.readIntoMemoryBlock (part, size);
-        parts->add (std::move (part));
+        if (parts != nullptr)
+            parts->add (std::move (part));
     }
     return xml;
 }
@@ -624,6 +643,8 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
         presetDirtyFromParam.store (false, std::memory_order_relaxed);
     }
 
+    const int gen = restoreGeneration.fetch_add (1, std::memory_order_acq_rel) + 1;
+
     // The slots load on the message thread (a plugin must be made there).
     if (juce::MessageManager::existsAndIsCurrentThread())
     {
@@ -643,9 +664,9 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
         restorePending = true;
     }
     std::shared_ptr<juce::XmlElement> shared (slots.release());
-    juce::MessageManager::callAsync ([this, a = alive, shared, parts]
+    juce::MessageManager::callAsync ([this, a = alive, gen, shared, parts]
     {
-        if (a->load())
+        if (a->load() && restoreGeneration.load (std::memory_order_acquire) == gen)
             restoreSlots (*shared, parts);
     });
 }
@@ -709,7 +730,7 @@ void SplitMixProcessor::slotChanged()
 void SplitMixProcessor::markProjectChanged()
 {
     // The user changed a slot: the DAW offers to save the project. (Not on a project's own load.)
-    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
 }
 
 std::vector<float> SplitMixProcessor::captureCurrentParams() const
@@ -763,6 +784,11 @@ void SplitMixProcessor::hearSide (int sideIndex)
         pendingSide = -1;
         return;
     }
+    using S = splitmix::host::HostedSlot::Status;
+    if (pendingSide == sideIndex
+        || sides[(size_t) sideIndex]->amp.getStatus() == S::loading
+        || sides[(size_t) sideIndex]->room.getStatus() == S::loading)
+        return;
 
     // Store the currently heard side's parameters before leaving it.
     captureSideParams (*sides[(size_t) cur]);
@@ -798,7 +824,6 @@ void SplitMixProcessor::hearSide (int sideIndex)
         }
         updateSideAtomics (b);
 
-        using S = splitmix::host::HostedSlot::Status;
         if (b.amp.getStatus() == S::loading || b.room.getStatus() == S::loading)
         {
             // Keep A playing until B's async plugins are ready or failed.
@@ -829,10 +854,8 @@ void SplitMixProcessor::finishHearSide (int sideIndex)
     oldSide.amp.setActive (false);
     oldSide.room.setActive (false);
 
-    heardSide.store (sideIndex);
-
-    // Apply the new side's parameters and sync linked DAW knobs BEFORE handing the new side's
-    // slots to the audio thread or marking them active, so knob values never leak across sides.
+    // Apply the new side's parameters, sync linked DAW knobs, and prepare audio-thread targets
+    // BEFORE publishing heardSide, so the audio thread never reads new sources against old targets.
     {
         const ScopedIntCounter suppressHist (suppressHistory);
         const ScopedAtomicCounter suppressEd (suppressPresetEdited);
@@ -842,13 +865,14 @@ void SplitMixProcessor::finishHearSide (int sideIndex)
         presetDirtyFromParam.store (false, std::memory_order_relaxed);
     }
 
-    // Flip audio-thread switches and push the new side's files and curve to the engine.
     ampSwitch.setTarget (&newSide.amp);
     roomSwitch.setTarget (&newSide.room);
     engine.setUserCapture (newSide.sources[0] == splitmix::Source::file ? newSide.files[0].capture : nullptr);
     engine.setUserRoom (newSide.sources[1] == splitmix::Source::file ? newSide.files[1].impulse : nullptr);
     engine.setUserCab (newSide.cabFile.impulse);
     engine.setPluginCurve (newSide.sources[0] == splitmix::Source::plugin ? newSide.pluginCurve : splitmix::AmpCurve {});
+
+    heardSide.store (sideIndex, std::memory_order_release);
 
     newSide.amp.setActive (true);
     newSide.room.setActive (true);
@@ -1555,6 +1579,9 @@ void SplitMixProcessor::audioProcessorParameterChanged (juce::AudioProcessor*, i
     // Runs on the audio thread during DAW automation: only touch atomics here.
     if (index == bypassParamIndex)
         return;
+    if (sides[0]->amp.isQuietKnobSync() || sides[0]->room.isQuietKnobSync()
+        || sides[1]->amp.isQuietKnobSync() || sides[1]->room.isQuietKnobSync())
+        return;
     if (suppressPresetEdited.load (std::memory_order_relaxed) == 0)
         presetDirtyFromParam.store (true, std::memory_order_relaxed);
 }
@@ -1612,6 +1639,8 @@ void SplitMixProcessor::applyHistorySnapshot (const splitmix::History::Snapshot&
     applyParamsVector (snap.params);
     if (snap.hasSlots && snap.slots != nullptr)
     {
+        for (int k = 0; k < 3; ++k)
+            dropFileReads (k);
         restoreOneSide (*sides[(size_t) h], *snap.slots, snap.parts, true, true);
         slotChanged();
     }
@@ -1732,6 +1761,42 @@ bool SplitMixProcessor::applyPresetPayload (const juce::MemoryBlock& payload, ju
     if (! splitmix::Presets::validatePresetXml (*xml, state, error))
         return false;
 
+    // Verify every referenced binary part index exists before mutating any state.
+    const auto validatePartRefs = [&] (const juce::XmlElement& container) -> bool
+    {
+        for (auto* s : container.getChildWithTagNameIterator (slotTag.toString()))
+        {
+            if (s->hasAttribute (partKey.toString()))
+            {
+                const int idx = s->getIntAttribute (partKey.toString(), -1);
+                if (! juce::isPositiveAndBelow (idx, parts.size()))
+                    return false;
+            }
+            if (s->hasAttribute (statePartKey.toString()))
+            {
+                const int idx = s->getIntAttribute (statePartKey.toString(), -1);
+                if (! juce::isPositiveAndBelow (idx, parts.size()))
+                    return false;
+            }
+        }
+        if (auto* c = container.getChildByName (cabFileTag.toString()))
+        {
+            if (c->hasAttribute (partKey.toString()))
+            {
+                const int idx = c->getIntAttribute (partKey.toString(), -1);
+                if (! juce::isPositiveAndBelow (idx, parts.size()))
+                    return false;
+            }
+        }
+        return true;
+    };
+    if (! validatePartRefs (*xml)
+        || (xml->getChildByName (sideTag.toString()) != nullptr && ! validatePartRefs (*xml->getChildByName (sideTag.toString()))))
+    {
+        error = "That preset file is damaged.";
+        return false;
+    }
+
     // Parse the heard side's parameters BEFORE mutating anything, so any error leaves sound untouched.
     const auto ids = splitmix::params::allIdsInOrder();
     std::vector<float> heardValues ((size_t) ids.size(), 0.0f);
@@ -1751,6 +1816,7 @@ bool SplitMixProcessor::applyPresetPayload (const juce::MemoryBlock& payload, ju
 
     const ScopedIntCounter suppressHist (suppressHistory);
     const ScopedAtomicCounter suppressEd (suppressPresetEdited);
+    restoreGeneration.fetch_add (1, std::memory_order_acq_rel);
 
     pendingSide = -1;
     for (int k = 0; k < 3; ++k)
@@ -1802,6 +1868,7 @@ void SplitMixProcessor::applyBuiltInPreset (const splitmix::Presets::BuiltIn& bu
 {
     const ScopedIntCounter suppressHist (suppressHistory);
     const ScopedAtomicCounter suppressEd (suppressPresetEdited);
+    restoreGeneration.fetch_add (1, std::memory_order_acq_rel);
 
     pendingSide = -1;
     for (int k = 0; k < 3; ++k)
@@ -2034,7 +2101,7 @@ void SplitMixProcessor::setExtraOutputOn (int layer, bool shouldBeOn)
     // The switches live in these atomics only. getStateInformation writes them into the saved copy.
     extraOutputOn[(size_t) layer].store (shouldBeOn, std::memory_order_relaxed);
     // Tell the DAW that the project has changed, so it offers to save.
-    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
 }
 
 

@@ -201,27 +201,6 @@ bool History::endGroup (int side, const CaptureParamsFn& captureParams, const Ca
     return pushStep (side, std::move (step));
 }
 
-bool History::recordSlotChange (int side, Snapshot before, Snapshot after)
-{
-    if (groupDepth > 0)
-    {
-        if (! groupHasSlots)
-        {
-            before.params = std::move (groupBefore.params);
-            groupBefore = std::move (before);
-            groupHasSlots = true;
-        }
-        return false;   // committed when the enclosing group ends
-    }
-
-    Step step;
-    step.before = std::move (before);
-    step.after = std::move (after);
-    step.coalescingParam = -1;
-    step.timeMs = juce::Time::getMillisecondCounter();
-    return pushStep (side, std::move (step));
-}
-
 bool History::undo (int side, const ApplyFn& apply)
 {
     if (! canUndo (side))

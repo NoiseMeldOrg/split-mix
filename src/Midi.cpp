@@ -79,11 +79,12 @@ juce::String MidiMap::Link::label() const
 
 juce::File MidiMap::defaultFile()
 {
-    auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
-   #if JUCE_MAC
-    base = base.getChildFile ("Application Support");
-   #endif
-    return base.getChildFile ("Noise Meld").getChildFile ("Split Mix MIDI.xml");
+    juce::PropertiesFile::Options o;
+    o.applicationName = "Split Mix";
+    o.folderName = "Noise Meld";
+    o.filenameSuffix = ".settings";
+    o.osxLibrarySubFolder = "Application Support";
+    return o.getDefaultFile().getSiblingFile ("Split Mix MIDI.xml");
 }
 
 void MidiMap::useFileForTests (juce::File f) { testMidiFileStorage() = std::move (f); }
@@ -107,12 +108,9 @@ MidiMap::MidiMap (juce::File f) : file (std::move (f))
 
 void MidiMap::rebuildTables()
 {
-    for (auto& row : ccTarget)
-        for (auto& cell : row)
-            cell.store (-1, std::memory_order_relaxed);
-    for (auto& row : noteTarget)
-        for (auto& cell : row)
-            cell.store (-1, std::memory_order_relaxed);
+    std::array<std::array<int, 128>, 16> nextCc {}, nextNote {};
+    for (auto& row : nextCc)   row.fill (-1);
+    for (auto& row : nextNote) row.fill (-1);
 
     for (int i = 0; i < midi::numControls; ++i)
     {
@@ -121,44 +119,59 @@ void MidiMap::rebuildTables()
             continue;
         const int ch = juce::jlimit (1, 16, l.channel) - 1;
         if (l.isNote && juce::isPositiveAndBelow (l.number, 128))
-            noteTarget[(size_t) ch][(size_t) l.number].store (i, std::memory_order_relaxed);
+            nextNote[(size_t) ch][(size_t) l.number] = i;
         else if (! l.isNote && juce::isPositiveAndBelow (l.number, 120))
-            ccTarget[(size_t) ch][(size_t) l.number].store (i, std::memory_order_relaxed);
+            nextCc[(size_t) ch][(size_t) l.number] = i;
     }
+
+    for (size_t ch = 0; ch < 16; ++ch)
+        for (size_t n = 0; n < 128; ++n)
+        {
+            ccTarget[ch][n].store (nextCc[ch][n], std::memory_order_relaxed);
+            noteTarget[ch][n].store (nextNote[ch][n], std::memory_order_relaxed);
+        }
     revision.fetch_add (1, std::memory_order_relaxed);
 }
 
 void MidiMap::loadFromDisk()
 {
-    juce::InterProcessLock fileLock ("SplitMixMidiMap");
-    fileLock.enter (2000);
-    const juce::ScopedLock sl (lock);
-    links = {};
-    if (file.existsAsFile())
+    // Read and parse under InterProcessLock only; never hold `lock` across disk I/O or fileLock.
+    std::array<Link, midi::numControls> loaded {};
+    juce::Time loadedMtime;
     {
-        lastMtime = file.getLastModificationTime();
-        if (auto xml = juce::parseXML (file); xml != nullptr && xml->hasTagName ("SplitMixMidi"))
+        juce::InterProcessLock fileLock ("SplitMixMidiMap");
+        if (! fileLock.enter (2000))
+            return;
+        if (file.existsAsFile())
         {
-            for (auto* child : xml->getChildWithTagNameIterator ("LINK"))
+            loadedMtime = file.getLastModificationTime();
+            if (auto xml = juce::parseXML (file); xml != nullptr && xml->hasTagName ("SplitMixMidi"))
             {
-                const int idx = midi::indexForParam (child->getStringAttribute ("param"));
-                if (idx < 0)
-                    continue;
-                const bool isNote = child->getStringAttribute ("kind") == "note";
-                const int ch = juce::jlimit (1, 16, child->getIntAttribute ("channel", 1));
-                const int num = child->getIntAttribute ("number", -1);
-                if (isNote && (midi::controls()[(size_t) idx].kind == midi::Kind::continuous || ! juce::isPositiveAndBelow (num, 128)))
-                    continue;
-                if (! isNote && ! juce::isPositiveAndBelow (num, 120))
-                    continue;
-                links[(size_t) idx] = { true, isNote, ch, num };
+                for (auto* child : xml->getChildWithTagNameIterator ("LINK"))
+                {
+                    const int idx = midi::indexForParam (child->getStringAttribute ("param"));
+                    if (idx < 0)
+                        continue;
+                    const bool isNote = child->getStringAttribute ("kind") == "note";
+                    const int ch = juce::jlimit (1, 16, child->getIntAttribute ("channel", 1));
+                    const int num = child->getIntAttribute ("number", -1);
+                    if (isNote && (midi::controls()[(size_t) idx].kind == midi::Kind::continuous || ! juce::isPositiveAndBelow (num, 128)))
+                        continue;
+                    if (! isNote && ! juce::isPositiveAndBelow (num, 120))
+                        continue;
+                    loaded[(size_t) idx] = { true, isNote, ch, num };
+                }
             }
         }
     }
+
+    const juce::ScopedLock sl (lock);
+    links = loaded;
+    lastMtime = loadedMtime;
     rebuildTables();
 }
 
-void MidiMap::saveToDisk()
+juce::MemoryBlock MidiMap::serializeLocked() const
 {
     juce::XmlElement root ("SplitMixMidi");
     root.setAttribute ("version", 1);
@@ -176,32 +189,50 @@ void MidiMap::saveToDisk()
     }
 
     const auto text = root.toString();
-    juce::MemoryBlock bytes (text.toRawUTF8(), text.getNumBytesAsUTF8());
+    return { text.toRawUTF8(), text.getNumBytesAsUTF8() };
+}
 
-    juce::InterProcessLock fileLock ("SplitMixMidiMap");
-    fileLock.enter (2000);
-    if (Presets::writeFileAtomically (file, bytes))
-        lastMtime = file.getLastModificationTime();
+void MidiMap::writeBytesToDisk (const juce::MemoryBlock& bytes)
+{
+    juce::Time newMtime;
+    bool wrote = false;
+    {
+        juce::InterProcessLock fileLock ("SplitMixMidiMap");
+        if (! fileLock.enter (2000))
+            return;
+        if (Presets::writeFileAtomically (file, bytes))
+        {
+            newMtime = file.getLastModificationTime();
+            wrote = true;
+        }
+    }
+    if (wrote)
+    {
+        const juce::ScopedLock sl (lock);
+        lastMtime = newMtime;
+    }
 }
 
 void MidiMap::reloadIfChanged (bool force)
 {
     const auto now = juce::Time::getMillisecondCounter();
-    if (! force && now - lastPollMs < midiFilePollMs)
-        return;
-    lastPollMs = now;
+    juce::Time knownMtime;
+    {
+        const juce::ScopedLock sl (lock);
+        if (! force && now - lastPollMs < midiFilePollMs)
+            return;
+        lastPollMs = now;
+        knownMtime = lastMtime;
+    }
 
     if (! file.existsAsFile())
     {
-        if (lastMtime != juce::Time())
-        {
-            lastMtime = {};
+        if (knownMtime != juce::Time())
             loadFromDisk();
-        }
         return;
     }
     const auto mtime = file.getLastModificationTime();
-    if (force || mtime != lastMtime)
+    if (force || mtime != knownMtime)
         loadFromDisk();
 }
 
@@ -214,36 +245,48 @@ void MidiMap::setLink (int controlIndex, Link link)
     if (link.isNote && midi::controls()[(size_t) controlIndex].kind == midi::Kind::continuous)
         return;
 
-    const juce::ScopedLock sl (lock);
-    // One message, one control: clear any other control using this exact message.
-    for (int i = 0; i < midi::numControls; ++i)
-        if (links[(size_t) i].linked && links[(size_t) i].isNote == link.isNote
-            && links[(size_t) i].channel == link.channel && links[(size_t) i].number == link.number)
-            links[(size_t) i] = {};
+    juce::MemoryBlock bytes;
+    {
+        const juce::ScopedLock sl (lock);
+        // One message, one control: clear any other control using this exact message.
+        for (int i = 0; i < midi::numControls; ++i)
+            if (links[(size_t) i].linked && links[(size_t) i].isNote == link.isNote
+                && links[(size_t) i].channel == link.channel && links[(size_t) i].number == link.number)
+                links[(size_t) i] = {};
 
-    links[(size_t) controlIndex] = link;
-    rebuildTables();
-    saveToDisk();
+        links[(size_t) controlIndex] = link;
+        rebuildTables();
+        bytes = serializeLocked();
+    }
+    writeBytesToDisk (bytes);
 }
 
 void MidiMap::clearLink (int controlIndex)
 {
     if (! juce::isPositiveAndBelow (controlIndex, midi::numControls))
         return;
-    const juce::ScopedLock sl (lock);
-    if (! links[(size_t) controlIndex].linked)
-        return;
-    links[(size_t) controlIndex] = {};
-    rebuildTables();
-    saveToDisk();
+    juce::MemoryBlock bytes;
+    {
+        const juce::ScopedLock sl (lock);
+        if (! links[(size_t) controlIndex].linked)
+            return;
+        links[(size_t) controlIndex] = {};
+        rebuildTables();
+        bytes = serializeLocked();
+    }
+    writeBytesToDisk (bytes);
 }
 
 void MidiMap::clearAll()
 {
-    const juce::ScopedLock sl (lock);
-    links = {};
-    rebuildTables();
-    saveToDisk();
+    juce::MemoryBlock bytes;
+    {
+        const juce::ScopedLock sl (lock);
+        links = {};
+        rebuildTables();
+        bytes = serializeLocked();
+    }
+    writeBytesToDisk (bytes);
 }
 
 MidiMap::Link MidiMap::getLink (int controlIndex) const
@@ -279,22 +322,26 @@ MidiRouter::MidiRouter()
 void MidiRouter::processMidi (const juce::MidiBuffer& midi, const MidiMap& map) noexcept
 {
     const auto& specs = midi::controls();
-    const int learnCtrl = learningControl.load (std::memory_order_relaxed);
+    const int learnCtrl = learningControl.load (std::memory_order_acquire);
+    const auto gen = learnGen.load (std::memory_order_acquire);
 
     for (const auto meta : midi)
     {
-        const auto msg = meta.getMessage();
-        const int ch0 = msg.getChannel() - 1;
-        if (ch0 < 0 || ch0 >= 16)
+        // Decode 3-byte channel messages directly from raw bytes: avoids meta.getMessage(),
+        // which allocates heap memory for SysEx messages (> 8 bytes).
+        if (meta.numBytes != 3 || meta.data == nullptr)
             continue;
+        const auto status = meta.data[0];
+        const auto kind = status & 0xf0u;
+        const int ch0 = (int) (status & 0x0fu);
 
-        if (msg.isController())
+        if (kind == 0xb0u)   // Control Change
         {
-            const int cc = msg.getControllerNumber();
-            if (cc < 0 || cc >= 120)
+            const int cc = (int) (meta.data[1] & 0x7fu);
+            if (cc >= 120)
                 continue;   // ignore channel mode messages (120..127, e.g. All Notes Off)
 
-            const auto val = (juce::uint8) juce::jlimit (0, 127, msg.getControllerValue());
+            const auto val = (juce::uint8) (meta.data[2] & 0x7fu);
             const bool rising = prevCc[(size_t) ch0][(size_t) cc] < 64 && val >= 64;
             prevCc[(size_t) ch0][(size_t) cc] = val;
 
@@ -303,6 +350,8 @@ void MidiRouter::processMidi (const juce::MidiBuffer& midi, const MidiMap& map) 
                 const bool ok = specs[(size_t) learnCtrl].kind == midi::Kind::continuous || rising;
                 if (ok && ! learnedReady.load (std::memory_order_relaxed))
                 {
+                    learnedControl.store (learnCtrl, std::memory_order_relaxed);
+                    learnedGen.store (gen, std::memory_order_relaxed);
                     learnedIsNote.store (false, std::memory_order_relaxed);
                     learnedChannel.store (ch0 + 1, std::memory_order_relaxed);
                     learnedNumber.store (cc, std::memory_order_relaxed);
@@ -325,10 +374,11 @@ void MidiRouter::processMidi (const juce::MidiBuffer& midi, const MidiMap& map) 
                 pendingPresses[(size_t) ctrl].fetch_add (1, std::memory_order_release);
             }
         }
-        else if (msg.isNoteOn (false))   // velocity 0 is Note Off, never a button press
+        else if (kind == 0x90u)   // Note-On (velocity 0 is Note-Off, never a button press)
         {
-            const int note = msg.getNoteNumber();
-            if (note < 0 || note >= 128)
+            const int note = (int) (meta.data[1] & 0x7fu);
+            const int vel = (int) (meta.data[2] & 0x7fu);
+            if (vel == 0)
                 continue;
 
             if (learnCtrl >= 0 && learnCtrl < midi::numControls)
@@ -337,6 +387,8 @@ void MidiRouter::processMidi (const juce::MidiBuffer& midi, const MidiMap& map) 
                 if (specs[(size_t) learnCtrl].kind != midi::Kind::continuous
                     && ! learnedReady.load (std::memory_order_relaxed))
                 {
+                    learnedControl.store (learnCtrl, std::memory_order_relaxed);
+                    learnedGen.store (gen, std::memory_order_relaxed);
                     learnedIsNote.store (true, std::memory_order_relaxed);
                     learnedChannel.store (ch0 + 1, std::memory_order_relaxed);
                     learnedNumber.store (note, std::memory_order_relaxed);
@@ -364,12 +416,16 @@ bool MidiRouter::tick (juce::AudioProcessorValueTreeState& apvts, MidiMap& map)
 
     const auto now = juce::Time::getMillisecondCounter();
 
-    // Complete Learn if a matching message arrived on the audio thread.
+    // Complete Learn if a matching message arrived for the current Learn generation.
     if (learnedReady.exchange (false, std::memory_order_acquire))
     {
-        const int ctrl = learningControl.exchange (-1, std::memory_order_relaxed);
-        if (juce::isPositiveAndBelow (ctrl, midi::numControls))
+        const int ctrl = learnedControl.load (std::memory_order_relaxed);
+        const auto gen = learnedGen.load (std::memory_order_relaxed);
+        if (gen == learnGen.load (std::memory_order_relaxed)
+            && ctrl == learningControl.load (std::memory_order_relaxed)
+            && juce::isPositiveAndBelow (ctrl, midi::numControls))
         {
+            learningControl.store (-1, std::memory_order_release);
             MidiMap::Link l;
             l.linked = true;
             l.isNote = learnedIsNote.load (std::memory_order_relaxed);
@@ -458,15 +514,18 @@ void MidiRouter::startLearn (const juce::String& paramId, MidiMap& map)
     const int idx = midi::indexForParam (paramId);
     if (idx < 0)
         return;
-    learnedReady.store (false, std::memory_order_relaxed);
+    learningControl.store (-1, std::memory_order_release);
+    learnGen.fetch_add (1, std::memory_order_release);
+    learnedReady.store (false, std::memory_order_release);
     learnStartedAt = juce::Time::getMillisecondCounter();
     learningControl.store (idx, std::memory_order_release);
 }
 
 void MidiRouter::cancelLearn()
 {
-    learningControl.store (-1, std::memory_order_relaxed);
-    learnedReady.store (false, std::memory_order_relaxed);
+    learningControl.store (-1, std::memory_order_release);
+    learnGen.fetch_add (1, std::memory_order_release);
+    learnedReady.store (false, std::memory_order_release);
 }
 
 juce::String MidiRouter::getLearningParam() const

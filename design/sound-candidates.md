@@ -24,7 +24,7 @@ All seven room candidates are real acoustic impulse responses with clear redistr
 | `rooms/hybridreverb2-large-hall-4m.wav` | room | Ruhr University Bochum (HybridReverb2) | https://github.com/jpcima/HybridReverb2-impulse-response-database | CC BY-SA 4.0 | `design/permissions/hybridreverb2-cc-by-sa-4.0.txt` | Wide, long concert hall at 4 m | Large hall |
 | `rooms/hybridreverb2-church-4m.wav` | room | Ruhr University Bochum (HybridReverb2) | https://github.com/jpcima/HybridReverb2-impulse-response-database | CC BY-SA 4.0 | `design/permissions/hybridreverb2-cc-by-sa-4.0.txt` | Tall, long ringing stone space at 4 m | Stairwell |
 
-Note: HybridReverb2 stores recordings as separate left/right FLAC files. The listening WAVs above merge `left_fl.flac` and `right_fr.flac` at 48 kHz stereo. CC BY-SA 4.0 is compatible with AGPLv3 and requires attribution plus sharing any edits to the IRs under CC BY-SA 4.0.
+Note: HybridReverb2 stores recordings as separate left/right FLAC files. The listening WAVs above merge `left_fl.flac` and `right_fr.flac` at 48 kHz stereo. Keeping the bundled IR files under CC BY-SA 4.0 with attribution satisfies the license without relicensing the audio under AGPLv3 (CC BY-SA 4.0's formal one-way compatibility is with GPLv3, not AGPLv3).
 
 ## Cabinet candidates
 

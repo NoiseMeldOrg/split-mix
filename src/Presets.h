@@ -97,6 +97,7 @@ private:
         juce::File file;
         juce::MemoryBlock bytes;
         bool hadEdited = false;
+        bool wasActiveEdited = false;
         juce::MemoryBlock editedBytes;
     };
 

@@ -57,6 +57,8 @@ public:
     void syncKnobsToHost();
     // True while the timer is forwarding a control move from the plugin's window to a DAW knob.
     bool isSyncingFromPlugin() const noexcept { return syncingFromPlugin; }
+    // True while loading/switching syncs linked knobs so preset Edited is not falsely set.
+    bool isQuietKnobSync() const noexcept { return quietKnobSync.load (std::memory_order_relaxed); }
 
     // The DAW's eight knobs for this slot ("Amp knob 1" to 8). Set once.
     void setKnobs (const std::array<juce::RangedAudioParameter*, numKnobs>&);
@@ -166,6 +168,7 @@ private:
     std::shared_ptr<std::atomic<bool>> alive;
     std::atomic<bool> active { true };
     bool syncingFromPlugin = false;
+    std::atomic<bool> quietKnobSync { false };
 
     std::atomic<double> rate { 0.0 };        // written by prepare, from any thread
     std::atomic<bool> offline { false };

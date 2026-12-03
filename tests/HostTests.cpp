@@ -971,6 +971,55 @@ void testPresets (const juce::File& presetFolder)
     check (missingMsg.isEmpty() && about (getReal (proc, id::cleanLevel), 52.0f, 0.3f)
            && proc.getSlotInfo (splitmix::amp).status == Status::missing,
            "missing plugin in preset loads the rest and marks slot Not installed");
+
+    // Truncated SMX1 part or out-of-range part index rejected untouched (review finding 6).
+    proc.loadPreset ("builtin:Default");
+    gestureReal (proc, id::cleanLevel, 63.0f);
+    {
+        const auto badPartMsg = writeBad ("BadPartRef",
+            R"(<SplitMixPreset presetVersion="1" heard="A"><PARAM id="clean_level" value="11"/><SLOT layer="amp" source="file" name="x.nam" part="5"/></SplitMixPreset>)");
+        check (badPartMsg.isNotEmpty() && about (getReal (proc, id::cleanLevel), 63.0f, 0.2f),
+               "preset with out-of-range part index rejected untouched");
+
+        const auto truncFile = presetFolder.getChildFile ("Truncated.splitmix");
+        const juce::String xmlText (R"(<SplitMixPreset presetVersion="1" heard="A"><PARAM id="clean_level" value="12"/></SplitMixPreset>)");
+        juce::MemoryBlock block;
+        juce::MemoryOutputStream out (block, false);
+        out.write ("SMX1", 4);
+        out.writeInt ((int) xmlText.getNumBytesAsUTF8());
+        out.write (xmlText.toRawUTF8(), xmlText.getNumBytesAsUTF8());
+        out.writeInt (1);       // claims 1 part
+        out.writeInt (1000);    // claims 1000 bytes, none follow
+        splitmix::Presets::writeFileAtomically (truncFile, block);
+        proc.refreshPresets();
+        while (proc.takeSlotMessage().isNotEmpty()) {}
+        proc.loadPreset ("user:Truncated");
+        check (proc.takeSlotMessage().isNotEmpty() && about (getReal (proc, id::cleanLevel), 63.0f, 0.2f),
+               "truncated SMX1 preset file rejected untouched");
+    }
+
+    // Re-tapping active edited preset keeps newer live edits (review finding 9), and Delete undo preserves live Edited flag.
+    proc.loadPreset ("user:My Synth");
+    gestureReal (proc, id::cleanLevel, 41.0f);
+    pump (60);
+    proc.stepPreset (1);
+    proc.stepPreset (-1);
+    gestureReal (proc, id::cleanLevel, 88.0f);
+    pump (60);
+    proc.loadPreset ("user:My Synth");
+    check (about (getReal (proc, id::cleanLevel), 88.0f, 0.2f) && proc.isCurrentPresetEdited(),
+           "re-loading already-active edited preset keeps newer live edits");
+    juce::String delMsg2;
+    check (proc.deletePreset ("user:My Synth", delMsg2) && proc.undoDeletePreset() && proc.isCurrentPresetEdited(),
+           "Delete undo preserves live Edited mark on active preset");
+
+    // Non-48 kHz prepareToPlay reports exact built-in amp latency immediately (review finding 7).
+    {
+        SplitMixProcessor p44;
+        p44.setPlayConfigDetails (2, 2, 44100.0, 512);
+        p44.prepareToPlay (44100.0, 512);
+        check (p44.getLatencySamples() > 0, "44.1 kHz prepareToPlay reports non-zero amp resampling latency at once (" + juce::String (p44.getLatencySamples()) + ")");
+    }
 }
 
 //==============================================================================
@@ -1095,17 +1144,19 @@ void testMidiLearn (const juce::File& midiFile)
         check (links.size() == 4, "fresh MidiMap reloads all 4 persisted links (" + juce::String ((int) links.size()) + ")");
     }
 
-    // 6. Zero allocations on the audio thread when processing dense MIDI.
+    // 6. Zero allocations on the audio thread when processing dense MIDI including SysEx (review finding 3).
     {
         juce::MidiBuffer m;
+        const juce::uint8 sysexData[24] { 0x7e, 0x7f, 0x06, 0x01, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 };
+        m.addEvent (juce::MidiMessage::createSysExMessage (sysexData, (int) sizeof (sysexData)), 0);
         for (int i = 0; i < 16; ++i)
         {
-            m.addEvent (juce::MidiMessage::controllerEvent (2, 21, (i * 7) & 127), i);
+            m.addEvent (juce::MidiMessage::controllerEvent (2, 21, (i * 7) & 127), i + 1);
             m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), i + 20);
         }
         allocationsWhilePlaying.store (0);
         feedMidi (m, true);
-        check (allocationsWhilePlaying.load() == 0, "zero audio-thread allocations in processBlock with MIDI (" + juce::String (allocationsWhilePlaying.load()) + ")");
+        check (allocationsWhilePlaying.load() == 0, "zero audio-thread allocations in processBlock with CC, Note and SysEx MIDI (" + juce::String (allocationsWhilePlaying.load()) + ")");
     }
     proc.clearAllMidiLinks();
 }

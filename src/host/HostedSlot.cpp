@@ -259,6 +259,7 @@ void HostedSlot::syncKnobsToHost()
         return;
 
     const juce::ScopedValueSetter<bool> guard (syncingFromPlugin, true);
+    quietKnobSync.store (true, std::memory_order_relaxed);
     for (int k = 0; k < numKnobs; ++k)
     {
         const auto ki = (size_t) k;
@@ -274,14 +275,15 @@ void HostedSlot::syncKnobsToHost()
         const auto value = p->getValue();
         const auto snapped = knob->convertTo0to1 (knob->convertFrom0to1 (value));
         pushedToKnob[ki].store (snapped);
-        owned->lastSent[ki].store (snapped);
         if (std::abs (knob->getValue() - value) > linkTolerance)
         {
             knob->beginChangeGesture();
             knob->setValueNotifyingHost (value);
             knob->endChangeGesture();
         }
+        owned->lastSent[ki].store (knob->getValue());
     }
+    quietKnobSync.store (false, std::memory_order_relaxed);
 }
 
 juce::AudioPluginInstance* HostedSlot::getInstance() const noexcept
@@ -398,6 +400,7 @@ void HostedSlot::clearPendingPedal()
 
 void HostedSlot::endKnobGestures()
 {
+    const juce::ScopedValueSetter<bool> guard (syncingFromPlugin, true);
     for (int k = 0; k < numKnobs; ++k)
     {
         const auto ki = (size_t) k;
@@ -682,7 +685,10 @@ void HostedSlot::finishLoad (std::unique_ptr<juce::AudioPluginInstance> p, const
         v.store (-1.0f);
 
     prepareLive (*live);
+    if (quiet)
+        quietKnobSync.store (true, std::memory_order_relaxed);
     resolveLinks (*live);
+    quietKnobSync.store (false, std::memory_order_relaxed);
     install (std::move (live));
 
     refreshCache();
@@ -761,7 +767,9 @@ bool HostedSlot::applyState (const juce::PluginDescription& wanted, const juce::
     if (savedState.getSize() > 0)
         owned->plugin->setStateInformation (savedState.getData(), (int) savedState.getSize());
     links = savedLinks;
+    quietKnobSync.store (true, std::memory_order_relaxed);
     resolveLinks (*owned);
+    quietKnobSync.store (false, std::memory_order_relaxed);
     refreshCache();
     quietUntil = juce::Time::getMillisecondCounter() + quietAfterLoadMs;
     changed();
@@ -1042,6 +1050,8 @@ void HostedSlot::audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*,
 // the value back to the plugin (review finding 4).
 void HostedSlot::syncKnobsFromPlugin (juce::uint32 now)
 {
+    if (quietUntil != 0 && (int) (quietUntil - now) > 0)
+        return;
     const juce::ScopedValueSetter<bool> guard (syncingFromPlugin, true);
     for (int k = 0; k < numKnobs; ++k)
     {

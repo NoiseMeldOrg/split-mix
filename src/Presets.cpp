@@ -569,20 +569,25 @@ bool Presets::load (const juce::String& targetId, const CaptureFn& captureCurren
                     const ApplyPayloadFn& applyPayload, const ApplyBuiltInFn& applyBuiltIn, juce::String& outMessage)
 {
     refresh();
-    if (activeEdited && activeId.isNotEmpty() && activeId != targetId)
+    if (targetId == activeId)
+        return true;
+
+    if (activeEdited && activeId.isNotEmpty())
         editedMemory[activeId] = captureCurrent();
 
-    // If the user previously edited this preset during this project session, bring those edits back.
+    // If the user previously edited this preset during this project session, bring those edits back
+    // and drop the stored copy (live state now owns those edits and will re-snapshot if stepped away again).
     if (const auto it = editedMemory.find (targetId); it != editedMemory.end())
     {
+        const auto savedEdits = it->second;
+        editedMemory.erase (it);
         juce::String err;
-        if (applyPayload (it->second, err))
+        if (applyPayload (savedEdits, err))
         {
             activeId = targetId;
             activeEdited = true;
             return true;
         }
-        editedMemory.erase (it);
     }
 
     if (const auto* u = findUser (targetId))
@@ -735,6 +740,7 @@ bool Presets::remove (const juce::String& targetId, juce::String& outMessage)
         outMessage = "Could not read \"" + u->name + "\" before deleting.";
         return false;
     }
+    backup.wasActiveEdited = (activeId == targetId && activeEdited);
     if (const auto it = editedMemory.find (targetId); it != editedMemory.end())
     {
         backup.hadEdited = true;
@@ -773,7 +779,7 @@ bool Presets::undoRemove (const ApplyPayloadFn& applyPayload)
         editedMemory[restoredId] = backup.editedBytes;
     refresh();
     if (activeId == restoredId)
-        activeEdited = backup.hadEdited;
+        activeEdited = backup.wasActiveEdited || backup.hadEdited;
     return true;
 }
 

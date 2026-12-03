@@ -75,7 +75,11 @@ std::unique_ptr<juce::AccessibilityHandler> Button::createAccessibilityHandler()
         juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [this]
         {
             if (! inert && onClick)
+            {
+                lastClick = box().getCentre();
+                lastClickWasKey = true;
                 onClick();
+            }
         }));
 }
 
