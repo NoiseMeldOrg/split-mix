@@ -36,13 +36,13 @@ struct Palette
     // over it, and the shade under Output's handle. (Input's shade is its bar's `set` color.)
     juce::Colour meterUnder, meterOver, outFill;
 
-    // A mix bar. top and bottom: the bright part (the sound right now). set: the level you set.
-    // line: the line on top of the level.
-    struct Bar { juce::Colour top, bottom, set, line; };
+    // A mix bar (2026-12-04: drawn like the In and Out bars). under and over: its meter under the
+    // handle (brighter) and over it. set: the shade under the handle, the level you set.
+    struct Bar { juce::Colour under, over, set; };
     std::array<Bar, 3> bar;
 
-    // Screen: a bar's key and track, and the dark gap between its segments.
-    juce::Colour barKey, barTrack, segmentGap;
+    // Screen: a bar's key and track.
+    juce::Colour barKey, barTrack;
 
     // The display across the top.
     struct Display

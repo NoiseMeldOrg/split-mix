@@ -74,9 +74,12 @@ public:
     // Called from the screen's timer. The audio thread only writes four atomics per block.
     std::array<float, 2> takePeaks (bool output) noexcept;
 
-    // For the live part of each mix bar: the loudest sample of each layer since the last call,
-    // before its bar (after Flip, Width and Pan). A switched-off panel's layer is silent.
-    std::array<float, numLayers> takeLayerPeaks() noexcept;
+    // For the meter of each mix bar (2026-12-04): the loudest sample of each layer since the last
+    // call, left and right, as the layer is heard in the mix: after its bar, Mute, Solo, Level
+    // match and Output, and silent while bypassed. With a stereo output it is what the layer's
+    // extra output carries. With a mono output it is the layer's share of the mono sum, and both
+    // values are the same. The audio thread writes six atomics per block.
+    std::array<std::array<float, 2>, numLayers> takeLayerPeaks() noexcept;
 
     // For the display across the top. The audio thread writes the newest samples of four lines
     // into a ring, with no lock: Clean, Amp and Room as each is heard in the mix (after its bar,
@@ -142,7 +145,7 @@ private:
     float roomPower = -1.0f, roomEase = 0.0f;
 
     std::array<std::atomic<float>, 2> inputPeak { 0.0f, 0.0f }, outputPeak { 0.0f, 0.0f };
-    std::array<std::atomic<float>, numLayers> layerPeak { 0.0f, 0.0f, 0.0f };
+    std::array<std::array<std::atomic<float>, 2>, numLayers> layerPeak {};   // [layer][left, right], all 0
 
     // The display's ring: 128 KB, so it lives on the heap (an Engine may sit on a thread's stack).
     // Made once in the constructor, never while sound plays.

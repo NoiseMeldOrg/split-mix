@@ -47,7 +47,7 @@ struct TestHost final : Host
     ~TestHost() override { file.deleteFile(); }
 
     std::array<float, 2> takePeaks (bool output) override { return output ? outPeaks : inPeaks; }
-    std::array<float, 3> takeLayerPeaks() override { return layerPeaks; }
+    LayerPeaks takeLayerPeaks() override { return layerPeaks; }
     double sampleRate() const override { return 48000.0; }
 
     // The display's feed: a sine per layer (the Amp one squared off), and their sum as the output.
@@ -104,7 +104,7 @@ struct TestHost final : Host
     juce::File file;
     LocalSettings settings;
     std::array<float, 2> inPeaks { 0.126f, 0.126f }, outPeaks { 0.126f, 0.126f };   // -18 dB, as in the mockup
-    std::array<float, 3> layerPeaks { 0.0f, 0.0f, 0.0f };
+    LayerPeaks layerPeaks {};   // each layer as heard in the mix: [layer][left, right]
     std::array<float, 3> scope { 0.0f, 0.0f, 0.0f };   // the amplitude of each layer's sine on the display
     juce::uint32 written = 0;
     static constexpr juce::uint32 samplesPerTick = 1600;   // 48 kHz at 30 updates a second
@@ -183,7 +183,7 @@ struct Rig
             // Notes every quarter second, falling away between them.
             const auto env = 0.25f + 0.75f * std::exp (-(float) (i % 8) / 3.0f);
             host.scope = { 0.22f * env, 0.20f * env, 0.10f * env };
-            host.layerPeaks = { 0.42f * env, 0.38f * env, 0.2f * env };
+            host.layerPeaks = {{ { 0.36f * env, 0.33f * env }, { 0.24f * env, 0.22f * env }, { 0.07f * env, 0.08f * env } }};
             host.inPeaks = { 0.4f * env, 0.37f * env };
             host.outPeaks = { 0.45f * env, 0.42f * env };
             soundTick();
@@ -491,44 +491,98 @@ void testBars()
 }
 
 //==============================================================================
-// The bright part of each bar: its layer's sound right now.
+// Each mix bar's meter: how loud its layer is in the mix right now (2026-12-04; before that a
+// bar had a bright part that was a share of its level).
 void testLiveBars()
 {
-    std::cout << "\nThe bright part of the bars\n";
+    std::cout << "\nThe meters of the mix bars\n";
     Rig r;
     auto& bars = r.screen.getBars();
-    const auto live = [&bars] () { return juce::String (bars.getLive (0), 2) + ", " + juce::String (bars.getLive (1), 2) + ", " + juce::String (bars.getLive (2), 2); };
+    const auto all = [&r] (float left, float right) { r.host.layerPeaks = {{ { left, right }, { left, right }, { left, right } }}; };
+    const auto levels = [&bars] () { return juce::String (bars.getLevelDb (0), 1) + ", " + juce::String (bars.getLevelDb (1), 1) + ", " + juce::String (bars.getLevelDb (2), 1) + " dB"; };
 
-    check (bars.getLive (0) <= 0.0f && bars.getLive (1) <= 0.0f && bars.getLive (2) <= 0.0f, "with no sound, no bar has a bright part");
+    check (bars.getLevelDb (0) <= -99.0f && bars.getLevelDb (1) <= -99.0f && bars.getLevelDb (2) <= -99.0f, "with no sound, no bar's meter shows a level");
 
-    r.host.layerPeaks = { 0.25f, 0.25f, 0.25f };   // -12 dB
+    all (0.25f, 0.125f);   // -12 dB left, -18 dB right
     r.screen.tick();
-    check (about (bars.getLive (0), 0.8f, 0.02f) && about (bars.getLive (1), 0.8f, 0.02f) && about (bars.getLive (2), 0.8f, 0.02f),
-           "each layer at -12 dB lights its bar to 80% of its level: " + live());
+    check (about (bars.getLevelDb (0), -12.04f, 0.05f) && about (bars.getLevelDb (1), -12.04f, 0.05f) && about (bars.getLevelDb (2), -12.04f, 0.05f)
+           && about (bars.getPeakLineDb (0), -12.04f, 0.05f) && bars.showsMeter (0) && bars.showsMeter (1) && bars.showsMeter (2),
+           "each bar's meter shows how loud its layer is in the mix, and a line holds the loudest moment: " + levels());
+
+    // The same scale as the In and Out meters.
+    r.host.outPeaks = { 0.25f, 0.125f };
+    r.screen.tick();
+    check (about (r.screen.getMeter (true).getPeakLineDb(), bars.getPeakLineDb (0), 0.01f), "a layer as loud as the output reads the same as the Out meter");
 
     r.set (id::cleanMute, 1.0f);
-    check (bars.getLive (0) <= 0.0f && bars.getLive (1) > 0.5f, "a muted layer has no bright part, the others keep theirs: " + live());
+    check (! bars.showsMeter (0) && bars.showsMeter (1), "a muted layer shows no meter, the others keep theirs");
     r.set (id::cleanMute, 0.0f);
 
     r.set (id::ampSolo, 1.0f);
-    check (bars.getLive (0) <= 0.0f && bars.getLive (1) > 0.5f && bars.getLive (2) <= 0.0f, "with Amp soloed, only Amp is lit: " + live());
+    check (! bars.showsMeter (0) && bars.showsMeter (1) && ! bars.showsMeter (2), "with Amp soloed, only Amp shows its meter");
     r.set (id::ampSolo, 0.0f);
 
     r.set (id::roomOn, 0.0f);
-    check (bars.getLive (2) <= 0.0f && bars.getLive (0) > 0.5f, "a switched-off Room has no bright part: " + live());
+    check (! bars.showsMeter (2) && bars.showsMeter (0), "a switched-off Room shows no meter");
     r.set (id::roomOn, 1.0f);
 
     r.set (id::bypass, 1.0f);
-    check (bars.getLive (0) <= 0.0f && bars.getLive (1) <= 0.0f && bars.getLive (2) <= 0.0f, "while bypassed, no bar is lit: " + live());
+    check (! bars.showsMeter (0) && ! bars.showsMeter (1) && ! bars.showsMeter (2), "while bypassed, no bar shows a meter");
     r.set (id::bypass, 0.0f);
 
-    // It falls like a meter: about 27 dB a second.
-    r.host.layerPeaks = { 0.0f, 0.0f, 0.0f };
+    // It falls like the In and Out meters: about 27 dB a second, and the line holds for 1.4 seconds.
+    all (0.25f, 0.25f);
     r.screen.tick();
-    const auto afterOne = bars.getLive (0);
+    all (0.0f, 0.0f);
+    r.screen.tick();
+    const auto afterOne = bars.getLevelDb (0);
     for (int i = 0; i < 30; ++i)
         r.screen.tick();
-    check (afterOne > 0.7f && bars.getLive (0) < afterOne - 0.3f, "when the sound stops, the bright part falls away over a second: " + live());
+    check (afterOne > -14.0f && bars.getLevelDb (0) < afterOne - 20.0f && about (bars.getPeakLineDb (0), -12.04f, 0.05f),
+           "when the sound stops, the meter falls about 27 dB in a second, and the line still holds the loudest moment: " + levels());
+
+    // A touch still sets a mix bar at once: the handle jumps to the finger (only the look changed).
+    r.tap ({ barX[1], 500.0f });
+    const auto track = bars.bars[1]->track() + bars.bars[1]->getPosition().toFloat();
+    check (about (r.value (id::ampLevel), 100.0f * (1.0f - (500.0f - track.getY()) / track.getHeight()), 0.6f), "a touch on a mix bar's track still sets its level at once: Amp " + juce::String (r.value (id::ampLevel), 1) + "%");
+
+    // A mono output: one column.
+    Rig m;
+    m.host.outChannels = 1;
+    m.host.layerPeaks = {{ { 0.25f, 0.9f }, { 0.25f, 0.9f }, { 0.25f, 0.9f } }};
+    m.screen.tick();
+    check (about (m.screen.getBars().getLevelDb (0), -12.04f, 0.05f), "with a mono output a bar's meter reads one column only: " + juce::String (m.screen.getBars().getLevelDb (0), 1) + " dB");
+
+    // What a mix bar draws: its own color over and under the handle, and never the yellow or the
+    // red of the In and Out meters, even at full level.
+    Rig d;
+    d.host.layerPeaks = {{ { 1.0f, 1.0f }, { 1.0f, 1.0f }, { 1.0f, 1.0f } }};
+    d.screen.tick();
+    const auto picture = d.picture (1.0f);
+    auto& ampBar = *d.screen.getBars().bars[1];
+    const auto& p = ampBar.pal();
+    const auto area = (ampBar.track() + ampBar.getPosition().toFloat()).getSmallestIntegerContainer();
+    int over = 0, under = 0, warning = 0;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+        {
+            const auto c = picture.getPixelAt (x, y).withAlpha (1.0f);
+            over += c == p.bar[ampLayer].over ? 1 : 0;
+            under += c == p.bar[ampLayer].under ? 1 : 0;
+            warning += (c == p.lamp || c == p.solo) ? 1 : 0;
+        }
+    check (over > 200 && under > 200 && warning == 0, "a mix bar's meter is in its own color, brighter under the handle, with no yellow and no red ("
+           + juce::String (under) + " brighter pixels, " + juce::String (over) + " plainer, " + juce::String (warning) + " yellow or red)");
+
+    // A layer that comes back starts from nothing: no old line from before it was muted.
+    Rig q;
+    q.host.layerPeaks = {{ { 0.5f, 0.5f }, { 0.5f, 0.5f }, { 0.5f, 0.5f } }};
+    q.screen.tick();
+    q.set (id::cleanMute, 1.0f);
+    q.host.layerPeaks = {{ { 0.01f, 0.01f }, { 0.01f, 0.01f }, { 0.01f, 0.01f } }};
+    q.set (id::cleanMute, 0.0f);
+    check (about (q.screen.getBars().getPeakLineDb (0), -40.0f, 0.1f) && about (q.screen.getBars().getPeakLineDb (1), -6.02f, 0.05f),
+           "an unmuted layer's line starts again, and the others keep theirs: " + juce::String (q.screen.getBars().getPeakLineDb (0), 1) + " and " + juce::String (q.screen.getBars().getPeakLineDb (1), 1) + " dB");
 }
 
 //==============================================================================

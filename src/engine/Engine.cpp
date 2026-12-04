@@ -304,11 +304,13 @@ std::array<float, 2> Engine::takePeaks (bool output) noexcept
     return { slots[0].exchange (0.0f, std::memory_order_relaxed), slots[1].exchange (0.0f, std::memory_order_relaxed) };
 }
 
-std::array<float, numLayers> Engine::takeLayerPeaks() noexcept
+std::array<std::array<float, 2>, numLayers> Engine::takeLayerPeaks() noexcept
 {
-    return { layerPeak[0].exchange (0.0f, std::memory_order_relaxed),
-             layerPeak[1].exchange (0.0f, std::memory_order_relaxed),
-             layerPeak[2].exchange (0.0f, std::memory_order_relaxed) };
+    std::array<std::array<float, 2>, numLayers> peaks {};
+    for (size_t k = 0; k < (size_t) numLayers; ++k)
+        for (size_t ch = 0; ch < 2; ++ch)
+            peaks[k][ch] = layerPeak[k][ch].exchange (0.0f, std::memory_order_relaxed);
+    return peaks;
 }
 
 juce::uint32 Engine::readScope (const std::array<float*, scopeLines>& dest, int count) const noexcept
@@ -525,8 +527,6 @@ void Engine::processChunk (const float* const* in, float* const* out,
     for (int k = 0; k < numLayers; ++k)
     {
         shapeLayer (*layers[(size_t) k], k, n, params);
-        // The live part of the bar: the layer's own level, before its bar.
-        notePeak (layerPeak[(size_t) k], juce::jmax (layers[(size_t) k]->getMagnitude (0, 0, n), layers[(size_t) k]->getMagnitude (1, 0, n)));
     }
 
     // 6. The amp's expected gain for each sample, from Drive (with the amp's own Drive ramp)
@@ -610,6 +610,7 @@ void Engine::processChunk (const float* const* in, float* const* out,
     const auto* dryL = dry.getReadPointer (0);
     const auto* dryR = dry.getReadPointer (1);
     float peakL = 0.0f, peakR = 0.0f;
+    std::array<std::array<float, 2>, numLayers> heardPeak {};   // each layer as heard, for its bar's meter
     const auto written = scopeWritten.load (std::memory_order_relaxed);
     for (int i = 0; i < n; ++i)
     {
@@ -641,17 +642,36 @@ void Engine::processChunk (const float* const* in, float* const* out,
 
         for (int k = 0; k < numLayers; ++k)
         {
+            // What this layer adds to the mix: its bar's meter shows it, and its extra output carries it.
+            const auto heardL = (1.0f - m) * align * layers[(size_t) k]->getSample (0, i);
+            const auto heardR = (1.0f - m) * align * layers[(size_t) k]->getSample (1, i);
+            auto& loudest = heardPeak[(size_t) k];
+            if (numOut == 1)
+            {
+                loudest[0] = juce::jmax (loudest[0], std::abs (0.5f * (heardL + heardR)));
+            }
+            else
+            {
+                loudest[0] = juce::jmax (loudest[0], std::abs (heardL));
+                loudest[1] = juce::jmax (loudest[1], std::abs (heardR));
+            }
+
             if (extra[(size_t) k] == nullptr)
                 continue;
-            extra[(size_t) k][0][offset + i] = (1.0f - m) * align * layers[(size_t) k]->getSample (0, i);
-            extra[(size_t) k][1][offset + i] = (1.0f - m) * align * layers[(size_t) k]->getSample (1, i);
+            extra[(size_t) k][0][offset + i] = heardL;
+            extra[(size_t) k][1][offset + i] = heardR;
         }
     }
 
     scopeWritten.store (written + (juce::uint32) n, std::memory_order_release);
 
-    // The Out meter shows what leaves the plugin.
+    // The Out meter shows what leaves the plugin. Each mix bar's meter shows its layer in it.
     notePeak (outputPeak[0], peakL);
     notePeak (outputPeak[1], numOut == 1 ? peakL : peakR);
+    for (size_t k = 0; k < (size_t) numLayers; ++k)
+    {
+        notePeak (layerPeak[k][0], heardPeak[k][0]);
+        notePeak (layerPeak[k][1], numOut == 1 ? heardPeak[k][0] : heardPeak[k][1]);
+    }
 }
 } // namespace splitmix

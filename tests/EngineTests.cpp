@@ -721,10 +721,14 @@ void testLayerPeaksAndScope()
     const auto out = run (e, in, p);
 
     const auto peaks = e.takeLayerPeaks();
-    check (peaks[0] > 0.01f && peaks[1] > 0.001f && peaks[2] > 0.0001f, "each layer reports its level for its bar ("
-           + juce::String (peaks[0], 3) + ", " + juce::String (peaks[1], 3) + ", " + juce::String (peaks[2], 4) + ")");
+    check (peaks[0][0] > 0.01f && peaks[0][1] > 0.01f && peaks[1][0] > 0.001f && peaks[1][1] > 0.001f && peaks[2][0] > 0.0001f && peaks[2][1] > 0.0001f,
+           "each layer reports its level in the mix, left and right, for its bar's meter ("
+           + juce::String (peaks[0][0], 3) + ", " + juce::String (peaks[1][0], 3) + ", " + juce::String (peaks[2][0], 4) + ")");
     const auto again = e.takeLayerPeaks();
-    check (juce::exactlyEqual (again[0], 0.0f) && juce::exactlyEqual (again[1], 0.0f) && juce::exactlyEqual (again[2], 0.0f), "a layer's level starts again from 0 once it is taken");
+    bool allZero = true;
+    for (const auto& layer : again)
+        allZero = allZero && juce::exactlyEqual (layer[0], 0.0f) && juce::exactlyEqual (layer[1], 0.0f);
+    check (allZero, "a layer's level starts again from 0 once it is taken");
 
     const int count = 1024;
     std::array<std::vector<float>, Engine::scopeLines> lines;
@@ -749,7 +753,70 @@ void testLayerPeaksAndScope()
     run (e, pinkNoise ((int) (rate * 0.2), -18.0f, 3), p);
     e.takeLayerPeaks();
     run (e, pinkNoise ((int) (rate * 0.1), -18.0f, 4), p);
-    check (juce::exactlyEqual (e.takeLayerPeaks()[1], 0.0f), "a switched-off amp shows no level on its bar");
+    check (juce::exactlyEqual (e.takeLayerPeaks()[1][0], 0.0f), "a switched-off amp shows no level on its bar");
+
+    // A bar's meter shows its layer as it is heard in the mix: after its bar, Mute, Solo, Level
+    // match and Output, on the scale of the Out meter.
+    {
+        Engine c;
+        auto q = onlyClean();
+        q.outputDb = -6.0f;
+        c.prepare (rate, 2, 2, q);
+        run (c, pinkNoise ((int) (rate * 0.3), -18.0f, 5), q);
+        c.takeLayerPeaks();
+        c.takePeaks (true);
+        run (c, pinkNoise ((int) (rate * 0.3), -18.0f, 6), q);
+        const auto layer = c.takeLayerPeaks();
+        const auto outPeaks = c.takePeaks (true);
+        check (std::abs (layer[0][0] - outPeaks[0]) < 1.0e-6f && std::abs (layer[0][1] - outPeaks[1]) < 1.0e-6f && juce::exactlyEqual (layer[1][0], 0.0f),
+               "with only Clean in the mix, the Clean bar's meter reads what the Out meter reads, left and right ("
+               + juce::String (layer[0][0], 4) + " and " + juce::String (outPeaks[0], 4) + ")");
+
+        q.level[0] = 0.5f;
+        run (c, pinkNoise ((int) (rate * 0.2), -18.0f, 7), q);
+        c.takeLayerPeaks();
+        const auto sameNoise = pinkNoise ((int) (rate * 0.3), -18.0f, 6);
+        run (c, sameNoise, q);
+        const auto half = c.takeLayerPeaks();
+        check (std::abs (half[0][0] - 0.5f * layer[0][0]) < 0.02f * layer[0][0], "a bar at 50% halves its meter's level: " + juce::String (half[0][0] / layer[0][0], 3));
+
+        q.mute[0] = true;
+        run (c, pinkNoise ((int) (rate * 0.2), -18.0f, 8), q);
+        c.takeLayerPeaks();
+        run (c, pinkNoise ((int) (rate * 0.1), -18.0f, 9), q);
+        check (juce::exactlyEqual (c.takeLayerPeaks()[0][0], 0.0f), "a muted layer shows no level on its bar");
+
+        q.mute[0] = false;
+        q.bypass = true;
+        run (c, pinkNoise ((int) (rate * 0.2), -18.0f, 10), q);
+        c.takeLayerPeaks();
+        run (c, pinkNoise ((int) (rate * 0.1), -18.0f, 11), q);
+        const auto bypassed = c.takeLayerPeaks();
+        check (juce::exactlyEqual (bypassed[0][0], 0.0f) && juce::exactlyEqual (bypassed[0][1], 0.0f), "while bypassed, no bar shows a level");
+    }
+    {
+        // A mono output: one column, so both values are the same.
+        Engine m;
+        EngineParams q;
+        m.prepare (rate, 1, 1, q);
+        run (m, pinkNoise ((int) (rate * 0.3), -18.0f, 12), q, 512, false, [] (int, EngineParams&) {}, 1);
+        const auto mono = m.takeLayerPeaks();
+        check (mono[0][0] > 0.01f && juce::exactlyEqual (mono[0][0], mono[0][1]) && juce::exactlyEqual (mono[1][0], mono[1][1]),
+               "with a mono output a layer reports one level for both columns");
+
+        // That level is the layer's share of the mono sum: with only Room in the mix, what goes out.
+        EngineParams onlyRoom;
+        onlyRoom.level = { 0.0f, 0.0f, 1.0f };
+        onlyRoom.levelMatch = false;
+        run (m, pinkNoise ((int) (rate * 0.3), -18.0f, 13), onlyRoom, 512, false, [] (int, EngineParams&) {}, 1);
+        m.takeLayerPeaks();
+        m.takePeaks (true);
+        run (m, pinkNoise ((int) (rate * 0.3), -18.0f, 14), onlyRoom, 512, false, [] (int, EngineParams&) {}, 1);
+        const auto room = m.takeLayerPeaks();
+        const auto outPeaks = m.takePeaks (true);
+        check (room[2][0] > 0.001f && std::abs (room[2][0] - outPeaks[0]) < 1.0e-6f,
+               "and that level is the layer's share of the mono sound that goes out (" + juce::String (room[2][0], 4) + " and " + juce::String (outPeaks[0], 4) + ")");
+    }
 }
 
 // Room stretch: 200% doubles the ring and lowers it; 50% halves it; 12 s cap holds.

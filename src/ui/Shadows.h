@@ -83,7 +83,7 @@ namespace box
     // A near-black screen set into the body: the display, and the Mix panel in the Screen style.
     void darkScreen (juce::Graphics&, ShadowCache&, const Palette& outer, juce::Colour fill, juce::Colour edge, juce::Rectangle<float>, float radius);
 
-    // A soft glow of one color around a shape (a lit knob, the bright part of a bar, a clip light).
+    // A soft glow of one color around a shape (a lit knob, a clip light).
     void glow (juce::Graphics&, ShadowCache&, juce::Rectangle<float>, float radius, float blur, juce::Colour);
 }
 } // namespace splitmix::ui

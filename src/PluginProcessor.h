@@ -144,8 +144,8 @@ public:
 
     // For the meters on the screen: the loudest sample of each channel since the last call.
     std::array<float, 2> takePeaks (bool output) noexcept { return engine.takePeaks (output); }
-    // For the bright part of the mix bars, and the display across the top (phase 3b).
-    std::array<float, 3> takeLayerPeaks() noexcept { return engine.takeLayerPeaks(); }
+    // For the meters of the mix bars, and the display across the top (phase 3b).
+    std::array<std::array<float, 2>, 3> takeLayerPeaks() noexcept { return engine.takeLayerPeaks(); }
     juce::uint32 readScope (const std::array<float*, 4>& dest, int count) const noexcept { return engine.readScope (dest, count); }
     double getScopeRate() const noexcept { return engine.getSampleRate(); }
 

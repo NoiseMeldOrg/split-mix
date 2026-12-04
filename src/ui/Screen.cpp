@@ -936,7 +936,7 @@ void Screen::tick()
         toast (m);
 
     bars.refresh();
-    bars.setLive (hostRef.takeLayerPeaks());
+    bars.setLevels (hostRef.takeLayerPeaks(), hostRef.numChannels (true));
 
     // The display, and the logo's waves: each goes from 45% to 100% as its layer is heard louder
     // in the mix.

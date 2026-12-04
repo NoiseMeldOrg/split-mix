@@ -30,7 +30,7 @@ public:
 private:
     // What the screen needs from the plugin and from this computer.
     std::array<float, 2> takePeaks (bool output) override;
-    std::array<float, 3> takeLayerPeaks() override;
+    splitmix::ui::LayerPeaks takeLayerPeaks() override;
     juce::uint32 readScope (const std::array<float*, 4>& dest, int count) override;
     double sampleRate() const override;
     int numChannels (bool output) const override;

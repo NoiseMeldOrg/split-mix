@@ -74,56 +74,30 @@ void MixBar::paint (juce::Graphics& g)
             g.fillRect (juce::Rectangle<float> (t.getRight() - 10.0f, t.getBottom() - (float) q * 0.25f * t.getHeight(), 10.0f, 2.0f));
 
         const auto h = (look == Look::off ? juce::jmax (v, 0.04f) : v) * t.getHeight();
-        const auto fill = t.withTop (t.getBottom() - h);
+        const auto handleY = t.getBottom() - h;
 
         if (look == Look::off)
         {
-            // Switched off: no fill, only a dashed outline at the level.
+            // Switched off: no shade, no meter and no handle, only a dashed outline at the level.
             juce::Path outline, dashes;
-            outline.addRoundedRectangle (fill.reduced (1.0f), 13.0f);
+            outline.addRoundedRectangle (t.withTop (handleY).reduced (1.0f), 13.0f);
             const float lengths[] { 4.0f, 4.0f };
             juce::PathStrokeType (2.0f).createDashedStroke (dashes, outline, lengths, 2);
             g.setColour (p.offline);
             g.fillPath (dashes);
         }
-        else if (h > 0.0f)
+        else
         {
-            // The pale part: the level you set. Gray while the layer is silent in the mix.
+            // The shade under the handle: the level you set. Gray while the layer is silent in the mix.
             g.setColour (look == Look::muted ? p.muteFill : colours.set);
-            g.fillRoundedRectangle (fill, 14.0f);
+            g.fillRect (t.withTop (handleY));
 
-            juce::Path fillShape;
-            fillShape.addRoundedRectangle (fill, 14.0f);
-            juce::Graphics::ScopedSaveState inFill (g);
-            g.reduceClipRegion (fillShape);
+            // The meter: how loud the layer is in the mix right now, in its own color. No yellow
+            // and no red: one layer alone does not clip.
+            if (look == Look::playing)
+                drawBarMeter (g, p, t, levels, handleY, colours.under, colours.over, false);
 
-            // The bright part: the layer's sound right now, as a share of the level.
-            const auto lit = fill.withTop (fill.getBottom() - juce::jlimit (0.0f, 1.0f, live) * fill.getHeight());
-            if (look == Look::playing && lit.getHeight() > 0.5f)
-            {
-                if (p.screen())
-                {
-                    // It glows into the pale part above it, 14 points: a plain fade. (A blurred
-                    // picture would be a new one for every height, 30 times a second.)
-                    const juce::Rectangle<float> halo (lit.getX(), lit.getY() - 14.0f, lit.getWidth(), 14.0f);
-                    g.setGradientFill ({ colours.bottom.withAlpha (0.55f), halo.getX(), halo.getBottom(),
-                                         colours.bottom.withAlpha (0.0f), halo.getX(), halo.getY(), false });
-                    g.fillRect (halo);
-                }
-                g.setGradientFill ({ colours.bottom, lit.getX(), lit.getBottom(), colours.top, lit.getX(), lit.getY(), false });
-                g.fillRect (lit);
-            }
-
-            // The Screen style's bar is in pieces, like a row of lamps: 6 lit, 2 dark.
-            if (p.screen())
-            {
-                g.setColour (p.segmentGap);
-                for (auto y = fill.getBottom() - 8.0f; y > fill.getY() - 2.0f; y -= 8.0f)
-                    g.fillRect (fill.getX(), y, fill.getWidth(), 2.0f);
-            }
-
-            g.setColour (colours.line);
-            g.fillRoundedRectangle ({ fill.getX() + 10.0f, fill.getY() + 6.0f, fill.getWidth() - 20.0f, 3.0f }, 1.5f);
+            drawBarHandle (g, p, t, handleY);
         }
     }
 
@@ -328,26 +302,25 @@ void MixBars::refresh()
     }
 }
 
-void MixBars::setLive (std::array<float, 3> peaks)
+void MixBars::setLevels (const LayerPeaks& peaks, int numChannels)
 {
     auto& params = ui.params();
     for (int k = 0; k < 3; ++k)
     {
         const auto i = (size_t) k;
-        // Like a meter: up at once, down about 27 dB a second.
-        const auto now = juce::Decibels::gainToDecibels (peaks[i], -100.0f);
-        liveDb[i] = juce::jmax (now, liveDb[i] - 0.9f, -100.0f);
-
-        // Nothing while the layer is silent in the mix: muted, soloed out, off or bypassed.
+        // Nothing while the layer is silent in the mix: muted, soloed out, off or bypassed. (The
+        // engine reports silence then; this keeps the screen right at once, before the next block.)
         const bool heard = params.panelOn (k) && params.audible (k) && ! params.bypass.on();
-        const auto v = heard ? juce::jlimit (0.0f, 1.0f, (liveDb[i] + 60.0f) / 60.0f) : 0.0f;
-
         auto& bar = *bars[i];
-        if (std::abs (v - bar.live) > 0.004f)
+        if (! heard)
         {
-            bar.live = v;
-            bar.repaint (bar.track().expanded (16.0f).getSmallestIntegerContainer());   // the track, and the glow
+            // No meter is drawn now (refresh() repaints the bar when its look changes). A layer
+            // that comes back starts from nothing: no old line from before it was silenced.
+            bar.levels = {};
+            continue;
         }
+        if (bar.levels.push (peaks[i][0], peaks[i][1], numChannels))
+            bar.repaint (bar.track().getSmallestIntegerContainer());
     }
 }
 

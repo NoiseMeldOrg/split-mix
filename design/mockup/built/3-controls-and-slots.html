@@ -17,11 +17,11 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
   --amp:#DF5F2F; --room:#2F5FDF; --room-line:#2F5FDF; --clean:#0E9470; --solo:#FFD42A;
   /* the In and Out meters: brighter under the fader's handle, plainer over it */
   --mt-under:#17B88A; --mt-over:#0E9470; --out-fill:#E9EBF0;
-  /* bar fills. a and b: the top and the bottom of the live part (the sound right now).
-     m: the level you set. top: the line on top of the level. mute: a muted or bypassed bar. */
-  --clean-a:#63C6AA; --clean-b:#0E9470; --clean-m:#A9D9CB; --clean-top:#0E9470;
-  --amp-a:#EB9877;   --amp-b:#DF5F2F;   --amp-m:#EDB9A3;   --amp-top:#DF5F2F;
-  --room-a:#7C99EA;  --room-b:#2F5FDF;  --room-m:#AFC0F1;  --room-top:#2F5FDF;
+  /* A mix bar, in each layer's color. u and o: its meter under the handle (brighter) and over it.
+     m: the shade under the handle, the level you set. mute: a muted or bypassed bar. */
+  --clean-u:#17B88A; --clean-o:#0E9470; --clean-m:#A9D9CB;
+  --amp-u:#F0703E;   --amp-o:#C4501F;   --amp-m:#EDB9A3;
+  --room-u:#4F7BF0;  --room-o:#2548B5;  --room-m:#AFC0F1;
   --mute-fill:#CBCED5;
 }
 .th-dark{
@@ -33,9 +33,9 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
   --red:#FF7A7F; --lamp:#E5484D;
   --amp:#DF5F2F; --room:#2F5FDF; --room-line:#5C83F2; --clean:#2CCB98; --solo:#FFD42A;
   --mt-under:#2CCB98; --mt-over:#17795F; --out-fill:#3A3C44;
-  --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
-  --amp-a:#A14B29;   --amp-b:#DF5F2F;   --amp-m:#6B3824;   --amp-top:#FFFFFF;
-  --room-a:#4161BE;  --room-b:#5C83F2;  --room-m:#33457D;  --room-top:#FFFFFF;
+  --clean-u:#2CCB98; --clean-o:#17795F; --clean-m:#1F4C40;
+  --amp-u:#DF5F2F;   --amp-o:#A14B29;   --amp-m:#6B3824;
+  --room-u:#5C83F2;  --room-o:#4161BE;  --room-m:#33457D;
   --mute-fill:#3A3C44;
 }
 
@@ -123,7 +123,7 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 
 /* In and Out: one bar each, then the name, then the meter's held peak (2026-12-04; it was a slim fader beside a meter).
    The meter fills the track. The fader is a handle across it. Under the handle the track is filled and the meter is
-   brighter, as under the line of a mix bar. A tap on the bar clears its clip light. */
+   brighter, as on every bar. A tap on the bar clears its clip light. */
 .io{ display:flex; flex-direction:column; align-items:center; }
 .io h3{ align-self:flex-start; line-height:32px; margin-bottom:6px; }
 .iorow{ flex:1; min-height:0; width:100%; display:flex; justify-content:center; }
@@ -140,19 +140,20 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .fad[data-k="output"] .fill{ background:var(--out-fill); }
 /* The meter: one column for a mono sound, two for stereo. Green, then yellow from -12 dB, then red from -3 dB, on the
    scale of -60 to +6 dB. `.lit` is the whole lit part. `.lit.u` lies on top of it: the brighter part under the handle. */
-.ft .pair{ position:absolute; inset:0; display:flex; gap:3px; }
-.ft .groove{ flex:1; position:relative; }
-.ft .lit{ position:absolute; inset:0;
+.ft .pair, .bt .pair{ position:absolute; inset:0; display:flex; gap:3px; }
+.ft .groove, .bt .groove{ flex:1; position:relative; }
+.ft .lit, .bt .lit{ position:absolute; inset:0; }
+.ft .lit{
   background:linear-gradient(to top, var(--mt-over) 0, var(--mt-over) 72.7%, var(--solo) 72.7%, var(--solo) 86.4%, var(--lamp) 86.4%); }
 .ft .lit.u{ background:linear-gradient(to top, var(--mt-under) 0, var(--mt-under) 72.7%, var(--solo) 72.7%, var(--solo) 86.4%, var(--lamp) 86.4%); }
 /* The line that holds the loudest moment: 1.4 seconds, then it falls 30 dB a second. Red in the red zone. */
-.ft .groove .pk{ position:absolute; left:0; right:0; height:2px; background:var(--ink); z-index:2; display:none; }
+.ft .groove .pk, .bt .groove .pk{ position:absolute; left:0; right:0; height:2px; background:var(--ink); z-index:2; display:none; }
 .ft .groove .pk[data-z="r"]{ background:var(--lamp); }
 /* A mark at 0 dB */
 .ft .zero{ position:absolute; left:0; width:6px; height:2px; background:var(--tick); z-index:3; }
 /* The handle: the fader's place. It never jumps to a touch. */
-.ft .cap{ position:absolute; left:0; right:0; height:10px; border-radius:5px; background:var(--ink); z-index:4; box-shadow:0 2px 0 rgba(0,0,0,.3); }
-.ft .cap::after{ content:''; position:absolute; left:28%; right:28%; top:4.5px; height:1px; background:var(--bg); opacity:.8; }
+.ft .cap, .bt .cap{ position:absolute; left:0; right:0; height:10px; border-radius:5px; background:var(--ink); z-index:4; box-shadow:0 2px 0 rgba(0,0,0,.3); }
+.ft .cap::after, .bt .cap::after{ content:''; position:absolute; left:28%; right:28%; top:4.5px; height:1px; background:var(--bg); opacity:.8; }
 /* Only the track takes a touch, plus 12 above it and a little to each side. */
 .ft .hit{ position:absolute; left:-4px; right:-4px; top:50px; bottom:-4px; cursor:ns-resize; touch-action:none; z-index:5; }
 .ft .bub{ top:44px; }
@@ -225,17 +226,18 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
   background:repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 2px), var(--tick) calc(25% - 2px), var(--tick) 25%) right 0 top 0 / 10px 100% no-repeat; }
 /* Only this zone takes touches: the track, plus 12 above and below it. The name, the number and the icon do nothing. */
 .bt .hit{ position:absolute; left:0; right:0; top:62px; bottom:0; cursor:ns-resize; touch-action:none; z-index:2; border-radius:0 0 24px 24px; }
-.bt .fill{ position:absolute; left:0; right:0; bottom:0; border-radius:14px; box-sizing:border-box; transition:height .06s linear; overflow:hidden; }
-.bt .fill::after{ content:''; position:absolute; left:10px; right:10px; top:6px; height:3px; border-radius:2px; z-index:3; }
-/* The pale part is the level you set. The bright part is the sound of that layer right now, as a share of the level. */
-.barc[data-k="clean"] .fill{ background:var(--clean-m); } .barc[data-k="clean"] .fill::after{ background:var(--clean-top); }
-.barc[data-k="amp"] .fill{ background:var(--amp-m); }     .barc[data-k="amp"] .fill::after{ background:var(--amp-top); }
-.barc[data-k="room"] .fill{ background:var(--room-m); }   .barc[data-k="room"] .fill::after{ background:var(--room-top); }
-.bt .fill .live{ position:absolute; left:0; right:0; bottom:0; height:0; display:block; }
-.bt .fill .seg{ display:none; }
-.barc[data-k="clean"] .live{ background:linear-gradient(to top, var(--clean-b), var(--clean-a)); }
-.barc[data-k="amp"] .live{ background:linear-gradient(to top, var(--amp-b), var(--amp-a)); }
-.barc[data-k="room"] .live{ background:linear-gradient(to top, var(--room-b), var(--room-a)); }
+/* A mix bar is drawn like the In and Out bars (2026-12-04). The shade under the handle is the level you set. */
+.bt .fill{ position:absolute; left:0; right:0; bottom:0; box-sizing:border-box; transition:height .06s linear; }
+.barc[data-k="clean"] .fill{ background:var(--clean-m); }
+.barc[data-k="amp"] .fill{ background:var(--amp-m); }
+.barc[data-k="room"] .fill{ background:var(--room-m); }
+/* Its meter: how loud the layer is in the mix right now, in the layer's color, on the scale of the In and Out meters
+   (-60 to +6 dB). Brighter under the handle, plainer over it. No yellow and no red: one layer alone does not clip. */
+.barc[data-k="clean"] .lit{ background:var(--clean-o); } .barc[data-k="clean"] .lit.u{ background:var(--clean-u); }
+.barc[data-k="amp"] .lit{ background:var(--amp-o); }     .barc[data-k="amp"] .lit.u{ background:var(--amp-u); }
+.barc[data-k="room"] .lit{ background:var(--room-o); }   .barc[data-k="room"] .lit.u{ background:var(--room-u); }
+/* 4 between a mix bar's two columns, so each is 34 wide and its edges sit on whole pixels (the track is 72 wide). */
+.bt .pair{ gap:4px; }
 .bt .ic{ position:absolute; top:10px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
 .bt .ic svg{ width:52px; height:52px; overflow:visible; }
 .bt .bub{ top:-6px; }
@@ -244,15 +246,15 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .barc .lab .lbn{ display:block; flex:0 1 auto; min-width:0; max-width:80px; font-weight:inherit; line-height:inherit; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .barc .lab svg{ width:10px; height:10px; color:var(--muted); }
 .barc .lab{ width:98px; height:44px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; }
-/* Muted, silenced by another layer's Solo, or bypassed: gray at the same height, with no live part. The top line stays.
+/* Muted, silenced by another layer's Solo, or bypassed: the shade is gray, and there is no meter. The handle stays.
    The icon is the gray of the value under the bar (2026-12-04). It was a dark tint of the layer's color, which
    could hardly be seen on the Mix screen. */
 .barc.muted .fill{ background:var(--mute-fill)!important; }
-.barc.muted .fill .live{ display:none; }
+.barc.muted .pair{ display:none; }
 .barc.muted .bt .ic{ --clean:var(--muted); --amp:var(--muted); --room-line:var(--muted); }
 /* The amp or the room is switched off: no fill, only a dashed outline at the level. */
-.barc.poff .fill{ background:none!important; border:2px dashed var(--offline); }
-.barc.poff .fill::after, .barc.poff .fill .live, .barc.poff .fill .seg{ display:none; }
+.barc.poff .fill{ background:none!important; border:2px dashed var(--offline); border-radius:14px; }
+.barc.poff .pair, .barc.poff .cap{ display:none; }
 .barc.poff .bt .ic{ --amp:var(--dimc); --room-line:var(--dimc); }
 .barc.poff .lab small{ color:var(--ink); font-weight:600; }
 /* M and S sit close together under their bar, so a pair reads as one, apart from the next bar's pair. */
@@ -352,9 +354,9 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .st-screen .mix{ --bg:#0A0B0E; --tile:#1C1D22; --well:#050608; --edge:#000000; --edge-hi:#26282E; --lip:#000000;
   --scr-edge:#000000; --bar-key:#131418; --bar-track:#050608;
   --ink:#E7E8ED; --muted:#8A8D98; --dimc:#4B4D56; --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.3); --offline:rgba(255,255,255,.36);
-  --clean:#2CCB98; --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
-  --amp-a:#A14B29; --amp-b:#DF5F2F; --amp-m:#6B3824; --amp-top:#FFFFFF;
-  --room-line:#5C83F2; --room-a:#4161BE; --room-b:#5C83F2; --room-m:#33457D; --room-top:#FFFFFF; --mute-fill:#2B2D33;
+  --clean:#2CCB98; --clean-u:#2CCB98; --clean-o:#17795F; --clean-m:#1F4C40;
+  --amp-u:#DF5F2F; --amp-o:#A14B29; --amp-m:#6B3824;
+  --room-line:#5C83F2; --room-u:#5C83F2; --room-o:#4161BE; --room-m:#33457D; --mute-fill:#2B2D33;
   background:var(--bg); color:var(--ink); }
 /* In the light theme the screen is charcoal, not near-black (Michael, 2026-12-02: the black was too much). */
 .st-screen.th-light .mix{ --bg:#2B2E36; --tile:#383B44; --well:#20232A; --edge:#1B1D22; --edge-hi:#454852; --lip:#1B1D22;
@@ -363,13 +365,8 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .st-screen.th-light{ --outer-hi:#F7F8FA; } .st-screen.th-dark{ --outer-hi:#2B2D34; }
 .st-screen .bt{ background:var(--bar-key)!important; box-shadow:inset 0 0 0 1px var(--scr-edge); }
 .st-screen .bt .track{ background:var(--bar-track); box-shadow:inset 0 0 0 1px var(--scr-edge); }
-.st-screen .barc[data-k="clean"] .live{ box-shadow:0 0 14px var(--clean-b); }
-.st-screen .barc[data-k="amp"] .live{ box-shadow:0 0 14px var(--amp-b); }
-.st-screen .barc[data-k="room"] .live{ box-shadow:0 0 14px var(--room-b); }
-.st-screen .bt .fill .seg{ display:block; position:absolute; inset:0; z-index:2;
-  background:repeating-linear-gradient(to top, transparent 0, transparent 6px, var(--bar-track) 6px, var(--bar-track) 8px); }
-/* The In and Out meters in pieces, like a row of small lamps */
-.st-screen .ft .lit{ -webkit-mask-image:repeating-linear-gradient(to top, #000 0, #000 5px, transparent 5px, transparent 7px);
+/* Every bar's meter is in pieces, like a row of small lamps: 5 lit, 2 that show what is behind */
+.st-screen .ft .lit, .st-screen .bt .lit{ -webkit-mask-image:repeating-linear-gradient(to top, #000 0, #000 5px, transparent 5px, transparent 7px);
   mask-image:repeating-linear-gradient(to top, #000 0, #000 5px, transparent 5px, transparent 7px); }
 /* Values in small dark windows, in the layer's color */
 .st-screen .ctl .lab small, .st-screen .barc .lab small, .st-screen .iolab small, .st-screen .io .read{
@@ -646,9 +643,9 @@ const H={
   rfilt:'Filter. Turn it up to cut the lows of the room, or down to cut its highs. The middle is off.',
   feed:'What the room hears. It hears the amp before the Amp bar (pre-fader). Tap to add the clean sound.',
   match:'Level match keeps the mix as loud as the input while you move the bars, the amp and the room. The number shows what it adds. Switch it off, and Output takes over that gain, so the level does not jump. Switch it on, and Output gives it back.',
-  bar_clean:'How much clean synth is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
-  bar_amp:'How much amp is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
-  bar_room:'How much room is in the mix. The pale part is the level you set, and the bright part is the sound right now. Touch to set. Slide sideways across the bars to set all three.',
+  bar_clean:'How much clean synth is in the mix. The handle is the level you set. The glow is how loud this layer is in the mix right now: it is brighter under the handle, and a line holds the loudest moment. Touch to set. Slide sideways across the bars to set all three.',
+  bar_amp:'How much amp is in the mix. The handle is the level you set. The glow is how loud this layer is in the mix right now: it is brighter under the handle, and a line holds the loudest moment. Touch to set. Slide sideways across the bars to set all three.',
+  bar_room:'How much room is in the mix. The handle is the level you set. The glow is how loud this layer is in the mix right now: it is brighter under the handle, and a line holds the loudest moment. Touch to set. Slide sideways across the bars to set all three.',
   mute:'M is Mute. It takes this layer out of the mix. The layer keeps running, so the room still hears a muted amp.',
   solo:'S is Solo. It plays only this layer, at its real level in the mix. You can solo more than one.',
   lab:'Tap for exact steps, pan, width, reset and MIDI learn for this layer.'
@@ -702,7 +699,7 @@ function paintUnit(u,S){const k=u.dataset.s, s=S.slots[k], ok=s.state==='loaded'
 }
 
 /* ---------- A made-up sound ----------
-   No audio plays in these pages. This stand-in drives the meters, the live part of the bars,
+   No audio plays in these pages. This stand-in drives the meters of the five bars,
    the logo's waves and the display, so the look can be judged while "sound" moves. */
 const PAT=[1,0,0,.6,0,0,.8,0,.9,0,0,.5,0,.7,0,0,1,0,.6,0,0,.8,0,0,.9,0,0,0,0,0,0,0], STEP=0.15;
 function env(t){ const n=Math.floor(t/STEP); let v=0;
@@ -717,8 +714,10 @@ const rw=(p,t)=>0.5*cw(p-0.11-0.03*Math.sin(t*0.7),t-0.2)+0.33*cw(p-0.29+0.04*Ma
 const fCut=v=>fSide(v)?0.55*fAmt(v):0;
 
 function newSound(){ return {er:0,pIn:0.02,pFull:0.02,g:1,lc:0,la:0,lr:0,k:3,
-  m:{in:[-90,-90],out:[-90,-90]},pk:{in:[-90,-90],out:[-90,-90]},pt:{in:[0,0],out:[0,0]},
-  live:{clean:0,amp:0,room:0},hist:[]}; }
+  /* the meters of the five bars: the level now, the held peak, and when it was reached */
+  m:{in:[-90,-90],out:[-90,-90],clean:[-90,-90],amp:[-90,-90],room:[-90,-90]},
+  pk:{in:[-90,-90],out:[-90,-90],clean:[-90,-90],amp:[-90,-90],room:[-90,-90]},
+  pt:{in:[0,0],out:[0,0],clean:[0,0],amp:[0,0],room:[0,0]},hist:[]}; }
 
 function tickSound(S,st,t,dt){
   const on=k=>k==='clean'||(S.slots[k].on&&S.slots[k].state==='loaded');
@@ -746,9 +745,12 @@ function tickSound(S,st,t,dt){
   for(let i=0;i<2;i++){
     st.m.in[i]=fall(st.m.in[i],dbOf(e)-(i?0.9:0)); st.m.out[i]=fall(st.m.out[i],dbOf(o)-(i?0.7:0));
     hold('in',i); hold('out',i); }
-  /* Each bar's live part: the layer's own level, before its bar. Nothing while it is silent in the mix. */
-  const lv={clean:e/(0.42*Math.max(inG,.05)), amp:ea/0.45, room:st.er/0.36};
-  KEYS.forEach(k=>{ const x=S.bypass||!aud(k)?0:clamp(lv[k]); st.live[k]+=(x-st.live[k])*Math.min(1,dt/(x>st.live[k]?0.02:0.12)); });
+  /* Each mix bar's meter: how loud its layer is in the mix right now, after its bar, Mute, Solo, Level match and
+     Output. Nothing while the layer is silent in the mix. */
+  [['clean',st.lc],['amp',st.la],['room',st.lr]].forEach(([k,l])=>{
+    /* A layer that comes back starts from nothing: no old line from before it was silenced. */
+    if(S.bypass||!aud(k)){ st.m[k]=[-90,-90]; st.pk[k]=[-90,-90]; return; }
+    for(let i=0;i<2;i++){ st.m[k][i]=fall(st.m[k][i],dbOf(l)-(i?0.8:0)); hold(k,i); } });
   st.hist.push({c:st.lc,a:st.la,r:st.lr,j:0.8+0.2*Math.sin(t*37.1)}); if(st.hist.length>520) st.hist.shift();
 }
 /* A still page shows nine seconds of made-up sound, always the same nine. */
@@ -788,8 +790,9 @@ function drawHist(snd){
 
 function showSound(root,S,snd){
   const st=snd.st;
-  /* Meters: green, yellow from -12 dB, red from -3 dB, on a scale of -60 to +6 dB. */
-  ['in','out'].forEach(key=>{ const box=root.querySelector('.io.'+key), cap=S[key==='in'?'input':'output']*100; let top=-90;
+  /* The meter of each of the five bars, on a scale of -60 to +6 dB. `cap` is the place of the bar's handle, 0 to 100.
+     Returns the loudest held peak. */
+  const meter=(box,key,cap)=>{ let top=-90;
     box.querySelectorAll('.groove').forEach((g,i)=>{ const m=st.m[key][i], pk=st.pk[key][i];
       const hh=clamp((m+60)/66)*100, ph=clamp((pk+60)/66)*100, lit=g.querySelectorAll('.lit');
       /* Two layers: the whole lit part, and on top of it the brighter part under the handle. */
@@ -798,9 +801,13 @@ function showSound(root,S,snd){
       const line=g.querySelector('.pk'); line.style.display=pk<-58?'none':'block';
       line.style.bottom=`calc(${ph.toFixed(1)}% - 1px)`; line.dataset.z=pk>-3?'r':pk>-12?'y':'g';
       if(pk>top) top=pk; });
+    return top; };
+  /* In and Out: green, yellow from -12 dB, red from -3 dB, with a clip light and the held peak as a number. */
+  ['in','out'].forEach(key=>{ const box=root.querySelector('.io.'+key), top=meter(box,key,S[key==='in'?'input':'output']*100);
     if(top>0) S.clip[key]=true; box.classList.toggle('clipd',!!S.clip[key]);
     const r=box.querySelector('.read'), txt=fmtDb(Math.round(top*2)/2); if(r.textContent!==txt) r.textContent=txt; });
-  root.querySelectorAll('.barc').forEach(b=>{ b.querySelector('.live').style.height=(st.live[b.dataset.k]*100).toFixed(1)+'%'; });
+  /* The mix bars: the same meter, in the layer's color. */
+  root.querySelectorAll('.barc').forEach(b=>meter(b,b.dataset.k,S.lv[b.dataset.k]*100));
   /* The logo's three waves pulse with the three layers: Clean, Amp and Room, from the dish outward.
      Each rests at 45% and reaches 100% as its layer gets loud. */
   [...root.querySelectorAll('.wm svg path')].filter(p=>p.getAttribute('stroke')).forEach((p,i)=>{
@@ -833,10 +840,14 @@ function plugin(el,opt={}){
 
   /* Input and Output: one bar each (2026-12-04; it was a slim fader beside a meter). The meter fills the track: one
      column for a mono sound, two for stereo. The fader is a handle across it. Under the handle the track is filled and
-     the meter is brighter, as under the line of a mix bar. The name under the bar opens its sheet. */
-  const fader=(k,n)=>`<div class="fad" data-k="${k}"><div class="tile ft" data-help="${k}"><i class="clip"></i><div class="ic"></div><div class="track"><div class="fill"></div><div class="pair">${'<div class="groove"><div class="lit"></div><div class="lit u"></div><i class="pk"></i></div>'.repeat(n)}</div><i class="zero"></i><i class="cap"></i></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].label}"></div></div></div>`;
+     the meter is brighter, as on every bar. The name under the bar opens its sheet. */
+  const cols=n=>`<div class="pair">${'<div class="groove"><div class="lit"></div><div class="lit u"></div><i class="pk"></i></div>'.repeat(n)}</div>`;
+  const fader=(k,n)=>`<div class="fad" data-k="${k}"><div class="tile ft" data-help="${k}"><i class="clip"></i><div class="ic"></div><div class="track"><div class="fill"></div>${cols(n)}<i class="zero"></i><i class="cap"></i></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].label}"></div></div></div>`;
   const ioLab=k=>`<button class="lab iolab" data-help="lab_io" aria-label="${T[k].label}: steps, reset and MIDI learn"><span>${T[k].label}${UI.down}</span><small></small></button>`;
-  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span><b class="lbn">${NAME[k]}</b>${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
+  /* A mix bar is drawn like the In and Out bars (Michael, 2026-12-04: "I want consistency"): a meter in the track,
+     a handle for the level you set, and a brighter shade and a brighter meter under the handle. The touch is its own:
+     a touch on the track sets the level at once, and a slide across sets all three. */
+  const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"></div>${cols(S.chOut)}<i class="cap"></i></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span><b class="lbn">${NAME[k]}</b>${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
   el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
   <header class="hd">
     <div class="left"><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
@@ -924,6 +935,7 @@ function plugin(el,opt={}){
     $$('.barc').forEach(c=>{const k=c.dataset.k, v=S.lv[k], off=k!=='clean'&&!slotOn(k);
       c.classList.toggle('muted',!off&&(S.bypass||!audible(k))); c.classList.toggle('poff',off);
       c.querySelector('.fill').style.height=(off?Math.max(v,.04):v)*100+'%';
+      c.querySelector('.cap').style.bottom=`calc(${(v*100).toFixed(2)}% - 5px)`;
       c.querySelector('.ic').innerHTML=IC[k](v);
       /* With the user's own plugin in a slot, the name under its bar is the plugin's, cut short with dots.
          The panel title stays Amp or Room, as the DAW's parameter names do. */
@@ -948,7 +960,7 @@ function plugin(el,opt={}){
     $$('.ab button').forEach(b=>b.classList.toggle('on',b.dataset.ab===S.ab));
     $('.helpb').classList.toggle('lit',S.help);
     $('.bypb').classList.toggle('on',!S.bypass); $('.bypb').setAttribute('aria-pressed',S.bypass);
-    /* The meters, the live part of the bars, the logo and the display follow the made-up sound. */
+    /* The meters of the five bars, the logo and the display follow the made-up sound. */
     snd.col=bandColors(root);
     if(!opt.live) warmSound(S,snd);
     showSound(root,S,snd);
@@ -1329,8 +1341,10 @@ function sheetDemo(box,open,opt={}){
 }
 /* The states of a mix bar, for the design pages: playing, muted and switched off. */
 function barDemo(box,theme,style){
-  const one=(k,v,cls,name,val,live)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"><i class="live" style="height:${live*100}%"></i><i class="seg"></i></div></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
-  box.innerHTML=`<div class="pl demo th-${theme||'light'} st-${style||'screen'}"><div class="bars">${one('amp',.6,'','Playing','60%',.7)}${one('amp',.6,'','Silent','60%',0)}${one('amp',.6,'muted','Muted','60%',0)}${one('amp',.6,'poff','Switched off','Off',0)}</div></div>`;
+  /* lvl: the meter's height, 0 to 100 of the track. */
+  const col=(h,v)=>`<div class="groove"><div class="lit" style="clip-path:inset(${100-Math.max(0,h)}% 0 0 0)"></div><div class="lit u" style="clip-path:inset(${100-Math.max(0,Math.min(h,v*100))}% 0 0 0)"></div></div>`;
+  const one=(k,v,cls,name,val,lvl)=>`<div class="barc ${cls}" data-k="${k}"><div class="tile bt"><div class="track"><div class="fill" style="height:${v*100}%"></div><div class="pair">${col(lvl,v)}${col(lvl-3,v)}</div><i class="cap" style="bottom:calc(${v*100}% - 5px)"></i></div><div class="ic">${IC[k](v)}</div></div><div class="lab"><span>${name}</span><small>${val}</small></div></div>`;
+  box.innerHTML=`<div class="pl demo th-${theme||'light'} st-${style||'screen'}"><div class="bars">${one('amp',.6,'','Playing','60%',72)}${one('amp',.6,'','Silent','60%',0)}${one('amp',.6,'muted','Muted','60%',0)}${one('amp',.6,'poff','Switched off','Off',0)}</div></div>`;
 }
 window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
 })();
@@ -1365,7 +1379,7 @@ window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
   <h3>Room panel</h3><div class="rows" id="r-room"></div>
 
   <h2>The states of a mix bar</h2>
-  <p class="lede">The pale part of a bar is the level you set, and the bright part is the sound of that layer right now. With no sound, the bar is pale. A muted bar turns gray and still shows its level. A bar that another layer's Solo silences looks the same as a muted one, and so does every bar while the plugin is bypassed. A bar whose panel is switched off is empty, with a dashed outline, and says Off.</p>
+  <p class="lede">The handle of a bar is the level you set, and the meter is how loud that layer is in the mix right now. It is brighter under the handle. With no sound, only the shade under the handle shows. A muted bar turns gray, with no meter, and still shows its level. A bar that another layer's Solo silences looks the same as a muted one, and so does every bar while the plugin is bypassed. A bar whose panel is switched off is empty, with a dashed outline, and says Off.</p>
   <div class="duo"><div id="bd-l"></div><div id="bd-d"></div></div>
 
   <h2>The rules behind the controls</h2>

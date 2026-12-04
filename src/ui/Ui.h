@@ -110,6 +110,9 @@ enum class Sheet { none, layer, tile, cabinet, chooseAmp, chooseRoom, settings, 
 
 class LocalSettings;
 
+// The loudest sample of each layer, left and right, since the last call: [layer][channel].
+using LayerPeaks = std::array<std::array<float, 2>, 3>;
+
 // What the screen needs from outside: the sound's meters, this computer's settings,
 // and (in the standalone app only) the sound devices. The plugin window gives it.
 class Host
@@ -119,8 +122,9 @@ public:
 
     // The loudest sample of each channel since the last call, as plain gain.
     virtual std::array<float, 2> takePeaks (bool output) = 0;
-    // The loudest sample of each layer before its bar, since the last call (the bars' bright part).
-    virtual std::array<float, 3> takeLayerPeaks() = 0;
+    // The loudest sample of each layer as it is heard in the mix, left and right, since the last
+    // call (the mix bars' meters). With a mono output both values are the same.
+    virtual LayerPeaks takeLayerPeaks() = 0;
     // The display's feed: the newest `count` samples of Clean, Amp and Room as heard, and the
     // output, in mono. Returns how many samples were ever written (see Engine::readScope).
     virtual juce::uint32 readScope (const std::array<float*, 4>& dest, int count) = 0;

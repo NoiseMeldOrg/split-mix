@@ -162,10 +162,42 @@ private:
 void drawControlIcon (juce::Graphics&, juce::Rectangle<float>, const Control&, float norm, float real, int choice, juce::Colour);
 
 //==============================================================================
+// The levels of one bar's meter. All five bars (In, Clean, Amp, Room, Out) have the same meter
+// since 2026-12-04. One column for a mono sound, two for stereo, in dB. A column falls about
+// 27 dB a second. A line holds each column's loudest moment for 1.4 seconds, then falls 30 dB a
+// second, never below its column.
+struct MeterLevels
+{
+    static constexpr float yellowDb = -12.0f, redDb = -3.0f;
+    static constexpr int holdTicks = 42;      // 1.4 s at 30 updates a second
+
+    // New peak levels as plain gain (1 = full scale), 30 times a second. Returns true when a
+    // column or a line moved enough to draw again.
+    bool push (float left, float right, int numChannels);
+    float loudestDb() const noexcept      { return juce::jmax (db[0], channels > 1 ? db[1] : -100.0f); }
+    float loudestPeakDb() const noexcept  { return juce::jmax (peak[0], channels > 1 ? peak[1] : -100.0f); }
+
+    std::array<float, 2> db { -100.0f, -100.0f }, peak { -100.0f, -100.0f };
+    std::array<int, 2> hold { 0, 0 };
+    int channels = 2;
+};
+
+// What every bar draws inside its track (the caller clips to the track's shape first).
+// The meter: its columns 3 apart (4 when that puts their edges on whole points), on a scale from -60 dB at the bottom to +6 dB at the top,
+// `under` below the handle (brighter) and `over` above it, in pieces like a row of small lamps in
+// the Screen style, with the lines that hold the loudest moment. `zones`: yellow from -12 dB and
+// red from -3 dB (the In and Out bars). `handleY`: the place of the bar's setting.
+void drawBarMeter (juce::Graphics&, const Palette&, juce::Rectangle<float> track, const MeterLevels&, float handleY,
+                   juce::Colour under, juce::Colour over, bool zones);
+// The handle: the bar's setting. 10 tall across the track, with a hard shadow 2 points under it
+// and a thin line across its middle.
+void drawBarHandle (juce::Graphics&, const Palette&, juce::Rectangle<float> track, float handleY);
+
+//==============================================================================
 // Input or Output: one bar (2026-12-04; it was a slim fader beside a meter). The meter fills the
 // track: one column for a mono sound, two for stereo (the levels come from a Meter, below). The
 // fader is a handle across it. Under the handle the track is shaded and the meter is brighter, as
-// under the line of a mix bar. Only the track takes a touch, plus 12 points above it. Unlike a mix
+// on every bar. Only the track takes a touch, plus 12 points above it. Unlike a mix
 // bar, a touch never jumps the level: the handle moves with the finger from where it is, so a tap
 // can never make the sound suddenly loud. A tap clears the clip light. A right click opens its
 // sheet; so does the name under it (a Button the screen makes).
@@ -217,20 +249,18 @@ class Meter final : public Widget
 public:
     explicit Meter (Ui&);
 
-    static constexpr float yellowDb = -12.0f, redDb = -3.0f;
-    static constexpr int holdTicks = 42;      // 1.4 s at 30 updates a second
+    static constexpr float yellowDb = MeterLevels::yellowDb, redDb = MeterLevels::redDb;
+    static constexpr int holdTicks = MeterLevels::holdTicks;
 
     // New peak levels as plain gain (1 = full scale), from the screen's timer.
     void push (float left, float right, int numChannels);
     bool isClipped() const noexcept { return clipped; }
     void clearClip();
-    float getPeakLineDb() const noexcept { return juce::jmax (peak[0], channels > 1 ? peak[1] : -100.0f); }
+    float getPeakLineDb() const noexcept { return levels.loudestPeakDb(); }
     const juce::String& getReading() const noexcept { return reading; }
 
     // For the bar that draws the columns.
-    int getNumChannels() const noexcept { return channels; }
-    float getLevelDb (int channel) const noexcept { return db[(size_t) juce::jlimit (0, 1, channel)]; }
-    float getPeakDb (int channel) const noexcept { return peak[(size_t) juce::jlimit (0, 1, channel)]; }
+    const MeterLevels& getLevels() const noexcept { return levels; }
     std::function<void()> onLevels;   // a level, a peak line or the clip light changed
 
     int valueLayer = -1;    // the color of its number in a value window: cleanLayer for In
@@ -238,9 +268,7 @@ public:
     void paint (juce::Graphics&) override;
 
 private:
-    std::array<float, 2> db { -100.0f, -100.0f }, peak { -100.0f, -100.0f };
-    std::array<int, 2> hold { 0, 0 };
-    int channels = 2;
+    MeterLevels levels;
     bool clipped = false;
     juce::String reading;
 };

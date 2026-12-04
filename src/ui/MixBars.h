@@ -2,8 +2,10 @@
 
 #include "Widgets.h"
 
-// The three mix bars, with the name, Mute (M) and Solo (S) under each one. The pale part of a
-// bar is the level you set; the bright part is that layer's sound right now (phase 3b).
+// The three mix bars, with the name, Mute (M) and Solo (S) under each one. A mix bar is drawn like
+// the In and Out bars (Michael, 2026-12-04: "I want consistency"): a meter in the track that shows
+// how loud its layer is in the mix right now, a handle for the level you set, and a brighter
+// shade and a brighter meter under the handle. The touch is the mix bars' own:
 //
 // Touch rules (design/README.md):
 // - Only a bar's track takes a touch, plus 12 points above and below it. The icon, the name,
@@ -39,7 +41,7 @@ private:
     MixBars& group;
     int layer;
     float level = -1.0f;
-    float live = 0.0f;          // the bright part, 0 to 1 of the level
+    MeterLevels levels;         // its meter: the layer as heard in the mix
     Look look = Look::playing;
     bool pressed = false;
 };
@@ -52,10 +54,14 @@ public:
     void addTo (juce::Component& parent);
     void layout();     // the places from the mockup, on the 960 by 736 grid
     void refresh();    // called by the screen's timer
-    // The loudest sample of each layer before its bar since the last tick, as plain gain.
-    // Shown as the bright part of each bar, on a scale of -60 to 0 dB, falling 27 dB a second.
-    void setLive (std::array<float, 3> peaks);
-    float getLive (int bar) const { return bars[(size_t) bar]->live; }
+    // The loudest sample of each layer as heard in the mix since the last tick, left and right, as
+    // plain gain. Each bar's meter shows it on the scale of the In and Out meters (-60 to +6 dB).
+    // `numChannels`: 1 for a mono output (one column), else 2.
+    void setLevels (const LayerPeaks& peaks, int numChannels);
+    float getLevelDb (int bar) const { return bars[(size_t) bar]->levels.loudestDb(); }
+    float getPeakLineDb (int bar) const { return bars[(size_t) bar]->levels.loudestPeakDb(); }
+    // False while the layer is silent in the mix (muted, soloed out, off or bypassed): no meter is drawn.
+    bool showsMeter (int bar) const { return bars[(size_t) bar]->look == MixBar::Look::playing; }
 
     std::array<std::unique_ptr<MixBar>, 3> bars;
     std::array<std::unique_ptr<Button>, 3> names, mutes, solos;
@@ -94,6 +100,5 @@ private:
     };
     std::array<Touch, 4> touches;
     Touch* touchOf (int finger);
-    std::array<float, 3> liveDb { -100.0f, -100.0f, -100.0f };
 };
 } // namespace splitmix::ui

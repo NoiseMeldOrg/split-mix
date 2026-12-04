@@ -400,28 +400,18 @@ bool Tile::keyPressed (const juce::KeyPress& key)
 }
 
 //==============================================================================
-Meter::Meter (Ui& u) : Widget (u)
-{
-    margin = 2.0f;
-    radius = 8.0f;
-    // A readout, not a control: it is only 21 points tall, so it takes no touch. A tap on the bar
-    // clears the clip light.
-    setInterceptsMouseClicks (false, false);
-}
-
-void Meter::push (float left, float right, int numChannels)
+bool MeterLevels::push (float left, float right, int numChannels)
 {
     const float peaks[2] { left, right };
-    bool levelsChanged = numChannels != channels;
+    bool changed = numChannels != channels;
     channels = juce::jlimit (1, 2, numChannels);
 
-    float loudest = -100.0f;
     for (int ch = 0; ch < channels; ++ch)
     {
         const auto i = (size_t) ch;
         const auto now = juce::Decibels::gainToDecibels (peaks[ch], -100.0f);
         const auto next = juce::jmax (now, db[i] - 0.9f, -100.0f);   // the column falls about 27 dB a second
-        levelsChanged = levelsChanged || std::abs (next - db[i]) > 0.05f;
+        changed = changed || std::abs (next - db[i]) > 0.05f;
         db[i] = next;
 
         // The peak line holds for 1.4 seconds, then falls 30 dB a second, never below the column.
@@ -435,26 +425,128 @@ void Meter::push (float left, float right, int numChannels)
         {
             peak[i] = juce::jmax (next, peak[i] - 1.0f);
         }
-        levelsChanged = levelsChanged || std::abs (before - peak[i]) > 0.05f;
-        loudest = juce::jmax (loudest, peak[i]);
+        changed = changed || std::abs (before - peak[i]) > 0.05f;
+    }
+    return changed;
+}
 
-        if (peaks[ch] > 1.0f && ! clipped)
+void drawBarMeter (juce::Graphics& g, const Palette& p, juce::Rectangle<float> t, const MeterLevels& levels, float handleY,
+                   juce::Colour under, juce::Colour over, bool zones)
+{
+    const auto bottom = t.getBottom();
+    const auto n = levels.channels;
+    // Two columns are 3 apart, or 4 when that gives each a whole width (a mix bar's track is 72
+    // wide: 34, 4, 34), so their edges sit on whole pixels.
+    const auto gap = 3.0f + std::fmod (t.getWidth() - 3.0f, 2.0f);
+    const auto width = (t.getWidth() - gap * (float) (n - 1)) / (float) n;
+    const auto heightOf = [&t] (float dB) { return juce::jlimit (0.0f, 1.0f, (dB + 60.0f) / 66.0f) * t.getHeight(); };
+    // Without zones the whole column is in the bar's own color.
+    const auto yellowAt = zones ? bottom - heightOf (MeterLevels::yellowDb) : t.getY();
+    const auto redAt = zones ? bottom - heightOf (MeterLevels::redDb) : t.getY();
+
+    {
+        juce::Graphics::ScopedSaveState lamps (g);
+        if (p.screen())
         {
-            clipped = true;
-            levelsChanged = true;
-            repaint();   // the number turns red
+            // The Screen style's meter is in pieces, like a row of small lamps: 5 lit, 2 dark.
+            // Between the lamps the shade or the empty track shows. (A path, not a list of
+            // whole-number rects: on Windows those snap to device pixels, and at a window size
+            // such as 75% some gaps would close.)
+            juce::Path rows;
+            for (auto y = bottom; y > t.getY(); y -= 7.0f)
+                rows.addRectangle (t.getX(), y - 5.0f, t.getWidth(), 5.0f);
+            g.reduceClipRegion (rows);
+        }
+
+        for (int ch = 0; ch < n; ++ch)
+        {
+            const auto h = heightOf (levels.db[(size_t) ch]);
+            if (h <= 0.0f)
+                continue;
+            const juce::Rectangle<float> lit (t.getX() + (float) ch * (width + gap), bottom - h, width, h);
+
+            // The bar's color: brighter under the handle, plainer over it. With zones, yellow
+            // from -12 dB and red from -3 dB, the same on both sides of the handle.
+            const auto colourTop = juce::jmax (lit.getY(), yellowAt);
+            const auto split = juce::jlimit (colourTop, bottom, handleY);
+            if (split > colourTop)
+            {
+                g.setColour (over);
+                g.fillRect (lit.withTop (colourTop).withBottom (split));
+            }
+            if (bottom > split)
+            {
+                g.setColour (under);
+                g.fillRect (lit.withTop (split));
+            }
+            if (zones && lit.getY() < yellowAt)
+            {
+                g.setColour (p.solo);
+                g.fillRect (lit.withTop (juce::jmax (lit.getY(), redAt)).withBottom (yellowAt));
+            }
+            if (zones && lit.getY() < redAt)
+            {
+                g.setColour (p.lamp);
+                g.fillRect (lit.withBottom (redAt));
+            }
         }
     }
 
+    // The line that holds the loudest moment. Red in the red zone.
+    for (int ch = 0; ch < n; ++ch)
+    {
+        const auto pk = levels.peak[(size_t) ch];
+        if (pk > -58.0f)
+        {
+            g.setColour (zones && pk > MeterLevels::redDb ? p.lamp : p.ink);
+            g.fillRect (t.getX() + (float) ch * (width + gap), bottom - heightOf (pk) - 1.0f, width, 2.0f);
+        }
+    }
+}
+
+void drawBarHandle (juce::Graphics& g, const Palette& p, juce::Rectangle<float> t, float handleY)
+{
+    const juce::Rectangle<float> handle (t.getX(), handleY - 5.0f, t.getWidth(), 10.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.3f));
+    g.fillRoundedRectangle (handle.translated (0.0f, 2.0f), 5.0f);
+    g.setColour (p.ink);
+    g.fillRoundedRectangle (handle, 5.0f);
+    g.setColour (p.bg.withAlpha (0.8f));
+    g.fillRect (handle.getX() + handle.getWidth() * 0.28f, handle.getCentreY() - 0.5f, handle.getWidth() * 0.44f, 1.0f);
+}
+
+//==============================================================================
+Meter::Meter (Ui& u) : Widget (u)
+{
+    margin = 2.0f;
+    radius = 8.0f;
+    // A readout, not a control: it is only 21 points tall, so it takes no touch. A tap on the bar
+    // clears the clip light.
+    setInterceptsMouseClicks (false, false);
+}
+
+void Meter::push (float left, float right, int numChannels)
+{
+    bool changed = levels.push (left, right, numChannels);
+
+    const float peaks[2] { left, right };
+    for (int ch = 0; ch < levels.channels; ++ch)
+        if (peaks[ch] > 1.0f && ! clipped)
+        {
+            clipped = true;
+            changed = true;
+            repaint();   // the number turns red
+        }
+
     // The number is the held peak.
-    const auto text = decibelText (std::round (loudest * 2.0f) / 2.0f);
+    const auto text = decibelText (std::round (levels.loudestPeakDb() * 2.0f) / 2.0f);
     if (text != reading)
     {
         reading = text;
         repaint();
     }
 
-    if (levelsChanged && onLevels != nullptr)
+    if (changed && onLevels != nullptr)
         onLevels();   // the bar draws the columns and the clip light
 }
 
@@ -560,93 +652,21 @@ void Fader::paint (juce::Graphics& g)
         g.reduceClipRegion (clip);
 
         // The handle is the fader's place. From it to the bottom the track has a brighter shade,
-        // as a mix bar has under its line.
+        // as every bar has under its handle.
         const auto bottom = t.getBottom();
         const auto handleY = bottom - v * t.getHeight();
         g.setColour (colourLayer < 0 ? p.outFill : p.bar[(size_t) colourLayer].set);
         g.fillRect (t.withTop (handleY));
 
+        // The meter: green, yellow and red.
         if (meter != nullptr)
-        {
-            // The meter: one column for a mono sound, two for stereo, 3 apart, on a scale from
-            // -60 dB at the bottom to +6 dB at the top.
-            const auto n = meter->getNumChannels();
-            const auto width = (t.getWidth() - 3.0f * (float) (n - 1)) / (float) n;
-            const auto heightOf = [&t] (float dB) { return juce::jlimit (0.0f, 1.0f, (dB + 60.0f) / 66.0f) * t.getHeight(); };
-            const auto yellowAt = bottom - heightOf (Meter::yellowDb), redAt = bottom - heightOf (Meter::redDb);
-
-            {
-                juce::Graphics::ScopedSaveState lamps (g);
-                if (p.screen())
-                {
-                    // The Screen style's meter is in pieces, like a row of small lamps: 5 lit, 2
-                    // dark. Between the lamps the shade or the empty track shows. (A path, not a
-                    // list of whole-number rects: on Windows those snap to device pixels, and at a
-                    // window size such as 75% some gaps would close.)
-                    juce::Path rows;
-                    for (auto y = bottom; y > t.getY(); y -= 7.0f)
-                        rows.addRectangle (t.getX(), y - 5.0f, t.getWidth(), 5.0f);
-                    g.reduceClipRegion (rows);
-                }
-
-                for (int ch = 0; ch < n; ++ch)
-                {
-                    const auto h = heightOf (meter->getLevelDb (ch));
-                    if (h <= 0.0f)
-                        continue;
-                    const juce::Rectangle<float> lit (t.getX() + (float) ch * (width + 3.0f), bottom - h, width, h);
-
-                    // Green: brighter under the handle, plainer over it. Then yellow from -12 dB
-                    // and red from -3 dB, the same on both sides of the handle.
-                    const auto greenTop = juce::jmax (lit.getY(), yellowAt);
-                    const auto split = juce::jlimit (greenTop, bottom, handleY);
-                    if (split > greenTop)
-                    {
-                        g.setColour (p.meterOver);
-                        g.fillRect (lit.withTop (greenTop).withBottom (split));
-                    }
-                    if (bottom > split)
-                    {
-                        g.setColour (p.meterUnder);
-                        g.fillRect (lit.withTop (split));
-                    }
-                    if (lit.getY() < yellowAt)
-                    {
-                        g.setColour (p.solo);
-                        g.fillRect (lit.withTop (juce::jmax (lit.getY(), redAt)).withBottom (yellowAt));
-                    }
-                    if (lit.getY() < redAt)
-                    {
-                        g.setColour (p.lamp);
-                        g.fillRect (lit.withBottom (redAt));
-                    }
-                }
-            }
-
-            // The line that holds the loudest moment. Red in the red zone.
-            for (int ch = 0; ch < n; ++ch)
-            {
-                const auto pk = meter->getPeakDb (ch);
-                if (pk > -58.0f)
-                {
-                    g.setColour (pk > Meter::redDb ? p.lamp : p.ink);
-                    g.fillRect (t.getX() + (float) ch * (width + 3.0f), bottom - heightOf (pk) - 1.0f, width, 2.0f);
-                }
-            }
-        }
+            drawBarMeter (g, p, t, meter->getLevels(), handleY, p.meterUnder, p.meterOver, true);
 
         // A mark at 0 dB.
         g.setColour (p.tick);
         g.fillRect (t.getX(), bottom - param.defaultNorm() * t.getHeight() - 1.0f, 6.0f, 2.0f);
 
-        // The handle, with a hard shadow 2 points under it and a thin line across its middle.
-        const juce::Rectangle<float> handle (t.getX(), handleY - 5.0f, t.getWidth(), 10.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.3f));
-        g.fillRoundedRectangle (handle.translated (0.0f, 2.0f), 5.0f);
-        g.setColour (p.ink);
-        g.fillRoundedRectangle (handle, 5.0f);
-        g.setColour (p.bg.withAlpha (0.8f));
-        g.fillRect (handle.getX() + handle.getWidth() * 0.28f, handle.getCentreY() - 0.5f, handle.getWidth() * 0.44f, 1.0f);
+        drawBarHandle (g, p, t, handleY);
     }
 
     paintFocusRing (g);

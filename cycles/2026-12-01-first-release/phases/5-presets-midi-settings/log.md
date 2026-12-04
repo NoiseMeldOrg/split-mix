@@ -148,6 +148,30 @@ A separate agent reviewed it (2026-12-04): sound, two must-fix and ten small fin
 
 Small and open: a tap on the clip light itself does nothing (the touch area starts 12 points above the track; the light is higher). A tap on the bar clears it.
 
+### Later again: the mix bars match the In and Out bars
+
+Michael looked at the installed build and asked for the mix bars to be like the In and Out bars ("I want consistency"). He saw a preview (`screenshots/2026-12-04-mix-bars/preview-shown-to-michael.png`) and said go. The mockup changed first.
+
+- **Clean, Amp and Room each have a level meter and a handle,** like In and Out. The meter is in the layer's color, with two columns for stereo and a line that holds the loudest moment. It is brighter under the handle.
+- **The meter is a true level.** It shows how loud the layer is in the mix, on the same scale as In and Out. So the five bars can be compared, and a meter can rise above its handle.
+- **The touch did not change.** A touch sets a mix bar at once, and a slide across sets all three.
+
+| Part | Files |
+|---|---|
+| Mockup | `design/mockup/kit.js` (the `bar` template, one `meter()` for all five bars in `showSound`, the layers' meters in `tickSound`, `barDemo`, the bar help texts), `kit.css` (the `.bt` rules; `--clean-u`, `--clean-o` and the same for amp and room; the old `-a`, `-b` and `-top` colors are gone). |
+| Engine | `src/engine/Engine.*`: `takeLayerPeaks()` now gives `[layer][left, right]`, each layer as it is heard in the mix (what its extra output carries). Six atomics. The old value, one per layer before its bar, is gone. |
+| One meter for all | `src/ui/Widgets.*`: `MeterLevels` (the columns and the held lines), `drawBarMeter` and `drawBarHandle`. `Fader` and `MixBar` both call them. `Meter` holds a `MeterLevels`. |
+| Mix bars | `src/ui/MixBars.*`: `setLevels` in place of `setLive`; `MixBar::paint` draws the shade, the meter and the handle. `src/ui/Theme.*`: a bar's colors are `under`, `over` and `set`. |
+| Tests | `tests/EngineTests.cpp`: the Clean bar's meter reads what the Out meter reads when only Clean is in the mix; a bar at 50% halves it; a muted layer and a bypassed plugin read nothing; a mono output gives one level. `tests/UiTests.cpp`: the bars' meters, the same scale as Out, no meter while muted, soloed out, off or bypassed, the fall and the held line, the touch still jumps, one column for mono. |
+
+Things that went with the old look: the glow above a bar's bright part, and lamps of 6 lit and 2 dark (all five meters now have 5 lit and 2 dark).
+
+Checks: `ctest` 4 of 4 (the engine test has 103 checks, the screen test 284), pluginval 1.0.4 at strictness 10 on the build's VST3: SUCCESS. Seen in pictures, light and dark, Screen and Soft, bypassed.
+
+A separate agent reviewed it with the `juce-review` skill (2026-12-04): the audio-thread change is safe (no allocation, no lock, the extra outputs are the same to the bit) and the drawing matches the mockup; two must-fix and seven small findings. Fixed: a wrong cell in `design/README.md`; a mono test that could not fail; the unused `segmentGap` color; old words in comments; a silent bar no longer repaints; a layer that comes back starts its meter from nothing (mockup first); the bar help texts name the line; a mix bar's two columns are 4 apart, so each is 34 wide on whole pixels (mockup first); two new tests: a picture check that a mix bar draws no yellow and no red, and the mono level against the Out meter.
+
+Not done: the AU checks (`auval`, pluginval on the installed AU) and a look in Bitwig, because this build is not installed yet.
+
 ### Not done yet
 
 - **The key problem in Bitwig's search box.** Michael said he could not search and had to scroll. The box scrolling away is fixed. If typing also did not reach the box in Bitwig, that is still open: it needs a look in Bitwig with Michael.

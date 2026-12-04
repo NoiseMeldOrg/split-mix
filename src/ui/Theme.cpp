@@ -22,9 +22,9 @@ Palette common (bool dark)
         p.room = rgb (0x2F5FDF);  p.roomLine = rgb (0x2F5FDF);  p.clean = rgb (0x0E9470);
         p.muteFill = rgb (0xCBCED5);
         p.meterUnder = rgb (0x17B88A);  p.meterOver = rgb (0x0E9470);  p.outFill = rgb (0xE9EBF0);
-        p.bar[cleanLayer] = { rgb (0x63C6AA), rgb (0x0E9470), rgb (0xA9D9CB), rgb (0x0E9470) };
-        p.bar[ampLayer]   = { rgb (0xEB9877), rgb (0xDF5F2F), rgb (0xEDB9A3), rgb (0xDF5F2F) };
-        p.bar[roomLayer]  = { rgb (0x7C99EA), rgb (0x2F5FDF), rgb (0xAFC0F1), rgb (0x2F5FDF) };
+        p.bar[cleanLayer] = { rgb (0x17B88A), rgb (0x0E9470), rgb (0xA9D9CB) };
+        p.bar[ampLayer]   = { rgb (0xF0703E), rgb (0xC4501F), rgb (0xEDB9A3) };
+        p.bar[roomLayer]  = { rgb (0x4F7BF0), rgb (0x2548B5), rgb (0xAFC0F1) };
     }
     else
     {
@@ -34,9 +34,9 @@ Palette common (bool dark)
         p.room = rgb (0x2F5FDF);  p.roomLine = rgb (0x5C83F2);  p.clean = rgb (0x2CCB98);
         p.muteFill = rgb (0x3A3C44);
         p.meterUnder = rgb (0x2CCB98);  p.meterOver = rgb (0x17795F);  p.outFill = rgb (0x3A3C44);
-        p.bar[cleanLayer] = { rgb (0x17795F), rgb (0x2CCB98), rgb (0x1F4C40), rgb (0xFFFFFF) };
-        p.bar[ampLayer]   = { rgb (0xA14B29), rgb (0xDF5F2F), rgb (0x6B3824), rgb (0xFFFFFF) };
-        p.bar[roomLayer]  = { rgb (0x4161BE), rgb (0x5C83F2), rgb (0x33457D), rgb (0xFFFFFF) };
+        p.bar[cleanLayer] = { rgb (0x2CCB98), rgb (0x17795F), rgb (0x1F4C40) };
+        p.bar[ampLayer]   = { rgb (0xDF5F2F), rgb (0xA14B29), rgb (0x6B3824) };
+        p.bar[roomLayer]  = { rgb (0x5C83F2), rgb (0x4161BE), rgb (0x33457D) };
     }
     p.lamp = rgb (0xE5484D);
     p.amp = rgb (0xDF5F2F);
@@ -74,7 +74,7 @@ Palette makeSoft (bool dark)
     }
     // Soft has no flat panels, edges or lips: everything is shadows.
     p.panel = p.bg;  p.well = p.bg;  p.edge = p.line;  p.edgeHi = p.line;  p.lip = p.lo;
-    p.barKey = p.tile;  p.barTrack = p.bg;  p.segmentGap = p.bg;
+    p.barKey = p.tile;  p.barTrack = p.bg;
     p.display.bg = rgb (0x101114);
     p.display.grid = rgba (255, 255, 255, 0.055f);
     p.valueWindows = false;
@@ -99,7 +99,7 @@ Palette makeScreen (bool dark)
     }
     // Shadows are used only for the sheet and the glows; keep the soft values for them.
     p.hi = p.edgeHi;  p.lo = rgba (0, 0, 0, 0.3f);  p.ihi = p.edgeHi;  p.ilo = p.edge;
-    p.barKey = rgb (0x131418);  p.barTrack = rgb (0x050608);  p.segmentGap = rgb (0x050608);
+    p.barKey = rgb (0x131418);  p.barTrack = rgb (0x050608);
     // The display: charcoal in the light theme (near-black was too much next to the light body).
     p.display.bg = dark ? rgb (0x0A0B0E) : rgb (0x2B2E36);
     p.display.grid = dark ? rgb (0x16171C) : rgb (0x353842);
@@ -125,14 +125,14 @@ Palette makeMixScreen (bool outerDark)
         p.bg = rgb (0x0A0B0E);  p.tile = rgb (0x1C1D22);  p.well = rgb (0x050608);
         p.edge = rgb (0x000000);  p.edgeHi = rgb (0x26282E);  p.lip = rgb (0x000000);
         p.muteFill = rgb (0x2B2D33);
-        p.barKey = rgb (0x131418);  p.barTrack = rgb (0x050608);  p.segmentGap = rgb (0x050608);
+        p.barKey = rgb (0x131418);  p.barTrack = rgb (0x050608);
     }
     else
     {
         p.bg = rgb (0x2B2E36);  p.tile = rgb (0x383B44);  p.well = rgb (0x20232A);
         p.edge = rgb (0x1B1D22);  p.edgeHi = rgb (0x454852);  p.lip = rgb (0x1B1D22);
         p.muteFill = rgb (0x41444D);
-        p.barKey = rgb (0x33363E);  p.barTrack = rgb (0x20232A);  p.segmentGap = rgb (0x20232A);
+        p.barKey = rgb (0x33363E);  p.barTrack = rgb (0x20232A);
         // A little darker than the charcoal screen, so the value windows still show on it.
         p.windowBg = rgb (0x20232A);  p.windowEdge = rgb (0x1B1D22);  p.windowDim = rgb (0x62656F);
     }
