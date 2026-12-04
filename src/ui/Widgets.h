@@ -154,7 +154,7 @@ private:
     bool pressed = false, moved = false, held = false, quiet = false;
     juce::String note;
     juce::Point<float> start;
-    float startValue = 0.0f, wheelSum = 0.0f;
+    float lastY = 0.0f, curValue = 0.0f, wheelSum = 0.0f;
     juce::Time lastTap;
 };
 
@@ -233,7 +233,8 @@ private:
     Meter* meter = nullptr;
     float shown = -1.0f;
     bool pressed = false, moved = false;
-    float startY = 0.0f, startValue = 0.0f;
+    float startY = 0.0f, lastY = 0.0f, curValue = 0.0f;
+    juce::Time lastTap;
     static constexpr float deadZone = 3.0f;   // points a finger may wobble before the fader moves
 };
 

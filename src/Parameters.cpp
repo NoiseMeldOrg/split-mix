@@ -174,9 +174,19 @@ String filterHzText (float v)
 
 String knobId (bool amp, int number) { return String (amp ? "amp" : "room") + "_knob_" + String (number); }
 
-juce::StringArray cabChoices()       { return { "Off", "1x12", "2x12", "4x12", "Your cab file" }; }
-juce::StringArray ampModelChoices()  { return { "Tweed combo", "Black panel clean", "British crunch", "Chime top boost", "High gain stack", "Bass tube head" }; }
-juce::StringArray roomModelChoices() { return { "Small studio", "Wood room", "Tiled room", "Garage", "Large hall", "Stairwell" }; }
+namespace
+{
+juce::StringArray padChoices (juce::StringArray items)
+{
+    while (items.size() < choiceCapacity)
+        items.add ("Reserved " + juce::String (items.size() + 1));
+    return items;
+}
+} // namespace
+
+juce::StringArray cabChoices()       { return padChoices ({ "Off", "1x12", "2x12", "4x12", "Your cab file" }); }
+juce::StringArray ampModelChoices()  { return padChoices ({ "Tweed combo", "Black panel clean", "British crunch", "Chime top boost", "High gain stack", "Bass tube head" }); }
+juce::StringArray roomModelChoices() { return padChoices ({ "Small studio", "Wood room", "Tiled room", "Garage", "Large hall", "Stairwell" }); }
 juce::StringArray roomHearsChoices() { return { "Amp", "Amp and clean" }; }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()

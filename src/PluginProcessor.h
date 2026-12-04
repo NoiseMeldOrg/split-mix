@@ -32,6 +32,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
+    void reset() override;
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
@@ -285,6 +286,7 @@ private:
     std::atomic<bool> sideBCreated { false };
     std::atomic<int> builtInAmpLatency { 0 };
     int pendingSide = -1;   // message thread: waiting for an async plugin on B to finish loading
+    bool wasScanningPlugins = false;
 
     // Phase 5: per-side undo/redo, presets and MIDI learn.
     int bypassParamIndex = -1;

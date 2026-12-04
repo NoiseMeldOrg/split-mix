@@ -52,6 +52,7 @@ Palette common (bool dark)
     p.windowEdge = rgb (0x000000);
     p.windowInk = rgb (0xE7E8ED);
     p.windowDim = rgb (0x4B4D56);   // a value whose control does nothing now
+    p.windowRed = rgb (0xFF7A7F);   // clip warning inside dark/charcoal value window (5.4:1+ contrast in both themes)
     p.windowLayer = { rgb (0x2CCB98), rgb (0xEF7A4C), rgb (0x6F92F5) };
     return p;
 }

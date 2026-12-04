@@ -407,7 +407,11 @@ juce::AudioPluginFormat* PluginList::formatFor (const juce::PluginDescription& d
 
 void PluginList::load()
 {
+    juce::InterProcessLock fileLock ("SplitMixPluginListFile");
+    const bool locked = fileLock.enter (500);
     const auto xml = juce::parseXML (options.listFile);
+    if (locked)
+        fileLock.exit();
     const juce::ScopedLock sl (lock);
     if (xml == nullptr || ! xml->hasTagName (rootTag.toString()))
         return;
@@ -470,7 +474,11 @@ void PluginList::save()
         fl->createNewChildElement (folderTag.toString())->setAttribute (pathKey.toString(), p);
 
     options.listFile.getParentDirectory().createDirectory();
+    juce::InterProcessLock fileLock ("SplitMixPluginListFile");
+    const bool locked = fileLock.enter (500);
     root.writeTo (options.listFile);
+    if (locked)
+        fileLock.exit();
 }
 
 juce::StringArray PluginList::getUserFolders() const

@@ -119,16 +119,27 @@ void MixBar::mouseDown (const juce::MouseEvent& e)
         ui.openSheet (Sheet::layer, juce::String (layer));
         return;
     }
+    if (e.mods.isAltDown() || e.mods.isCommandDown())
+    {
+        auto& p = group.level[(size_t) layer];
+        p.set (p.defaultNorm());
+        group.refresh();
+        group.showBubble (layer);
+        return;
+    }
     group.down (e.source.getIndex(), layer, e.getEventRelativeTo (getParentComponent()).position);
 }
 
 void MixBar::mouseDrag (const juce::MouseEvent& e) { group.move (e.source.getIndex(), e.getEventRelativeTo (getParentComponent()).position); }
 void MixBar::mouseUp (const juce::MouseEvent& e)   { group.up (e.source.getIndex()); }
 
-void MixBar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void MixBar::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (! juce::approximatelyEqual (wheel.deltaY, 0.0f))
-        group.step (layer, wheel.deltaY * 0.3f);
+    {
+        const auto dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
+        group.step (layer, dy * 0.15f * (e.mods.isShiftDown() ? 0.25f : 1.0f));
+    }
 }
 
 bool MixBar::keyPressed (const juce::KeyPress& key)

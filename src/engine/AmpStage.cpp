@@ -131,7 +131,7 @@ void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params,
     switchGain.reset (hostRate, rampSeconds / 2);
     switchGain.setCurrentAndTargetValue (1.0f);
     activeSource = params.ampSource;
-    activeVoice = params.ampVoice % sounds.numAmpVoices();
+    activeVoice = sounds.clampAmpChoice (params.ampVoice);
     activeStereo = params.ampStereo;
     activeTrim = activeSource == Source::builtIn ? sounds.ampVoice (activeVoice).outputTrim
                : activeSource == Source::file && userActive != nullptr ? userActive->capture->curve.outputTrim
@@ -227,7 +227,7 @@ void AmpStage::switchNow (const EngineParams& params) noexcept
 {
     const auto& sounds = BuiltInSounds::get();
     activeSource = params.ampSource;
-    activeVoice = params.ampVoice % sounds.numAmpVoices();
+    activeVoice = sounds.clampAmpChoice (params.ampVoice);
     activeStereo = params.ampStereo;
     userBox.take (userActive);
     ++swaps;
@@ -240,7 +240,7 @@ void AmpStage::switchNow (const EngineParams& params) noexcept
 void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept
 {
     const auto& sounds = BuiltInSounds::get();
-    const auto wantedVoice = params.ampVoice % sounds.numAmpVoices();
+    const auto wantedVoice = sounds.clampAmpChoice (params.ampVoice);
 
     // The measured curve of the user's plugin is not heard, so it is taken at once.
     if (curveBox.take (pluginCurve))

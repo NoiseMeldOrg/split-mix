@@ -278,12 +278,23 @@ void Tile::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
+    if (e.mods.isAltDown() || e.mods.isCommandDown())
+    {
+        param.set (param.defaultNorm());
+        refresh();
+        showBubble();
+        return;
+    }
+
     pressed = true;
     moved = false;
     held = false;
     start = e.position;
-    startValue = dragValue();
-    startTimer (holdMs);
+    lastY = e.position.y;
+    curValue = dragValue();
+    // Hold-to-open-sheet is for touch and pen only; mouse users have right click and never lose drags to a timer.
+    if (e.source.isTouch() || e.source.isPen())
+        startTimer (holdMs);
     showBubble();
     repaint();
 }
@@ -293,17 +304,21 @@ void Tile::mouseDrag (const juce::MouseEvent& e)
     if (! pressed)
         return;
 
-    const auto dy = start.y - e.position.y;
     if (e.position.getDistanceFrom (start) > 6.0f)
         stopTimer();   // the finger moved: this is not a press and hold
-    if (std::abs (dy) > 3.0f)
-        moved = true;
-
-    if (moved)
+    if (! moved)
     {
-        setDragValue (startValue + dy / 220.0f * (e.mods.isShiftDown() ? 0.25f : 1.0f), true);
-        showBubble();
+        if (std::abs (start.y - e.position.y) <= 3.0f)
+            return;
+        moved = true;
+        lastY = start.y;
     }
+
+    const auto step = lastY - e.position.y;
+    lastY = e.position.y;
+    curValue = juce::jlimit (0.0f, 1.0f, curValue + step / 220.0f * (e.mods.isShiftDown() ? 0.25f : 1.0f));
+    setDragValue (curValue, true);
+    showBubble();
 }
 
 void Tile::mouseUp (const juce::MouseEvent& e)
@@ -353,15 +368,16 @@ void Tile::timerCallback()
     openSheet();
 }
 
-void Tile::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void Tile::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (isOff() || juce::approximatelyEqual (wheel.deltaY, 0.0f))
         return;
 
+    const auto dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
     if (info.kind == Control::Kind::cab)
     {
         // One step per notch. A smooth wheel or a trackpad sends many small moves: add them up.
-        wheelSum += wheel.deltaY;
+        wheelSum += dy;
         if (std::abs (wheelSum) < 0.08f)
             return;
         setDragValue (dragValue() + (wheelSum > 0.0f ? 1.0f : -1.0f) / 3.0f, false);
@@ -369,7 +385,7 @@ void Tile::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetail
     }
     else
     {
-        setDragValue (dragValue() + wheel.deltaY * 0.3f, false);
+        setDragValue (dragValue() + dy * 0.15f * (e.mods.isShiftDown() ? 0.25f : 1.0f), false);
     }
     showBubble();
 }
@@ -684,11 +700,19 @@ void Fader::mouseDown (const juce::MouseEvent& e)
         ui.openSheet (Sheet::tile, info.paramId);
         return;
     }
+    if (e.mods.isAltDown() || e.mods.isCommandDown())
+    {
+        param.set (param.defaultNorm());
+        refresh();
+        showBubble();
+        return;
+    }
     // The fader moves from where it is. A touch alone changes nothing.
     pressed = true;
     moved = false;
     startY = e.position.y;
-    startValue = param.norm();
+    lastY = e.position.y;
+    curValue = param.norm();
     showBubble();
     repaint();
 }
@@ -698,33 +722,53 @@ void Fader::mouseDrag (const juce::MouseEvent& e)
     if (! pressed)
         return;
     // A finger that wobbles on a touch screen moves nothing (and writes no automation).
-    auto dy = startY - e.position.y;
-    if (! moved && std::abs (dy) <= deadZone)
-        return;
-    moved = true;
-    dy -= dy > 0.0f ? deadZone : -deadZone;
-    param.drag (juce::jlimit (0.0f, 1.0f, startValue + dy / track().getHeight() * (e.mods.isShiftDown() ? 0.25f : 1.0f)));
+    if (! moved)
+    {
+        if (std::abs (startY - e.position.y) <= deadZone)
+            return;
+        moved = true;
+        lastY = startY + (e.position.y < startY ? -deadZone : deadZone);
+    }
+    const auto step = lastY - e.position.y;
+    lastY = e.position.y;
+    curValue = juce::jlimit (0.0f, 1.0f, curValue + step / track().getHeight() * (e.mods.isShiftDown() ? 0.25f : 1.0f));
+    param.drag (curValue);
     refresh();
     showBubble();
 }
 
-void Fader::mouseUp (const juce::MouseEvent&)
+void Fader::mouseUp (const juce::MouseEvent& e)
 {
     if (! pressed)
         return;
     pressed = false;
     param.end();
-    // A tap changes no level (the handle never jumps), so a tap clears the clip light.
-    if (! moved && meter != nullptr)
-        meter->clearClip();
+    if (! moved)
+    {
+        if ((e.eventTime - lastTap).inMilliseconds() < Tile::doubleTapMs)
+        {
+            param.set (param.defaultNorm());
+            refresh();
+            showBubble();
+            lastTap = {};
+        }
+        else
+        {
+            lastTap = e.eventTime;
+            // A tap changes no level (the handle never jumps), so a tap clears the clip light.
+            if (meter != nullptr)
+                meter->clearClip();
+        }
+    }
     repaint();
 }
 
-void Fader::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void Fader::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (juce::approximatelyEqual (wheel.deltaY, 0.0f))
         return;
-    param.set (juce::jlimit (0.0f, 1.0f, param.norm() + wheel.deltaY * 0.3f));
+    const auto dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
+    param.set (juce::jlimit (0.0f, 1.0f, param.norm() + dy * 0.15f * (e.mods.isShiftDown() ? 0.25f : 1.0f)));
     refresh();
     showBubble();
 }

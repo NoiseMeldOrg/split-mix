@@ -64,6 +64,7 @@ struct HostedSlot::Live
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
     int ins = 0, outs = 0, latency = 0;
+    bool hasPreparedOnce = false;
     std::atomic<bool> prepared { false };
     std::atomic<juce::uint32> blocksPlayed { 0 };   // for the load pedal
 
@@ -360,9 +361,12 @@ void HostedSlot::prepareLive (Live& l)
         return;
 
     auto& p = *l.plugin;
+    if (l.hasPreparedOnce)
+        p.releaseResources();
     p.setNonRealtime (offline);
     p.setProcessingPrecision (juce::AudioProcessor::singlePrecision);
     p.prepareToPlay (rate, blockSize);
+    l.hasPreparedOnce = true;
     l.ins = p.getTotalNumInputChannels();
     l.outs = p.getTotalNumOutputChannels();
     l.buffer.setSize (juce::jmax (2, juce::jmax (l.ins, l.outs)), blockSize, false, true, false);
@@ -515,10 +519,18 @@ void writePedal (const juce::File& file, const juce::StringArray& lines)
 bool HostedSlot::pedalHas (const juce::String& id) const
 {
     const juce::ScopedLock sl (pedalLock());
+    juce::InterProcessLock fileLock ("SplitMixLoadPedal");
+    const bool locked = fileLock.enter (250);
+    bool found = false;
     for (const auto& line : readPedal (pedalFile()))
         if (pedalIdOf (line) == id && lineIsLeftOver (line, livePedals()))
-            return true;
-    return false;
+        {
+            found = true;
+            break;
+        }
+    if (locked)
+        fileLock.exit();
+    return found;
 }
 
 juce::String HostedSlot::pedalStart (const juce::String& id) const
@@ -526,11 +538,15 @@ juce::String HostedSlot::pedalStart (const juce::String& id) const
     // A plugin that crashes the DAW while it loads leaves its line here. The next project load
     // then shows it as "It did not load" instead of crashing again.
     const juce::ScopedLock sl (pedalLock());
+    juce::InterProcessLock fileLock ("SplitMixLoadPedal");
+    const bool locked = fileLock.enter (250);
     const auto line = id + "\t" + juce::String (thisProcess()) + "\t" + juce::Uuid().toString();
     auto lines = readPedal (pedalFile());
     lines.add (line);
     writePedal (pedalFile(), lines);
     livePedals().add (line);
+    if (locked)
+        fileLock.exit();
     return line;
 }
 
@@ -539,6 +555,8 @@ void HostedSlot::pedalEnd (const juce::String& line) const
     if (line.isEmpty())
         return;
     const juce::ScopedLock sl (pedalLock());
+    juce::InterProcessLock fileLock ("SplitMixLoadPedal");
+    const bool locked = fileLock.enter (250);
     livePedals().removeString (line);
     auto lines = readPedal (pedalFile());
     if (lines.contains (line))
@@ -546,16 +564,22 @@ void HostedSlot::pedalEnd (const juce::String& line) const
         lines.removeString (line);
         writePedal (pedalFile(), lines);
     }
+    if (locked)
+        fileLock.exit();
 }
 
 void HostedSlot::pedalClearStale (const juce::String& id) const
 {
     const juce::ScopedLock sl (pedalLock());
+    juce::InterProcessLock fileLock ("SplitMixLoadPedal");
+    const bool locked = fileLock.enter (250);
     auto lines = readPedal (pedalFile());
     for (int i = lines.size(); --i >= 0;)
         if (pedalIdOf (lines[i]) == id && lineIsLeftOver (lines[i], livePedals()))
             lines.remove (i);
     writePedal (pedalFile(), lines);
+    if (locked)
+        fileLock.exit();
 }
 
 void HostedSlot::load (const juce::PluginDescription& wanted, const juce::MemoryBlock& savedState,
@@ -1017,8 +1041,15 @@ void HostedSlot::finishMeasure (AmpCurve curve, bool ok, bool timedOut, bool sta
 }
 
 //==============================================================================
-void HostedSlot::audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value)
+void HostedSlot::audioProcessorParameterChanged (juce::AudioProcessor* proc, int index, float value)
 {
+    // Ignore non-automatable metering/readout parameters so they never spam Level match or dirty state.
+    if (proc != nullptr)
+    {
+        const auto& params = proc->getParameters();
+        if (juce::isPositiveAndBelow (index, params.size()) && ! params[index]->isAutomatable())
+            return;
+    }
     lastPluginChange.store (juce::Time::getMillisecondCounter());
     soundChanges.fetch_add (1, std::memory_order_relaxed);
     stateDirty.store (true);
@@ -1291,6 +1322,8 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
 
     playHead->offset = offset;
     live->midi.clear();
+    if (resetPending.exchange (false, std::memory_order_acq_rel))
+        live->plugin->reset();
     juce::AudioBuffer<float> view (buffer.getArrayOfWritePointers(), channels, n);
     live->plugin->processBlock (view, live->midi);
     if (live->blocksPlayed.load (std::memory_order_relaxed) < pedalBlocks)

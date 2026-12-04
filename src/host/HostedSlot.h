@@ -63,9 +63,10 @@ public:
     // The DAW's eight knobs for this slot ("Amp knob 1" to 8). Set once.
     void setKnobs (const std::array<juce::RangedAudioParameter*, numKnobs>&);
 
-    // Split Mix's own prepareToPlay and releaseResources, with the DAW's audio stopped.
+    // Split Mix's own prepareToPlay, releaseResources, and reset.
     void prepare (double sampleRate, bool nonRealtime);
     void release();
+    void requestReset() noexcept { resetPending.store (true, std::memory_order_release); }
 
     // Message thread. Loads a plugin, with its saved settings and links when it comes from a
     // project or preset. `readyCurve`: a curve already measured (e.g. copied from A to B), so no
@@ -178,6 +179,7 @@ private:
     std::atomic<double> rate { 0.0 };        // written by prepare, from any thread
     std::atomic<bool> offline { false };
     std::atomic<bool> holdSilent { false };  // a prepare from another thread waits for the message thread
+    std::atomic<bool> resetPending { false };
 
     std::atomic<Status> status { Status::empty };
     juce::PluginDescription description;

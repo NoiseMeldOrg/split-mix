@@ -1323,6 +1323,110 @@ static int checkImpulseFolder (const juce::File& folder)
     return 0;
 }
 
+static void testReviewHostFixes()
+{
+    using splitmix::host::HostedSlot;
+    std::cout << "\nReview host fixes\n";
+    // 1. reset() clears room tail and getTailLengthSeconds() tracks the real room tail.
+    {
+        SplitMixProcessor p;
+        auto* ampOn = p.getState().getParameter (splitmix::params::id::ampOn);
+        auto* cleanLevel = p.getState().getParameter (splitmix::params::id::cleanLevel);
+        auto* roomLevel = p.getState().getParameter (splitmix::params::id::roomLevel);
+        auto* roomModel = p.getState().getParameter (splitmix::params::id::roomModel);
+        auto* roomSize = p.getState().getParameter (splitmix::params::id::roomSize);
+        ampOn->setValueNotifyingHost (0.0f);
+        cleanLevel->setValueNotifyingHost (0.0f);
+        roomLevel->setValueNotifyingHost (1.0f);
+        roomModel->setValueNotifyingHost (roomModel->convertTo0to1 (1.0f)); // hall
+        roomSize->setValueNotifyingHost (1.0f);
+        p.prepareToPlay (48000.0, 512);
+        const auto hallTail = p.getTailLengthSeconds();
+        check (hallTail > 1.5, "getTailLengthSeconds() reports hall room tail (" + juce::String (hallTail, 2) + " s)");
+
+        // Feed a loud burst, then call reset(), then process silence.
+        juce::AudioBuffer<float> buf (2, 512);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 10; ++b)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 512; ++i)
+                    buf.setSample (ch, i, (i % 17 == 0) ? 0.8f : -0.1f);
+            p.processBlock (buf, midi);
+        }
+        p.reset();
+        float peak = 0.0f;
+        for (int b = 0; b < 4; ++b)
+        {
+            buf.clear();
+            p.processBlock (buf, midi);
+            peak = juce::jmax (peak, buf.getMagnitude (0, 512));
+        }
+        const auto peakDb = 20.0 * std::log10 (peak + 1.0e-12);
+        check (peakDb < -100.0, "SplitMixProcessor::reset() clears room reverb tail (" + juce::String (peakDb, 1) + " dBFS)");
+    }
+
+    // 2. Newer stateVersion warns and preserves unknown <PARAM> entries on re-save.
+    {
+        SplitMixProcessor p;
+        juce::MemoryBlock saved;
+        p.getStateInformation (saved);
+        juce::Array<juce::MemoryBlock> parts;
+        auto xml = SplitMixProcessor::readProject (saved.getData(), (int) saved.getSize(), &parts);
+        check (xml != nullptr, "readProject parses saved state");
+        if (xml != nullptr)
+        {
+            xml->setAttribute ("stateVersion", SplitMixProcessor::stateVersion + 5);
+            auto* futureParam = xml->createNewChildElement ("PARAM");
+            futureParam->setAttribute ("id", "future_magic_knob");
+            futureParam->setAttribute ("value", 42.0);
+
+            juce::MemoryBlock modified;
+            juce::AudioProcessor::copyXmlToBinary (*xml, modified);
+            p.setStateInformation (modified.getData(), (int) modified.getSize());
+            const auto msg = p.takeSlotMessage();
+            check (msg.containsIgnoreCase ("newer version"), "loading a newer stateVersion warns the user: " + msg);
+
+            juce::MemoryBlock resaved;
+            p.getStateInformation (resaved);
+            auto xmlAfter = SplitMixProcessor::readProject (resaved.getData(), (int) resaved.getSize());
+            check (xmlAfter != nullptr && xmlAfter->getChildByAttribute ("id", "future_magic_knob") != nullptr,
+                   "unknown future PARAM survives round-trip save");
+        }
+    }
+
+    // 3. Failed/missing plugin recall preserves projectState and knob links when re-picked.
+    {
+        const auto effects = PluginList (testOptions()).getEffects();
+        juce::PluginDescription delayDesc;
+        for (const auto& d : effects)
+            if (d.name.containsIgnoreCase ("Delay"))
+                delayDesc = d;
+        if (delayDesc.name.isNotEmpty())
+        {
+            SplitMixProcessor p;
+            p.prepareToPlay (48000.0, 512);
+            auto& slot = p.getHostedSlot (splitmix::amp);
+            // Simulate a previous crash pedal so fromProject load puts the slot into Status::failed
+            // while holding its saved state and knob links.
+            const auto pedal = p.getPluginList().getListFile().getSiblingFile ("Split Mix loading.txt");
+            pedal.replaceWithText (delayDesc.createIdentifierString() + "\t99999999\tdead\n");
+
+            juce::MemoryBlock fakeState ("preserved-bytes", 15);
+            std::array<HostedSlot::Link, HostedSlot::numKnobs> links {};
+            links[0] = { "delay_samples", "Delay" };
+            slot.load (delayDesc, fakeState, links, true);
+            check (slot.getStatus() == HostedSlot::Status::failed, "pedal-blocked plugin starts in failed status with links held");
+
+            // Now user re-picks the same plugin -> loads cleanly AND preserves saved knob links!
+            p.loadPlugin (splitmix::amp, delayDesc);
+            pump (100);
+            check (slot.getStatus() == HostedSlot::Status::playing, "re-picking plugin transitions failed -> playing");
+            check (slot.getLinks()[0].paramId == "delay_samples", "re-picking plugin preserves saved knob links");
+        }
+    }
+}
+
 int main (int argc, char* argv[])
 {
     std::cout << std::unitbuf;   // each line shows at once, so a crash shows where it was
@@ -1349,6 +1453,7 @@ int main (int argc, char* argv[])
     testPresets (presetDir);
     testMidiLearn (midiFile);
     testPluginFolders();
+    testReviewHostFixes();
 
     pump (200);
     splitmix::Presets::clearTestOptions();

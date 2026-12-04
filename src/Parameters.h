@@ -14,9 +14,12 @@
 // - getNumPrograms() stays 1. With more, the VST3 adds a "Program" parameter to this list.
 // - A choice list never loses or reorders an item. A new item goes at the end.
 //
-// ONE EXCEPTION, made before any release (phase 3b, 2026-12-02, Michael's yes): "Amp low cut"
-// (amp_low_cut) became "Amp filter" (amp_filter), in the same place, with a new range. No version
-// had shipped, so no saved automation used it. The rules above hold for everything after it.
+// TWO PRE-1.0 EXCEPTIONS, made before any release (Michael's yes):
+// 1. Phase 3b (2026-12-02): "Amp low cut" (amp_low_cut) became "Amp filter" (amp_filter), in the
+//    same place, with a new range.
+// 2. Phase 5 polish (2026-12-04): amp_cab, amp_model, and room_model are padded to 16 choice
+//    entries (extra slots reserved for future built-in sounds) so adding sounds after 1.0 never
+//    shifts VST3 or CLAP normalized step positions. The rules above hold for everything after 1.0.
 
 namespace splitmix::params
 {
@@ -69,14 +72,18 @@ namespace id
 }
 
 inline constexpr int knobsPerSlot = 8;
+inline constexpr int numBuiltInAmps = 6;
+inline constexpr int numBuiltInRooms = 6;
+inline constexpr int numCabChoices = 5;   // Off, 1x12, 2x12, 4x12, Your cab file
+inline constexpr int choiceCapacity = 16; // fixed parameter choice count so future sounds never shift steps
 
 // "amp_knob_3" for (amp, 3). Knob numbers start at 1.
 juce::String knobId (bool amp, int number);
 
-// Choice lists. Items are only ever added at the end.
-juce::StringArray cabChoices();       // Off, 1x12, 2x12, 4x12, Your cab file
-juce::StringArray ampModelChoices();  // the six built-in amps
-juce::StringArray roomModelChoices(); // the six built-in rooms
+// Choice lists. Padded to choiceCapacity with reserved entries (hidden in the UI, clamped in the engine).
+juce::StringArray cabChoices();       // Off, 1x12, 2x12, 4x12, Your cab file + reserved
+juce::StringArray ampModelChoices();  // the six built-in amps + reserved
+juce::StringArray roomModelChoices(); // the six built-in rooms + reserved
 juce::StringArray roomHearsChoices(); // Amp, Amp and clean
 
 // The Filter's corner frequency as the tile shows it ("110 Hz", "1.8 kHz"). The knob runs from -100 to +100.

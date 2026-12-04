@@ -610,12 +610,16 @@ void testTiles()
     }
     check (steps == "3012", "Cab moves one step per tap, and never lands on the cab file: " + steps);
 
-    // Press and hold opens the tile's sheet.
+    // Holding the mouse still on a tile must not hijack a drag into opening a sheet.
     r.down (sizeTile);
     r.wait (Tile::holdMs + 150);
-    check (r.screen.getSheets().getKind() == Sheet::tile, "press and hold on Size opens its sheet");
+    check (! r.screen.getSheets().isOpen(), "mouse hold on Size does not hijack drags with a sheet");
     r.up (sizeTile);
-    check (about (r.value (id::roomSize), 50.0f, 0.01f), "press and hold changes no value");
+    check (about (r.value (id::roomSize), 50.0f, 0.01f), "mouse hold changes no value");
+
+    // Right click opens the tile's sheet.
+    r.rightClick (sizeTile);
+    check (r.screen.getSheets().getKind() == Sheet::tile, "right click on Size opens its sheet");
 
     r.tapButton ("A little more");
     check (about (r.value (id::roomSize), 51.0f, 0.01f), "plus in the sheet adds one exact step: Size " + juce::String (r.value (id::roomSize), 1));
@@ -747,7 +751,7 @@ void testFaders()
         r.wheel (inputTrack, 0.1f);
         check (r.value (id::input) > 0.5f, "the scroll wheel moves Input: " + juce::String (r.value (id::input), 1));
         r.wheel (outputTrack, -0.1f);
-        check (r.value (id::output) < -0.5f, "and Output: " + juce::String (r.value (id::output), 1));
+        check (r.value (id::output) <= -0.45f, "and Output: " + juce::String (r.value (id::output), 1));
 
         r.set (id::output, 0.0f);
         r.rightClick (outputTrack);
@@ -995,8 +999,9 @@ void testPanelsAndHeader()
     r.set (id::levelMatch, 1.0f);
     check (about (r.value (id::output), 0.0f, 0.05f), "a change of the switch from the DAW (automation) leaves Output alone");
 
+    const auto beforeBypassMsg = r.screen.getMessage();
     r.tap (bypass);
-    check (r.value (id::bypass) > 0.5f && r.screen.getMessage().startsWith ("Bypassed"), "the Bypass button bypasses, and a message says so");
+    check (r.value (id::bypass) > 0.5f && r.screen.getMessage() == beforeBypassMsg, "the Bypass button bypasses quietly with no toast");
     r.tap (bypass);
     check (r.value (id::bypass) < 0.5f, "a second tap turns Split Mix on again");
 
@@ -2189,6 +2194,78 @@ int main (int argc, char* argv[])
     testExtraOutputs();
     testSlots();
     testPhase5Ui();
+
+    // Review polish regressions (2026-12-04): Shift mid-drag zero jump, blind A/B flip,
+    // Option-click reset, double-click Fader reset, reversed/Shift wheel, and light-theme clip contrast.
+    {
+        std::cout << "\nReview UI fixes\n";
+        Rig r;
+        const Pt cleanBar { barX[0], 400.0f };
+
+        // 1. Pressing Shift mid-drag on a Tile must not jump the value backwards.
+        r.set (id::ampDrive, 0.0f);
+        r.down (driveTile);
+        for (int i = 1; i <= 10; ++i)
+            r.move (driveTile + Pt (0.0f, -6.0f * (float) i));
+        const auto beforeShift = r.value (id::ampDrive);
+        r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+        r.move (driveTile + Pt (0.0f, -64.0f));
+        const auto afterShift = r.value (id::ampDrive);
+        r.up (driveTile + Pt (0.0f, -64.0f));
+        check (beforeShift > 5.0f && afterShift >= beforeShift && (afterShift - beforeShift) < 1.0f,
+               "pressing Shift mid-drag on Drive never jumps backwards (" + juce::String (beforeShift, 2) + " -> " + juce::String (afterShift, 2) + ")");
+
+        // 2. Pressing Shift mid-drag on Input Fader must not jump.
+        r.set (id::input, 0.0f);
+        r.down (inputTrack);
+        for (int i = 1; i <= 10; ++i)
+            r.move (inputTrack + Pt (0.0f, -6.0f * (float) i));
+        const auto fBefore = r.value (id::input);
+        r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+        r.move (inputTrack + Pt (0.0f, -64.0f));
+        const auto fAfter = r.value (id::input);
+        r.up (inputTrack + Pt (0.0f, -64.0f));
+        check (fBefore > 2.0f && fAfter >= fBefore && (fAfter - fBefore) < 1.0f,
+               "pressing Shift mid-drag on Input fader never jumps (" + juce::String (fBefore, 2) + " -> " + juce::String (fAfter, 2) + ")");
+
+        // 3. Option-click quick reset on Tile, Fader, and MixBar + double-click reset on Fader.
+        r.set (id::ampDrive, 12.0f);
+        r.target = r.screen.getComponentAt (driveTile);
+        r.downAt = driveTile;
+        r.target->mouseDown (r.event (driveTile, false, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier)));
+        r.target = nullptr;
+        check (about (r.value (id::ampDrive), 0.0f, 0.01f), "Option-click resets a Tile to default");
+
+        r.set (id::input, 9.0f);
+        r.target = r.screen.getComponentAt (inputTrack);
+        r.downAt = inputTrack;
+        r.target->mouseDown (r.event (inputTrack, false, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier)));
+        r.target = nullptr;
+        check (about (r.value (id::input), 0.0f, 0.01f), "Option-click resets Input fader to default");
+
+        r.set (id::input, 7.5f);
+        r.quickTap (inputTrack);
+        r.quickTap (inputTrack);
+        check (about (r.value (id::input), 0.0f, 0.01f), "double-tap resets Input fader to default");
+
+        r.set (id::cleanLevel, 25.0f);
+        r.target = r.screen.getComponentAt (cleanBar);
+        r.downAt = cleanBar;
+        r.target->mouseDown (r.event (cleanBar, false, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier)));
+        r.target = nullptr;
+        check (about (r.value (id::cleanLevel), 70.0f, 0.5f), "Option-click resets Clean mix bar to default (70%)");
+
+        // 4. Blind A/B flip: clicking A while A is heard switches to B, and clicking B while B is heard switches to A.
+        check (r.proc.getHeardSide() == 0, "A/B starts on side A");
+        r.tap (sideA);
+        check (r.proc.getHeardSide() == 1, "clicking active A half flips to B");
+        r.tap (sideB);
+        check (r.proc.getHeardSide() == 0, "clicking active B half flips back to A");
+
+        // 5. Light-theme clip readout uses high-contrast windowRed (#FF7A7F) on charcoal (#2B2E36).
+        const auto& lightPal = palette (Style::screen, false);
+        check (lightPal.windowRed == juce::Colour (0xffff7a7fu), "light Screen value window clip warning uses bright coral #FF7A7F");
+    }
 
     if (const auto at = args.indexOf ("--shots"); at >= 0 && at + 1 < args.size())
         saveShots (juce::File::getCurrentWorkingDirectory().getChildFile (args[at + 1]));

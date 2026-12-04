@@ -393,6 +393,16 @@ void SplitMixProcessor::releaseResources()
     engine.release();
 }
 
+void SplitMixProcessor::reset()
+{
+    engine.requestReset();
+    for (auto& side : sides)
+    {
+        side->amp.requestReset();
+        side->room.requestReset();
+    }
+}
+
 // Main: mono in with mono out, mono in with stereo out, stereo in with stereo out.
 // Each extra output: stereo, or off.
 bool SplitMixProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -589,6 +599,19 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (xml == nullptr || ! xml->hasTagName (stateTag.toString()))
         return;
 
+    const int savedVersion = xml->getIntAttribute (stateVersionKey.toString(), 0);
+    if (savedVersion > stateVersion)
+    {
+        const auto warn = [this]
+        {
+            message ("This session was saved by a newer version of Split Mix. Some newer settings may not load.");
+        };
+        if (juce::MessageManager::existsAndIsCurrentThread())
+            warn();
+        else
+            juce::MessageManager::callAsync ([a = alive, warn] { if (a->load()) warn(); });
+    }
+
     // The slots and the unheard side are not APVTS parameters: strip them before ValueTree::fromXml.
     auto slots = std::make_unique<juce::XmlElement> ("SLOTS");
     if (xml->hasAttribute (heardKey.toString()))
@@ -619,14 +642,14 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
         extraOutputOn[(size_t) k].store ((bool) tree.getProperty (extraOutputKeys[k], false), std::memory_order_relaxed);
 
     // An older project lacks the parameters added since (Room filter, phase 3b; Room stretch, phase 5)
-    // and may hold ones that are gone (phase 1's "amp_low_cut"). The gone ones are dropped. A missing
-    // one, or one with no readable value, loads at its default: JUCE would otherwise keep whatever
-    // this copy of the plugin had before the project loaded.
+    // and may hold the one removed parameter (phase 1's "amp_low_cut"). Drop only "amp_low_cut";
+    // unknown parameters from a newer Split Mix are kept untouched so re-saving does not erase them.
+    // Any missing known parameter loads at its default.
     const auto known = splitmix::params::allIdsInOrder();
     for (int i = tree.getNumChildren(); --i >= 0;)
     {
         const auto child = tree.getChild (i);
-        if (child.hasType (paramTag) && ! known.contains (child.getProperty (idKey).toString()))
+        if (child.hasType (paramTag) && child.getProperty (idKey).toString() == "amp_low_cut")
             tree.removeChild (i, nullptr);
     }
     for (const auto& paramId : known)
@@ -1321,7 +1344,22 @@ void SplitMixProcessor::loadPlugin (int layer, const juce::PluginDescription& de
         side.pluginCurve = {};
         engine.setPluginCurve ({});   // the new plugin is measured; until then, the slow catch-up
     }
-    side.slot ((int) i).load (description);
+    auto& targetSlot = side.slot ((int) i);
+    const auto priorStatus = targetSlot.getStatus();
+    const bool sameMissingOrFailed = (priorStatus == splitmix::host::HostedSlot::Status::missing
+                                      || priorStatus == splitmix::host::HostedSlot::Status::failed)
+                                     && targetSlot.getDescription().name.equalsIgnoreCase (description.name)
+                                     && targetSlot.getDescription().manufacturerName.equalsIgnoreCase (description.manufacturerName);
+    if (sameMissingOrFailed)
+    {
+        const auto preservedState = targetSlot.getStateForProject();
+        const auto preservedLinks = targetSlot.getLinks();
+        targetSlot.load (description, preservedState, preservedLinks, false);
+    }
+    else
+    {
+        targetSlot.load (description);
+    }
     if (record && history.endGroup (h, [this] { return captureCurrentParams(); },
                                     [this, h] { return captureFullSideSnapshot (h); }))
         ++sessionChanges;
@@ -2078,11 +2116,12 @@ void SplitMixProcessor::clearAllMidiLinks()
 
 double SplitMixProcessor::getTailLengthSeconds() const
 {
-    // Called from any thread: only the heard side's atomics are read, never `sources`.
+    // Called from any thread: only the heard side's atomics and the engine's room tail atomic are read.
     const auto& side = *sides[(size_t) heardSide.load (std::memory_order_relaxed)];
-    auto tail = 3.0;
+    // Built-in or user room IR duration + max Distance (60 ms) + cabinet IR margin (40 ms).
+    auto tail = (double) engine.getRoomTailSeconds() + 0.06 + 0.04;
     if (side.room.isPlaying())
-        tail = juce::jmax (tail, side.room.getTailSeconds());
+        tail = juce::jmax (tail, side.room.getTailSeconds() + 0.06);
     if (side.amp.isPlaying())
         tail += side.amp.getTailSeconds();
     return juce::jmin (tail, 60.0);
@@ -2094,6 +2133,25 @@ void SplitMixProcessor::timerCallback()
     const auto latency = engine.getLatencySamples();
     if (latency != getLatencySamples())
         setLatencySamples (latency);
+
+    // If a plugin scan just finished, auto-retry any missing slots that are now installed.
+    const bool scanningNow = pluginList->isScanning();
+    if (wasScanningPlugins && ! scanningNow)
+    {
+        for (int s = 0; s < 2; ++s)
+            for (int i = 0; i < 2; ++i)
+            {
+                auto& slot = sides[(size_t) s]->slot (i);
+                if (slot.getStatus() == splitmix::host::HostedSlot::Status::missing
+                    && pluginList->find (slot.getDescription()).has_value())
+                {
+                    const auto savedState = slot.getStateForProject();
+                    const auto savedLinks = slot.getLinks();
+                    slot.load (slot.getDescription(), savedState, savedLinks, true);
+                }
+            }
+    }
+    wasScanningPlugins = scanningNow;
 
     // Incoming MIDI controls and Learn completion (message thread, 30 Hz).
     if (midiRouter.tick (state, *midiMap))

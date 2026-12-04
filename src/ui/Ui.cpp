@@ -196,7 +196,7 @@ void drawValue (juce::Graphics& g, const Palette& p, const Fonts& fonts, const j
     g.fillRoundedRectangle (window, 9.5f);
     g.setColour (p.windowBg);
     g.fillRoundedRectangle (window.withTrimmedTop (1.0f), 9.0f);
-    const auto colour = tone == ValueTone::warn ? p.red
+    const auto colour = tone == ValueTone::warn ? p.windowRed
                       : tone == ValueTone::dim ? p.windowDim
                       : (tone == ValueTone::quiet || tone == ValueTone::strong) ? p.muted
                       : layer < 0 ? p.windowInk : p.windowLayer[(size_t) layer];

@@ -97,6 +97,7 @@ endif()
 
 clap_juce_extensions_plugin(TARGET SplitMix
     CLAP_ID "com.noisemeld.splitmix"
+    CLAP_USE_JUCE_PARAMETER_RANGES DISCRETE
     CLAP_FEATURES audio-effect distortion reverb stereo mono)
 
 # Each format carries the scanner: in Contents/Helpers on the Mac, beside the plugin's binary in

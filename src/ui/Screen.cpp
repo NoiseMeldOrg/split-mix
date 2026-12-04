@@ -367,9 +367,12 @@ void Screen::build()
     };
     compare.onClick = [this]
     {
-        const int next = compare.wasKeyClick() ? (1 - hostRef.session().getHeardSide())
-                                               : (compare.getLastClick().x < compare.box().getCentreX() ? 0 : 1);
-        hostRef.session().hearSide (next);
+        // Clicking the inactive side selects it; clicking the active side (or pressing keyboard)
+        // flips to the other side for blind A/B comparison.
+        const int heard = hostRef.session().getHeardSide();
+        const int clicked = compare.wasKeyClick() ? (1 - heard)
+                                                  : (compare.getLastClick().x < compare.box().getCentreX() ? 0 : 1);
+        hostRef.session().hearSide (clicked == heard ? 1 - heard : clicked);
         tick();
     };
     addAndMakeVisible (compare);
@@ -403,7 +406,6 @@ void Screen::build()
     bypassButton.onClick = [this]
     {
         paramSet.bypass.toggle();
-        toast (paramSet.bypass.on() ? "Bypassed. The sound passes through unchanged, and stays in time." : "Split Mix is on.");
         tick();
     };
     addAndMakeVisible (bypassButton);
@@ -513,7 +515,7 @@ void Screen::build()
         };
         addAndMakeVisible (unit.power);
 
-        const auto count = (u == 0 ? splitmix::params::ampModelChoices() : splitmix::params::roomModelChoices()).size();
+        const auto count = u == 0 ? splitmix::params::numBuiltInAmps : splitmix::params::numBuiltInRooms;
         const auto stepButton = [this, model, what, count] (Button& b, int direction)
         {
             b.radius = 22.0f;
@@ -782,8 +784,12 @@ juce::String Screen::unitName (int layer) const
     if (info.status == Status::empty)
         return layer == ampLayer ? "Choose an amp" : "Choose a room";
     if (info.source == Source::builtIn)
-        return layer == ampLayer ? splitmix::params::ampModelChoices()[paramSet.ampModel.index()]
-                                 : splitmix::params::roomModelChoices()[paramSet.roomModel.index()];
+    {
+        const auto choices = layer == ampLayer ? splitmix::params::ampModelChoices() : splitmix::params::roomModelChoices();
+        const auto maxReal = layer == ampLayer ? splitmix::params::numBuiltInAmps : splitmix::params::numBuiltInRooms;
+        const auto rawIdx = layer == ampLayer ? paramSet.ampModel.index() : paramSet.roomModel.index();
+        return choices[juce::jlimit (0, maxReal - 1, rawIdx)];
+    }
     if (info.status == Status::failed && info.source == Source::plugin)
         return "Could not load " + info.name;
     return info.name;

@@ -47,13 +47,18 @@ public:
     static const BuiltInSounds& get();
 
     int numAmpVoices() const { return (int) ampVoices.size(); }
-    const AmpVoice& ampVoice (int choice) const { return ampVoices[(size_t) (choice % numAmpVoices())]; }
+    int numRooms() const { return (int) rooms.size(); }
+    int clampAmpChoice (int choice) const noexcept
+    {
+        return juce::jlimit (0, 5, choice) % numAmpVoices();
+    }
+    const AmpVoice& ampVoice (int choice) const { return ampVoices[(size_t) clampAmpChoice (choice)]; }
 
     // A new, ready-to-run capture for a voice: reset at ampRate and maxAmpBlock, warmed up.
     // Allocates: never call on the audio thread.
     std::unique_ptr<nam::DSP> makeAmp (int choice) const;
 
-    const Ir& room (int choice) const { return rooms[(size_t) (choice % (int) rooms.size())]; }
+    const Ir& room (int choice) const { return rooms[(size_t) (juce::jlimit (0, 5, choice) % numRooms())]; }
 
     // cab choice 1 to 3 are the built-in cabinets; anything else means no cabinet.
     const Ir* cab (int choice) const;

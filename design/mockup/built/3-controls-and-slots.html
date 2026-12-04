@@ -1198,9 +1198,9 @@ function plugin(el,opt={}){
     e.stopPropagation(); e.preventDefault(); if(n==='pointerdown') hint(e.target); },{capture:true,passive:false}));
   root.addEventListener('pointermove',e=>{ if(S.help&&e.pointerType==='mouse') hint(e.target); },true);
 
-  /* Press and hold (or right click) opens the sheet for a tile. */
+  /* Press and hold (touch/pen) or right click opens the sheet for a tile. */
   function holdable(el,fn){ let t=null,sx=0,sy=0; const stop=()=>{clearTimeout(t); t=null;};
-    el.addEventListener('pointerdown',e=>{ if(e.button>0) return; sx=e.clientX; sy=e.clientY; stop(); t=setTimeout(()=>{t=null; el._held=true; fn();},550); });
+    el.addEventListener('pointerdown',e=>{ if(e.button>0||e.pointerType==='mouse') return; sx=e.clientX; sy=e.clientY; stop(); t=setTimeout(()=>{t=null; el._held=true; fn();},550); });
     el.addEventListener('pointermove',e=>{ if(t&&Math.hypot(e.clientX-sx,e.clientY-sy)>6) stop(); });
     ['pointerup','pointercancel'].forEach(n=>el.addEventListener(n,stop));
     el.addEventListener('contextmenu',e=>{e.preventDefault(); stop(); fn();});
@@ -1209,11 +1209,11 @@ function plugin(el,opt={}){
   /* Tiles: drag up or down, scroll, or use the arrow keys. A double tap resets. Cab moves one step per tap. */
   $$('.ctl').forEach(c=>{
     const k=c.dataset.k, cfg=T[k], tile=c.querySelector('.tile'), bub=c.querySelector('.bub'), n=cfg.steps?cfg.steps-1:0;
-    let sy=0,sv0=0,drag=false,lastTap=0,moved=false,hide;
+    let sy=0,ly=0,cur=0,drag=false,lastTap=0,moved=false,hide;
     const show=()=>{bub.textContent=tileText(k,S); bub.classList.add('show'); clearTimeout(hide); hide=setTimeout(()=>bub.classList.remove('show'),900);};
     holdable(tile,()=>{drag=false; tile.classList.remove('press'); ctlSheet(k);});
-    tile.addEventListener('pointerdown',e=>{ if(e.button>0) return; mark(); drag=true;moved=false;tile._held=false;sy=e.clientY;sv0=S[k];tile.setPointerCapture(e.pointerId);tile.classList.add('press');show();});
-    tile.addEventListener('pointermove',e=>{if(!drag)return; const dy=sy-e.clientY; if(Math.abs(dy)>3) moved=true; if(moved){cset(k,sv0+dy/220*(e.shiftKey?0.25:1)); paint(); show();}});
+    tile.addEventListener('pointerdown',e=>{ if(e.button>0) return; mark(); drag=true;moved=false;tile._held=false;sy=ly=e.clientY;cur=S[k];tile.setPointerCapture(e.pointerId);tile.classList.add('press');show();});
+    tile.addEventListener('pointermove',e=>{if(!drag)return; if(!moved){if(Math.abs(sy-e.clientY)<=3) return; moved=true; ly=sy;} const step=ly-e.clientY; ly=e.clientY; cur=clamp(cur+step/220*(e.shiftKey?0.25:1)); cset(k,cur); paint(); show();});
     const up=()=>{ if(!drag){tile.classList.remove('press'); return;} drag=false; tile.classList.remove('press'); if(moved||tile._held) return;
       const now=Date.now();
       if(k==='cab'){ /* Off, 1x12, 2x12, 4x12, then your file if you loaded one */
@@ -1264,10 +1264,10 @@ function plugin(el,opt={}){
   $$('.fad').forEach(f=>{const k=f.dataset.k, h=f.querySelector('.hit'), tr=f.querySelector('.track'), bub=f.querySelector('.bub');
     const show=()=>{bub.textContent=T[k].text(S[k]); bub.classList.add('show'); clearTimeout(bub._h); bub._h=setTimeout(()=>bub.classList.remove('show'),900);};
     let d=null;
-    h.addEventListener('pointerdown',e=>{ if(e.button>0) return; mark(); h.setPointerCapture(e.pointerId); d={y:e.clientY,v:S[k],moved:false}; f.querySelector('.ft').classList.add('press'); show();});
-    /* The first 3 points are a dead zone: a finger that wobbles moves nothing. The drag is 3 points shorter for it. */
-    h.addEventListener('pointermove',e=>{ if(!d) return; let dy=d.y-e.clientY; if(Math.abs(dy)>3) d.moved=true; if(!d.moved) return; dy-=dy>0?3:-3;
-      const r=tr.getBoundingClientRect(); cset(k,d.v+dy/r.height*(e.shiftKey?0.25:1)); paint(); show();});
+    h.addEventListener('pointerdown',e=>{ if(e.button>0) return; mark(); h.setPointerCapture(e.pointerId); d={y:e.clientY,ly:e.clientY,v:S[k],moved:false}; f.querySelector('.ft').classList.add('press'); show();});
+    /* The first 3 points are a dead zone: a finger that wobbles moves nothing. Subsequent moves accumulate incrementally so Shift never jumps. */
+    h.addEventListener('pointermove',e=>{ if(!d) return; if(!d.moved){ if(Math.abs(d.y-e.clientY)<=3) return; d.moved=true; d.ly=d.y+(e.clientY<d.y?-3:3); }
+      const step=d.ly-e.clientY; d.ly=e.clientY; const r=tr.getBoundingClientRect(); d.v=clamp(d.v+step/r.height*(e.shiftKey?0.25:1)); cset(k,d.v); paint(); show();});
     /* A tap changes no level (the handle never jumps), so a tap clears the clip light. */
     const end=()=>{ if(d&&!d.moved){S.clip[k==='input'?'in':'out']=false; paint();} d=null; f.querySelector('.ft').classList.remove('press');};
     h.addEventListener('pointerup',end); h.addEventListener('pointercancel',end);

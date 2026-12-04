@@ -54,7 +54,7 @@ struct Palette
 
     // Screen: values sit in small dark windows, in their layer's color.
     bool valueWindows = false;
-    juce::Colour windowBg, windowEdge, windowInk, windowDim;
+    juce::Colour windowBg, windowEdge, windowInk, windowDim, windowRed;
     std::array<juce::Colour, 3> windowLayer;
 
     // The color of a layer's icon, switch and check mark.
