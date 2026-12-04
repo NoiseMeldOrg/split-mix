@@ -195,8 +195,24 @@ Numbers from the tests, at 48 kHz (44.1 kHz is the same within 0.05 s): within 1
 
 One older check changed: "Level match does not pump with stop-start hits" allowed 1.5 dB and now allows 2.0 dB. The 3 s averages are the same as before; only the first 3 seconds of sound are measured in a new way (an even average in place of the first block's value), and the gain's slow drift in the seconds the test looks at went from 1.50 to 1.55 dB. Pumping was 7 dB.
 
-### Not done yet
+### Whole-plugin mixing-engineer review, fixes, and final sounds (2026-12-04)
 
-- **The key problem in Bitwig's search box.** Michael said he could not search and had to scroll. The box scrolling away is fixed. If typing also did not reach the box in Bitwig, that is still open: it needs a look in Bitwig with Michael.
-- **The approved sounds are not bundled.** The mapping is in `summary.md` (decision of 2026-12-04).
-- **Installed (2026-12-04, 12:32, Michael's yes):** `scripts/install-local.sh` put build `f767f7a` (VST3, AU, CLAP and the standalone app) on the Mac mini. Then `scripts/check-local.sh`: pluginval 1.0.4 at strictness 10 on the VST3 and on the installed AU, both SUCCESS, and `auval -v aumf Spmx Nmld`: AU VALIDATION SUCCEEDED. Michael restarts Bitwig to see it.
+Ran a full mixing-engineer audit (`../../reviews/2026-12-04-whole-plugin-review.md`, with automated `mixcheck.py` before/after baselines in `2026-12-04-mixcheck.json` and `2026-12-04-mixcheck-after.json`). Michael approved every recommendation and asked to finish everything out before Phase 5b.
+
+- **DSP fixes (`78a71c4`):** Replaced AudioDSPTools' `ResamplingContainer` with a Kaiser-windowed linear-phase polyphase sinc resampler (`src/engine/SincResampler.h`, > 100 dB ultrasonic rejection at 96/192 kHz, 0.000 to 0.001 sample parallel alignment error across 44.1 to 192 kHz). Added a 5 Hz 1st-order DC blocker after the amp capture, a NaN/Inf/spike input sanitizer in `Engine::processChunk()`, host-rate-independent room normalization in `RoomStage::shapeRoom()` with `Normalise::no` (48 vs 96 kHz within 0.1 dB), `Engine::requestReset()` + auto-clear when Amp/Room fades off, real room tail duration reporting, and safe `IrWorker::stopThread(-1)` shutdown. Also rewrote `LevelMatch` (`0da58d3`) to sample-by-sample smoothing so block sizes 64, 512, and 2048 match to -137 dB, and separated UI slot changes from `soundSlotChanges`.
+- **DAW, parameter, and UI fixes (`a806e46`):** Wired `SplitMixProcessor::reset()` and dynamic `getTailLengthSeconds()`, called `releaseResources()` before re-preparing hosted VST3s, filtered non-automatable meter params in `HostedSlot::audioProcessorParameterChanged()`, preserved `projectState` and knob links when re-picking a missing/failed plugin + auto-retry after scans, added `InterProcessLock` around plugin list and load pedal files, added newer `stateVersion` warning + unknown `<PARAM>` preservation, padded `amp_cab`/`amp_model`/`room_model` to 16 choice slots (pre-1.0 exception, hidden in UI, clamped in engine) + `CLAP_USE_JUCE_PARAMETER_RANGES DISCRETE`. In mockup (`design/mockup/kit.js`) and plugin (`src/ui/`): fixed Shift mid-drag jump with incremental deltas, limited hold-to-open-sheet to touch/pen, fixed light-theme clip warning contrast (`#FF7A7F`), added blind A/B flip, removed Bypass 5 s toast, added Option/Cmd-click quick reset + double-click In/Out reset, and halved/reversed/Shift-enabled scroll wheel.
+- **Bundled final sounds and startup/memory optimization (`38504d8`):** Bundled all 15 approved sounds in `resources/sounds/` (6 rooms with HybridReverb2 synthetic dry Dirac spikes stripped so every room is a pure wet response and Hive resampled 96 -> 48 kHz; 3 unit-energy-normalized cabs; 4 ToneTinkerer + 2 in-house amps), updated `design/content-permissions.md` and `src/ui/Licenses.cpp`, lowered `maxAmpBlock` to 256, switched `AmpStage` to lazy single-voice built-in loading via `IrWorker`, baked precomputed `AmpCurve` + `silenceOffset` tables into `BuiltInSounds.cpp` (regenerable with `SplitMixRender --dump-curves`), and flushed WaveNet ring buffers + seeded DC state on `clearAudioState()`.
+- **Verification (before -> after):**
+  - First load: `4149 ms` (unbaked 6 amps) -> `645 ms`
+  - RSS delta (1st load): `+260.1 MB` -> `+84.7 MB`
+  - Latency error (44.1 / 48 / 96 kHz): `0 / 0 / 0` samples, bypass null `-180.0 dB`
+  - 96 kHz aliasing (5 kHz sine): `-27 dBc` -> `-112.5 dBc` (40 kHz ultrasonic rejection `-113 dBFS`)
+  - Block-size diff (64 / 2048 vs 512): `-32.1 / -45.2 dB` -> `-137.4 / -138.9 dB`
+  - AC peak after `reset()`: `-52.5 dBFS` -> `-120.8 dBFS`
+  - NaN/Inf spike during/recovers: `False / False` -> `True / True`
+  - `ctest` 4/4 passed (`engine` 185/185, `ui` 295/295, `host` 213/213, `parameter_list` 52/52); `scripts/install-local.sh` installed build `38504d8`; `scripts/check-local.sh` passed (`pluginval` strictness 10 VST3 and AU SUCCESS, `auval` PASS).
+
+### Still open for live checks
+
+- **Typing in Bitwig's search box:** The box no longer scrolls away; live verification in Bitwig is still open with Michael.
+- **Gumroad URL:** Replace `kSupportUrl` in `src/ui/Links.h` once Michael finishes Gumroad step 2.
