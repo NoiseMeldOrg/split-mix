@@ -402,25 +402,11 @@ bool Tile::keyPressed (const juce::KeyPress& key)
 //==============================================================================
 Meter::Meter (Ui& u) : Widget (u)
 {
-    margin = 14.0f;
-    radius = 14.0f;
-    setWantsKeyboardFocus (true);
-}
-
-void Meter::setReadingPlace (float centreX, float lineY)
-{
-    readingAt = { centreX, lineY };
-    // The number sits under the column, apart from it: grow the bounds to hold it.
-    const auto area = readingArea() + getPosition().toFloat();
-    setBounds (getBounds().getUnion (area.getSmallestIntegerContainer()));
-    repaint();
-}
-
-juce::Rectangle<float> Meter::readingArea() const
-{
-    // Room for "−60.0 dB" in a value window, around the 15 point line.
-    const auto at = readingAt - getPosition().toFloat();
-    return { at.x - 40.0f, at.y - 3.0f, 80.0f, 21.0f };
+    margin = 2.0f;
+    radius = 8.0f;
+    // A readout, not a control: it is only 21 points tall, so it takes no touch. A tap on the bar
+    // clears the clip light.
+    setInterceptsMouseClicks (false, false);
 }
 
 void Meter::push (float left, float right, int numChannels)
@@ -434,11 +420,11 @@ void Meter::push (float left, float right, int numChannels)
     {
         const auto i = (size_t) ch;
         const auto now = juce::Decibels::gainToDecibels (peaks[ch], -100.0f);
-        const auto next = juce::jmax (now, db[i] - 0.9f, -100.0f);   // the bar falls about 27 dB a second
+        const auto next = juce::jmax (now, db[i] - 0.9f, -100.0f);   // the column falls about 27 dB a second
         levelsChanged = levelsChanged || std::abs (next - db[i]) > 0.05f;
         db[i] = next;
 
-        // The peak line holds for 1.4 seconds, then falls 30 dB a second, never below the bar.
+        // The peak line holds for 1.4 seconds, then falls 30 dB a second, never below the column.
         const auto before = peak[i];
         if (now >= peak[i])
         {
@@ -456,6 +442,7 @@ void Meter::push (float left, float right, int numChannels)
         {
             clipped = true;
             levelsChanged = true;
+            repaint();   // the number turns red
         }
     }
 
@@ -464,11 +451,11 @@ void Meter::push (float left, float right, int numChannels)
     if (text != reading)
     {
         reading = text;
-        repaint (readingArea().getSmallestIntegerContainer());
+        repaint();
     }
 
-    if (levelsChanged)
-        repaint (box().expanded (12.0f).getSmallestIntegerContainer());   // the column and the clip light's glow
+    if (levelsChanged && onLevels != nullptr)
+        onLevels();   // the bar draws the columns and the clip light
 }
 
 void Meter::clearClip()
@@ -477,100 +464,16 @@ void Meter::clearClip()
     {
         clipped = false;
         repaint();
+        if (onLevels != nullptr)
+            onLevels();
     }
-}
-
-void Meter::mouseUp (const juce::MouseEvent&) { clearClip(); }
-
-bool Meter::keyPressed (const juce::KeyPress& key)
-{
-    if (ui.keyGoesToHelp (*this, key))
-        return true;
-    if (! (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey))
-        return false;
-    clearClip();
-    return true;
 }
 
 void Meter::paint (juce::Graphics& g)
 {
-    const auto& p = pal();
-    const auto b = box();
-
-    // The clip light.
-    const juce::Rectangle<float> lamp (b.getCentreX() - 7.0f, b.getY(), 14.0f, 14.0f);
-    if (clipped)
-    {
-        box::glow (g, ui.shadows(), lamp, 7.0f, 9.0f, p.lamp);
-        g.setColour (p.lamp);
-        g.fillEllipse (lamp);
-    }
-    else
-    {
-        box::inset (g, ui.shadows(), p, lamp, 7.0f, 1.5f, 3.0f);
-    }
-
-    // One groove per channel: 12 points wide in the Screen style, 9 in Soft, 5 apart.
-    const auto width = p.screen() ? 12.0f : 9.0f;
-    const auto top = b.getY() + 21.0f;
-    const auto height = b.getBottom() - top;
-    const auto total = (float) channels * width + (float) (channels - 1) * 5.0f;
-    // The scale runs from -60 dB at the bottom to +6 dB at the top.
-    const auto heightOf = [height] (float dB) { return juce::jlimit (0.0f, 1.0f, (dB + 60.0f) / 66.0f) * height; };
-
-    for (int ch = 0; ch < channels; ++ch)
-    {
-        const juce::Rectangle<float> groove (b.getCentreX() - total * 0.5f + (float) ch * (width + 5.0f), top, width, height);
-        box::inset (g, ui.shadows(), p, groove, width * 0.5f, 2.0f, 4.0f);
-
-        juce::Path shape;
-        shape.addRoundedRectangle (groove, width * 0.5f);
-        juce::Graphics::ScopedSaveState save (g);
-        g.reduceClipRegion (shape);
-
-        // Green, then yellow from -12 dB, then red from -3 dB.
-        const auto h = heightOf (db[(size_t) ch]);
-        if (h > 0.0f)
-        {
-            const auto bottom = groove.getBottom();
-            const auto lit = groove.withTop (bottom - h);
-            const auto yellowAt = bottom - heightOf (yellowDb), redAt = bottom - heightOf (redDb);
-            g.setColour (p.clean);
-            g.fillRect (lit.withTop (juce::jmax (lit.getY(), yellowAt)));
-            if (lit.getY() < yellowAt)
-            {
-                g.setColour (p.solo);
-                g.fillRect (lit.withTop (juce::jmax (lit.getY(), redAt)).withBottom (yellowAt));
-            }
-            if (lit.getY() < redAt)
-            {
-                g.setColour (p.lamp);
-                g.fillRect (lit.withBottom (redAt));
-            }
-
-            // The Screen style's meter is in pieces, like a row of small lamps: 5 lit, 2 dark.
-            if (p.screen())
-            {
-                g.setColour (p.well);
-                for (auto y = bottom - 7.0f; y > lit.getY() - 2.0f; y -= 7.0f)
-                    g.fillRect (groove.getX(), y, width, 2.0f);
-            }
-        }
-
-        // The line that holds the loudest moment. Red in the red zone.
-        const auto pk = peak[(size_t) ch];
-        if (pk > -58.0f)
-        {
-            g.setColour (pk > redDb ? p.lamp : p.ink);
-            g.fillRect (groove.getX(), groove.getBottom() - heightOf (pk) - 1.0f, width, 2.0f);
-        }
-    }
-
-    const auto area = readingArea();
-    drawValue (g, p, ui.fonts(), reading, area.withSizeKeepingCentre (area.getWidth(), 15.0f), valueLayer,
+    const auto area = box();
+    drawValue (g, pal(), ui.fonts(), reading, area.withSizeKeepingCentre (area.getWidth(), 15.0f), valueLayer,
                clipped ? ValueTone::warn : ValueTone::normal);
-
-    paintFocusRing (g);
 }
 
 //==============================================================================
@@ -578,15 +481,28 @@ Fader::Fader (Ui& u, const juce::String& paramId, int layer)
     : Widget (u), info (control (paramId)), param (u.state(), paramId), colourLayer (layer)
 {
     margin = 20.0f;
+    radius = 16.0f;   // for the Help outline and the focus ring
     helpKey = info.help;
     setTitle (info.longLabel);   // the name a screen reader says
     setWantsKeyboardFocus (true);
 }
 
+void Fader::setMeter (Meter* m)
+{
+    meter = m;
+    if (meter != nullptr)
+        meter->onLevels = [this]
+        {
+            // Only what the levels change: the track, and the clip light with its glow.
+            repaint (track().getSmallestIntegerContainer());
+            repaint (juce::Rectangle<float> (box().getRight() - 19.0f, box().getY() + 9.0f, 10.0f, 10.0f).expanded (10.0f).getSmallestIntegerContainer());
+        };
+}
+
 juce::Rectangle<float> Fader::track() const
 {
     const auto b = box();
-    return { b.getX() + 8.0f, b.getY() + 46.0f, b.getWidth() - 16.0f, b.getHeight() - 54.0f };
+    return { b.getX() + 10.0f, b.getY() + 62.0f, b.getWidth() - 20.0f, b.getHeight() - 72.0f };
 }
 
 bool Fader::hitTest (int x, int y)
@@ -613,47 +529,132 @@ void Fader::paint (juce::Graphics& g)
     const auto b = box();
     const auto v = juce::jlimit (0.0f, 1.0f, param.norm());
 
-    // The key. In the Screen style a fader does not sink when pressed (the track stays under the finger).
-    box::tile (g, ui.shadows(), p, b, p.screen() ? 14.0f : 16.0f, pressed && ! p.screen());
+    // The key. In the Screen style a bar does not sink when pressed (the track stays under the finger).
+    box::tile (g, ui.shadows(), p, b, p.screen() ? 16.0f : 20.0f, pressed && ! p.screen());
 
-    // Its icon, at the top.
+    // Its icon, at the top, as big as a tile's.
     const auto colour = colourLayer < 0 ? p.ink : p.layer (colourLayer);
-    drawControlIcon (g, { b.getCentreX() - 15.0f, b.getY() + 7.0f, 30.0f, 30.0f }, info, v, param.real(), 0, colour);
+    drawControlIcon (g, { b.getCentreX() - 22.0f, b.getY() + 9.0f, 44.0f, 44.0f }, info, v, param.real(), 0, colour);
 
-    const auto t = track();
-    const auto trackRadius = p.screen() ? 8.0f : 10.0f;
-    box::inset (g, ui.shadows(), p, t, trackRadius, 2.0f, 5.0f);
-
-    juce::Path clip;
-    clip.addRoundedRectangle (t, trackRadius);
-    juce::Graphics::ScopedSaveState save (g);
-    g.reduceClipRegion (clip);
-
-    // The gain as a pale fill, with a line on top.
-    const auto fill = t.withTop (t.getBottom() - v * t.getHeight());
-    if (fill.getHeight() > 0.0f)
+    // The clip light, in the top corner.
+    const juce::Rectangle<float> lamp (b.getRight() - 19.0f, b.getY() + 9.0f, 10.0f, 10.0f);
+    if (meter != nullptr && meter->isClipped())
     {
-        g.setColour (colourLayer < 0 ? p.muteFill : p.bar[(size_t) colourLayer].set);
-        g.fillRoundedRectangle (fill, p.screen() ? 6.0f : 8.0f);
-
-        const juce::Rectangle<float> line (fill.getX() + 5.0f, fill.getY() + 5.0f, fill.getWidth() - 10.0f, 3.0f);
-        const auto lineColour = colourLayer < 0 ? p.ink : p.screen() ? p.clean : p.bar[(size_t) colourLayer].line;
-        if (p.screen() && colourLayer >= 0)
-            box::glow (g, ui.shadows(), line, 1.5f, 8.0f, lineColour);   // Input's line glows
-        g.setColour (lineColour);
-        g.fillRoundedRectangle (line, 1.5f);
+        box::glow (g, ui.shadows(), lamp, 5.0f, 9.0f, p.lamp);
+        g.setColour (p.lamp);
+        g.fillEllipse (lamp);
+    }
+    else
+    {
+        box::inset (g, ui.shadows(), p, lamp, 5.0f, 1.5f, 3.0f);
     }
 
-    // A mark at 0 dB.
-    g.setColour (p.tick);
-    g.fillRect (t.getX(), t.getBottom() - param.defaultNorm() * t.getHeight() - 1.0f, 6.0f, 2.0f);
+    const auto t = track();
+    const auto trackRadius = p.screen() ? 8.0f : 12.0f;
+    box::inset (g, ui.shadows(), p, t, trackRadius, 2.0f, 5.0f);
+
+    {
+        juce::Path clip;
+        clip.addRoundedRectangle (t, trackRadius);
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (clip);
+
+        // The handle is the fader's place. From it to the bottom the track has a brighter shade,
+        // as a mix bar has under its line.
+        const auto bottom = t.getBottom();
+        const auto handleY = bottom - v * t.getHeight();
+        g.setColour (colourLayer < 0 ? p.outFill : p.bar[(size_t) colourLayer].set);
+        g.fillRect (t.withTop (handleY));
+
+        if (meter != nullptr)
+        {
+            // The meter: one column for a mono sound, two for stereo, 3 apart, on a scale from
+            // -60 dB at the bottom to +6 dB at the top.
+            const auto n = meter->getNumChannels();
+            const auto width = (t.getWidth() - 3.0f * (float) (n - 1)) / (float) n;
+            const auto heightOf = [&t] (float dB) { return juce::jlimit (0.0f, 1.0f, (dB + 60.0f) / 66.0f) * t.getHeight(); };
+            const auto yellowAt = bottom - heightOf (Meter::yellowDb), redAt = bottom - heightOf (Meter::redDb);
+
+            {
+                juce::Graphics::ScopedSaveState lamps (g);
+                if (p.screen())
+                {
+                    // The Screen style's meter is in pieces, like a row of small lamps: 5 lit, 2
+                    // dark. Between the lamps the shade or the empty track shows. (A path, not a
+                    // list of whole-number rects: on Windows those snap to device pixels, and at a
+                    // window size such as 75% some gaps would close.)
+                    juce::Path rows;
+                    for (auto y = bottom; y > t.getY(); y -= 7.0f)
+                        rows.addRectangle (t.getX(), y - 5.0f, t.getWidth(), 5.0f);
+                    g.reduceClipRegion (rows);
+                }
+
+                for (int ch = 0; ch < n; ++ch)
+                {
+                    const auto h = heightOf (meter->getLevelDb (ch));
+                    if (h <= 0.0f)
+                        continue;
+                    const juce::Rectangle<float> lit (t.getX() + (float) ch * (width + 3.0f), bottom - h, width, h);
+
+                    // Green: brighter under the handle, plainer over it. Then yellow from -12 dB
+                    // and red from -3 dB, the same on both sides of the handle.
+                    const auto greenTop = juce::jmax (lit.getY(), yellowAt);
+                    const auto split = juce::jlimit (greenTop, bottom, handleY);
+                    if (split > greenTop)
+                    {
+                        g.setColour (p.meterOver);
+                        g.fillRect (lit.withTop (greenTop).withBottom (split));
+                    }
+                    if (bottom > split)
+                    {
+                        g.setColour (p.meterUnder);
+                        g.fillRect (lit.withTop (split));
+                    }
+                    if (lit.getY() < yellowAt)
+                    {
+                        g.setColour (p.solo);
+                        g.fillRect (lit.withTop (juce::jmax (lit.getY(), redAt)).withBottom (yellowAt));
+                    }
+                    if (lit.getY() < redAt)
+                    {
+                        g.setColour (p.lamp);
+                        g.fillRect (lit.withBottom (redAt));
+                    }
+                }
+            }
+
+            // The line that holds the loudest moment. Red in the red zone.
+            for (int ch = 0; ch < n; ++ch)
+            {
+                const auto pk = meter->getPeakDb (ch);
+                if (pk > -58.0f)
+                {
+                    g.setColour (pk > Meter::redDb ? p.lamp : p.ink);
+                    g.fillRect (t.getX() + (float) ch * (width + 3.0f), bottom - heightOf (pk) - 1.0f, width, 2.0f);
+                }
+            }
+        }
+
+        // A mark at 0 dB.
+        g.setColour (p.tick);
+        g.fillRect (t.getX(), bottom - param.defaultNorm() * t.getHeight() - 1.0f, 6.0f, 2.0f);
+
+        // The handle, with a hard shadow 2 points under it and a thin line across its middle.
+        const juce::Rectangle<float> handle (t.getX(), handleY - 5.0f, t.getWidth(), 10.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.3f));
+        g.fillRoundedRectangle (handle.translated (0.0f, 2.0f), 5.0f);
+        g.setColour (p.ink);
+        g.fillRoundedRectangle (handle, 5.0f);
+        g.setColour (p.bg.withAlpha (0.8f));
+        g.fillRect (handle.getX() + handle.getWidth() * 0.28f, handle.getCentreY() - 0.5f, handle.getWidth() * 0.44f, 1.0f);
+    }
 
     paintFocusRing (g);
 }
 
 void Fader::showBubble()
 {
-    ui.bubble (*this, { box().getCentreX(), track().getY() - 16.0f }, valueText (info, param.real()));
+    ui.bubble (*this, { box().getCentreX(), box().getY() + 30.0f }, valueText (info, param.real()));   // over the icon, clear of the track
 }
 
 void Fader::mouseDown (const juce::MouseEvent& e)
@@ -693,6 +694,9 @@ void Fader::mouseUp (const juce::MouseEvent&)
         return;
     pressed = false;
     param.end();
+    // A tap changes no level (the handle never jumps), so a tap clears the clip light.
+    if (! moved && meter != nullptr)
+        meter->clearClip();
     repaint();
 }
 
@@ -709,6 +713,13 @@ bool Fader::keyPressed (const juce::KeyPress& key)
 {
     if (ui.keyGoesToHelp (*this, key))
         return true;
+
+    // Return or the space bar clears the clip light, as a tap does.
+    if ((key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey) && meter != nullptr)
+    {
+        meter->clearClip();
+        return true;
+    }
 
     float by = 0.0f;
     if (key == juce::KeyPress::upKey || key == juce::KeyPress::rightKey)        by = 0.02f;

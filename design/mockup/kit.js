@@ -25,18 +25,21 @@ const IC={
     return sv(`<path d="${d}" stroke="${col}" stroke-width="4.5"/>`);
   },
   amp(v,col='var(--amp)'){
-    /* A loudspeaker horn. Its sound waves grow and spread as the value rises. */
-    let s=`<rect x="10" y="41" width="12" height="18" rx="3" stroke="${col}" stroke-width="4.5"/><path d="M22 44 L50 28 V72 L22 56 Z" stroke="${col}" stroke-width="4.5"/><ellipse cx="50" cy="50" rx="5" ry="22" stroke="${col}" stroke-width="4.5"/><line x1="30" y1="60" x2="27" y2="74" stroke="${col}" stroke-width="4.5"/>`;
+    /* A guitar amp (2026-12-04; it was a horn): a box with a handle, a strip of knobs and a speaker.
+       Its sound waves grow and spread as the value rises. */
+    let s=`<path d="M27 24 V20 a4 4 0 0 1 4 -4 H41 a4 4 0 0 1 4 4 V24" stroke="${col}" stroke-width="4"/><rect x="10" y="24" width="52" height="58" rx="9" stroke="${col}" stroke-width="4.5"/><line x1="10" y1="41" x2="62" y2="41" stroke="${col}" stroke-width="3.5"/>`
+      +[22,32,42].map(x=>`<circle cx="${x}" cy="32.5" r="2.6" fill="${col}"/>`).join('')
+      +`<circle cx="36" cy="62" r="13" stroke="${col}" stroke-width="4"/><circle cx="36" cy="62" r="3.6" fill="${col}"/>`;
     for(let i=0;i<3;i++){
       const t=clamp(v*3-i); if(t<=0) continue;
-      const r=16+i*11, a=Math.PI/5*(0.6+0.4*t);
-      const x1=52+r*Math.cos(-a),y1=50+r*Math.sin(-a),x2=52+r*Math.cos(a),y2=50+r*Math.sin(a);
+      const r=36+i*9, a=Math.PI/6.5*(0.6+0.4*t);   /* around the speaker */
+      const x1=36+r*Math.cos(-a),y1=62+r*Math.sin(-a),x2=36+r*Math.cos(a),y2=62+r*Math.sin(a);
       s+=`<path d="M${f1(x1)} ${f1(y1)} A${r} ${r} 0 0 1 ${f1(x2)} ${f1(y2)}" stroke="${col}" stroke-width="4.5" opacity="${(0.25+0.75*t).toFixed(2)}"/>`;
     }
     return sv(s);
   },
   room(v,col='var(--room-line)'){
-    /* The outer wall is always there, as big as the horn. Echo lines fill it in as the level rises. */
+    /* The outer wall is always there, as big as the amp. Echo lines fill it in as the level rises. */
     let s=`<rect x="14" y="14" width="72" height="72" rx="14" stroke="${col}" stroke-width="4.5"/>`;
     for(let k=0;k<3;k++){
       const t=clamp(v*3-k); if(t<=0) continue;
@@ -197,11 +200,9 @@ const H={
   help:'Help. While it is on, tap or point at anything to read what it does. Tap it again to leave.',
   gear:'Settings: window size, theme, style, extra outputs, MIDI and About.',
   byp:'Bypass. Off lets the sound pass through unchanged. It stays in time, and it does not click.',
-  input:'Input trims the level of the whole plugin, before the sound splits three ways. Drag up or down: the fader moves with your finger and never jumps. Level match never changes it.',
-  output:'Output is the last volume, after Level match. Drag up or down: the fader moves with your finger and never jumps. When you switch Level match off, Output takes over its gain, so the level does not jump.',
+  input:'Input trims the level of the whole plugin, before the sound splits three ways. Drag the handle up or down: it moves with your finger and never jumps. The glow is the level coming in, after Input: green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number under the name shows it. The light stays red after a clip: tap the bar to clear it.',
+  output:'Output is the last volume, after Level match. Drag the handle up or down: it moves with your finger and never jumps. The glow is the level going out: green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number under the name shows it. The light stays red after a clip: tap the bar to clear it.',
   lab_io:'Tap for exact steps, a reset and MIDI learn.',
-  inm:'The level coming in, after Input. Green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number shows it. One bar for a mono sound, two for stereo. The light stays red after a clip: tap the meter to clear it.',
-  outm:'The level going out. Green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number shows it. The light stays red after a clip: tap the meter to clear it.',
   band:'The display. Scope shows the wave of each layer and, in white, the sound going out. Blend shows the last 8 seconds, split into the three layers. Tap to switch.',
   pwr_amp:'Turns the amp off or on. With the amp off, the room hears the clean sound.',
   pwr_room:'Turns the room off or on.',
@@ -365,10 +366,12 @@ function drawHist(snd){
 function showSound(root,S,snd){
   const st=snd.st;
   /* Meters: green, yellow from -12 dB, red from -3 dB, on a scale of -60 to +6 dB. */
-  ['in','out'].forEach(key=>{ const box=root.querySelector('.io.'+key); let top=-90;
+  ['in','out'].forEach(key=>{ const box=root.querySelector('.io.'+key), cap=S[key==='in'?'input':'output']*100; let top=-90;
     box.querySelectorAll('.groove').forEach((g,i)=>{ const m=st.m[key][i], pk=st.pk[key][i];
-      const hh=clamp((m+60)/66)*100, ph=clamp((pk+60)/66)*100;
-      g.querySelector('.fill').style.clipPath=`inset(${(100-hh).toFixed(1)}% 0 0 0)`;
+      const hh=clamp((m+60)/66)*100, ph=clamp((pk+60)/66)*100, lit=g.querySelectorAll('.lit');
+      /* Two layers: the whole lit part, and on top of it the brighter part under the handle. */
+      lit[0].style.clipPath=`inset(${(100-hh).toFixed(1)}% 0 0 0)`;
+      lit[1].style.clipPath=`inset(${(100-Math.min(hh,cap)).toFixed(1)}% 0 0 0)`;
       const line=g.querySelector('.pk'); line.style.display=pk<-58?'none':'block';
       line.style.bottom=`calc(${ph.toFixed(1)}% - 1px)`; line.dataset.z=pk>-3?'r':pk>-12?'y':'g';
       if(pk>top) top=pk; });
@@ -405,9 +408,10 @@ function plugin(el,opt={}){
   if(opt.style) S.style=opt.style;
   const live=!!opt.interactive;
 
-  const vm=(n,key)=>`<button class="vm" data-help="${key}" aria-label="Level meter. Tap to clear the clip light."><i class="clip"></i><div class="pair">${'<div class="groove"><div class="fill"></div><i class="pk"></i></div>'.repeat(n)}</div></button>`;
-  /* Input and Output: a slim fader beside the meter. The name under it opens its sheet. */
-  const fader=k=>`<div class="fad" data-k="${k}"><div class="tile ft" data-help="${k}"><div class="ic"></div><div class="track"><div class="fill"></div><i class="zero"></i></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].label}"></div></div></div>`;
+  /* Input and Output: one bar each (2026-12-04; it was a slim fader beside a meter). The meter fills the track: one
+     column for a mono sound, two for stereo. The fader is a handle across it. Under the handle the track is filled and
+     the meter is brighter, as under the line of a mix bar. The name under the bar opens its sheet. */
+  const fader=(k,n)=>`<div class="fad" data-k="${k}"><div class="tile ft" data-help="${k}"><i class="clip"></i><div class="ic"></div><div class="track"><div class="fill"></div><div class="pair">${'<div class="groove"><div class="lit"></div><div class="lit u"></div><i class="pk"></i></div>'.repeat(n)}</div><i class="zero"></i><i class="cap"></i></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].label}"></div></div></div>`;
   const ioLab=k=>`<button class="lab iolab" data-help="lab_io" aria-label="${T[k].label}: steps, reset and MIDI learn"><span>${T[k].label}${UI.down}</span><small></small></button>`;
   const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span><b class="lbn">${NAME[k]}</b>${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
   el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
@@ -424,11 +428,11 @@ function plugin(el,opt={}){
   </header>
   <div class="band" data-help="band" role="button" aria-label="The display. Tap to switch between the scope and the blend."><canvas></canvas><span class="bl"></span></div>
   <main class="grid">
-    <section class="panel io in"><h3>In</h3><div class="iorow">${fader('input')}${vm(S.chIn,'inm')}</div>${ioLab('input')}<div class="read"></div></section>
+    <section class="panel io in"><h3>In</h3><div class="iorow">${fader('input',S.chIn)}</div>${ioLab('input')}<div class="read" data-help="input"></div></section>
     <div class="rigcol">${unitTpl('amp',live)}<button class="feed raised" data-help="feed" aria-label="Choose what the room hears"><span class="ft"></span><span class="pre"></span></button>${unitTpl('room',live)}</div>
     <section class="panel mix"><div class="ph"><h3>Mix</h3><button class="match" role="switch" data-help="match"><span class="mg"></span><span>Level match</span><span class="sw"><i></i></span></button></div>
       <div class="bars" role="group" aria-label="Mix bars">${KEYS.map(bar).join('')}</div></section>
-    <section class="panel io out"><h3>Out</h3><div class="iorow">${fader('output')}${vm(S.chOut,'outm')}</div>${ioLab('output')}<div class="read"></div></section>
+    <section class="panel io out"><h3>Out</h3><div class="iorow">${fader('output',S.chOut)}</div>${ioLab('output')}<div class="read" data-help="output"></div></section>
   </main>
   <div class="sheet-wrap"><div class="sheet"></div></div>
   <div class="toast" role="status"></div>
@@ -488,6 +492,7 @@ function plugin(el,opt={}){
     root.className='pl th-'+S.theme+' st-'+S.style+(S.bypass?' bypd':'')+(S.help?' helping':'');
     $$('.fad').forEach(f=>{const k=f.dataset.k, v=S[k];
       f.querySelector('.fill').style.height=(v*100)+'%';
+      f.querySelector('.cap').style.bottom=`calc(${(v*100).toFixed(2)}% - 5px)`;
       f.querySelector('.zero').style.bottom=`calc(${(T[k].def*100).toFixed(2)}% - 1px)`;
       f.querySelector('.ic').innerHTML=T[k].icon(v);
       f.querySelector('.hit').setAttribute('aria-valuetext',T[k].text(v));
@@ -824,17 +829,21 @@ function plugin(el,opt={}){
   $$('.fad').forEach(f=>{const k=f.dataset.k, h=f.querySelector('.hit'), tr=f.querySelector('.track'), bub=f.querySelector('.bub');
     const show=()=>{bub.textContent=T[k].text(S[k]); bub.classList.add('show'); clearTimeout(bub._h); bub._h=setTimeout(()=>bub.classList.remove('show'),900);};
     let d=null;
-    h.addEventListener('pointerdown',e=>{ if(e.button>0) return; mark(); h.setPointerCapture(e.pointerId); d={y:e.clientY,v:S[k]}; f.querySelector('.ft').classList.add('press'); show();});
-    h.addEventListener('pointermove',e=>{ if(!d) return; const r=tr.getBoundingClientRect(); cset(k,d.v+(d.y-e.clientY)/r.height*(e.shiftKey?0.25:1)); paint(); show();});
-    const end=()=>{d=null; f.querySelector('.ft').classList.remove('press');};
+    h.addEventListener('pointerdown',e=>{ if(e.button>0) return; mark(); h.setPointerCapture(e.pointerId); d={y:e.clientY,v:S[k],moved:false}; f.querySelector('.ft').classList.add('press'); show();});
+    /* The first 3 points are a dead zone: a finger that wobbles moves nothing. The drag is 3 points shorter for it. */
+    h.addEventListener('pointermove',e=>{ if(!d) return; let dy=d.y-e.clientY; if(Math.abs(dy)>3) d.moved=true; if(!d.moved) return; dy-=dy>0?3:-3;
+      const r=tr.getBoundingClientRect(); cset(k,d.v+dy/r.height*(e.shiftKey?0.25:1)); paint(); show();});
+    /* A tap changes no level (the handle never jumps), so a tap clears the clip light. */
+    const end=()=>{ if(d&&!d.moved){S.clip[k==='input'?'in':'out']=false; paint();} d=null; f.querySelector('.ft').classList.remove('press');};
     h.addEventListener('pointerup',end); h.addEventListener('pointercancel',end);
     h.addEventListener('wheel',e=>{e.preventDefault(); mark(); cset(k,S[k]-e.deltaY*0.0012); paint(); show();},{passive:false});
     h.addEventListener('keydown',e=>{const st={ArrowUp:T[k].fine*4,ArrowRight:T[k].fine*4,ArrowDown:-T[k].fine*4,ArrowLeft:-T[k].fine*4,PageUp:.1,PageDown:-.1}[e.key];
+      /* Enter or the space bar clears the clip light, as a tap does. */
+      if(e.key==='Enter'||e.key===' '){e.preventDefault(); S.clip[k==='input'?'in':'out']=false; paint(); return;}
       if(st==null) return; e.preventDefault(); mark(); cset(k,S[k]+st); paint(); show();});
     h.addEventListener('contextmenu',e=>{e.preventDefault(); d=null; ctlSheet(k);});
     f.closest('.io').querySelector('.iolab').onclick=()=>ctlSheet(k);
   });
-  ['in','out'].forEach(k=>{$('.'+k+' .vm').onclick=()=>{S.clip[k]=false; paint();};});
   $('.feed').onclick=()=>{ if(!slotOn('room')) return; if(!slotOn('amp')){toast('The amp is off, so the room hears the clean sound.'); return;} mark(); S.feed=S.feed?0:1; dirty(); paint();};
   $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; S.themeMode=S.theme; paint();};
   $('.wm').onclick=about;

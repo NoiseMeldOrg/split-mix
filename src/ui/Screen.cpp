@@ -430,7 +430,7 @@ void Screen::build()
     // The display across the top -----------------------------------------------------
     addAndMakeVisible (display);
 
-    // In and Out: a fader beside its meter, and the fader's name under it --------------
+    // In and Out: one bar each, with the meter in it (2026-12-04), and the name under it ----
     const auto faderName = [this] (Button& b, Fader& f, const char* paramId, int layer)
     {
         const auto& info = control (paramId);
@@ -458,9 +458,10 @@ void Screen::build()
     };
 
     faderName (inputName, inputFader, id::input, cleanLayer);
-    inMeter.helpKey = "inm";
+    inMeter.helpKey = "input";   // the number under the bar belongs to the bar
     inMeter.valueLayer = cleanLayer;
-    inMeter.setTitle ("Input level meter. Tap to clear the clip light.");
+    inMeter.setTitle ("Input level: the loudest moment.");
+    inputFader.setMeter (&inMeter);
     addAndMakeVisible (inMeter);
 
     // The Amp and Room panels -------------------------------------------------------
@@ -670,8 +671,9 @@ void Screen::build()
 
     // Out --------------------------------------------------------------------------
     faderName (outputName, outputFader, id::output, -1);
-    outMeter.helpKey = "outm";
-    outMeter.setTitle ("Output level meter. Tap to clear the clip light.");
+    outMeter.helpKey = "output";
+    outMeter.setTitle ("Output level: the loudest moment.");
+    outputFader.setMeter (&outMeter);
     addAndMakeVisible (outMeter);
 
     // The Tab key steps through the controls in the order of the sound, as built above.
@@ -704,13 +706,13 @@ void Screen::layout()
     display.place ({ 24.0f, 68.0f, 912.0f, 96.0f });
 
     // In and Out, measured in design/mockup/built/1-plugin.html.
-    inputFader.place ({ 34.5f, 225.0f, 44.0f, 411.0f });
-    inMeter.place ({ 88.5f, 225.0f, 29.0f, 411.0f });
-    inMeter.setReadingPlace (76.0f, 694.0f);
+    // One bar each, 83 wide. The meter's part is only the number under the name (its 15 point
+    // line is at 694).
+    inputFader.place ({ 34.5f, 225.0f, 83.0f, 411.0f });
+    inMeter.place ({ 36.0f, 691.0f, 80.0f, 21.0f });
     inputName.place ({ 37.0f, 642.0f, 78.0f, 44.0f });
-    outputFader.place ({ 842.5f, 225.0f, 44.0f, 411.0f });
-    outMeter.place ({ 896.5f, 225.0f, 29.0f, 411.0f });
-    outMeter.setReadingPlace (884.0f, 694.0f);
+    outputFader.place ({ 842.5f, 225.0f, 83.0f, 411.0f });
+    outMeter.place ({ 844.0f, 691.0f, 80.0f, 21.0f });
     outputName.place ({ 845.0f, 642.0f, 78.0f, 44.0f });
 
     for (int u = 0; u < 2; ++u)

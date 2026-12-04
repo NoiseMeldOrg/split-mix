@@ -52,8 +52,8 @@
     <li><b>Level match.</b> With it on, the bars, Drive, Tone, Cab and the room controls change the sound, not the loudness. The small number beside the switch shows how much it turns the mix up or down. With it off, higher bars and more Drive make a louder mix.</li>
     <li><b>Level match never touches Input or Output.</b> They are plain volume controls, on or off. With both at 0 dB, the plugin is as loud as when it is bypassed, so you can switch it on and off and compare fairly.</li>
     <li><b>Level match holds still for Mute and Solo.</b> A soloed layer plays at its real level in the mix, so you hear what it truly adds. To remove a layer for good, pull its bar to 0, or switch its panel off. Level match then makes up the loudness.</li>
-    <li><b>Output</b> is the last volume, after Level match. The In and Out meters each have a <b>clip light</b>. It turns red when the level is too hot, and the number under the meter turns red too. Both stay red until you tap the meter.</li>
-    <li><b>Mono and stereo.</b> Split Mix works on a mono track and on a stereo track. The amp runs in mono, or in stereo with two amps, which keeps a stereo synth wide and uses twice the computer power. The room is stereo. The In and Out meters show one bar for a mono sound and two for stereo.</li>
+    <li><b>Output</b> is the last volume, after Level match. The In and Out meters each have a <b>clip light</b>. It turns red when the level is too hot, and the number under the name turns red too. Both stay red until you tap the bar.</li>
+    <li><b>Mono and stereo.</b> Split Mix works on a mono track and on a stereo track. The amp runs in mono, or in stereo with two amps, which keeps a stereo synth wide and uses twice the computer power. The room is stereo. The In and Out meters show one column for a mono sound and two for stereo.</li>
     <li><b>Bypass</b> lets the sound pass through unchanged. It stays in time, and it does not click.</li>
     <li><b>Undo and redo</b> take back and bring back a change to the sound. One sweep across the bars is one step.</li>
     <li><b>A and B</b> hold two settings. A tap jumps between them, to compare. B starts as a copy of A.</li>
@@ -69,7 +69,7 @@
   const pct=[[0,'0%'],[.5,'50%'],[1,'100%']], db=[[0,'−24 dB'],[.5,'0 dB'],[1,'+24 dB']], tone=[[0,'Dark 100'],[.5,'Flat'],[1,'Bright 100']];
   fill('r-mix',[
     ['Clean','How much dry synth you hear.',IC.clean,pct],
-    ['Amp','How much amp you hear. The horn sends out more waves.',IC.amp,pct],
+    ['Amp','How much amp you hear. The amp sends out more waves.',IC.amp,pct],
     ['Room','How much room you hear. The room fills with echoes.',IC.room,pct]]);
   fill('r-io',[
     ['Input','Trims the whole plugin. The arrows grow.',IC.inp,db],

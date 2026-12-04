@@ -124,6 +124,30 @@ Where a number came from: the dish is one outline, an ellipse (centre 26.5, 50; 
 - A separate agent reviewed the change (2026-12-04): safe, no code defect, seven small findings. Fixed: the Tab key now reaches the Noise Meld logo last (it is built last in the header); the message at the top is centred over the preset name again (342.7, the preset bar moved); a new search starts at the top of the list; `README.md` no longer says the logo is the sleeve's horn; the icon script cannot pass on a failed run, and its notes say to run cmake again and that the small drawing is for 32 pixels and less. The icon files are in the same commit as `CMakeLists.txt`, which needs them.
 - Not run again: the AU checks (`auval`, pluginval on the installed AU), because they need the new build installed.
 
+### Later the same day: the In and Out bars, and the Amp icon
+
+Michael asked for these while the work above was in review. The mockup changed first. Pictures: `screenshots/2026-12-04-in-out-bars/` (`candidates.png` shows the two ways he chose between).
+
+- **In and Out are one bar each.** The meter fills the bar. The handle across it is the fader. From the handle to the bottom the bar is shaded brighter, and the meter's green is brighter there. The icon at the top is 44 points. The clip light is in the top right corner. A tap on the bar clears it.
+- **The Amp bar's icon is a guitar amp** with a handle, knobs and a speaker.
+
+| Part | Files |
+|---|---|
+| Mockup | `design/mockup/kit.js` (`IC.amp`, the `fader` template with the meter inside, `paint`, `showSound`, the tap that clears the clip light, the help texts `input` and `output`; `inm` and `outm` are gone), `kit.css` (the `.ft` rules, `--mt-under`, `--mt-over`, `--out-fill`). |
+| The bar | `src/ui/Widgets.*`: `Fader` draws the key, the icon, the clip light, the shade, the meter's columns, the peak lines, the 0 dB mark and the handle. `Meter` keeps the levels and draws only the number under the name; it takes no touch. `Fader::setMeter` joins them. |
+| Colors | `src/ui/Theme.*`: `meterUnder`, `meterOver`, `outFill`. |
+| Screen | `src/ui/Screen.cpp`: the bars are 83 wide at 34.5 and 842.5; the numbers at 36 and 844, y 691. |
+| Icon | `src/ui/Icons.cpp` `amp`. |
+| Tests | `tests/UiTests.cpp`: the track is 339 tall; a tap on the bar clears the clip light and moves no level, a drag does not clear it; a right click, the wheel and a tap on the number leave the light on; Return clears it; the Out bar the same; the touch-size check skips the readout. 279 of 279. |
+
+A choice the agent made: in the Screen style the lamps' dark gaps show what is behind them (the shade or the empty track), so the plugin clips the lit part to rows instead of painting gap lines. The mockup has no glow on these meters, because in the plugin a blurred picture for every height would cost too much.
+
+Checks: `ctest` 4 of 4, the screen test 279 of 279, pluginval 1.0.4 at strictness 10 on the build's VST3: SUCCESS (after the review fixes). Seen in pictures at 75%, 100% and 200%, light and dark, Screen and Soft.
+
+A separate agent reviewed it (2026-12-04): sound, two must-fix and ten small findings. Fixed: the lamp rows are clipped with a path, not whole-number rects (on Windows those snap to device pixels, and gaps would close at 75%); the readout's screen reader title no longer says to tap it; the value bubble sits over the icon, clear of the track; the handle's shadow is the same hard one in the mockup and the plugin; the help texts say again what the line and the number are, and Help works on the number; a level change repaints only the track and the clip light; the mockup has the 3 point dead zone and the Enter key too; four more tests.
+
+Small and open: a tap on the clip light itself does nothing (the touch area starts 12 points above the track; the light is higher). A tap on the bar clears it.
+
 ### Not done yet
 
 - **The key problem in Bitwig's search box.** Michael said he could not search and had to scroll. The box scrolling away is fixed. If typing also did not reach the box in Bitwig, that is still open: it needs a look in Bitwig with Michael.

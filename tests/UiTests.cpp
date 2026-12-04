@@ -329,11 +329,11 @@ constexpr float ampTileY = 327.5f, roomTileY = 629.5f;
 const Pt ampFilterTile { tileX (0), ampTileY }, driveTile { tileX (1), ampTileY }, ampToneTile { tileX (2), ampTileY }, cabTile { tileX (3), ampTileY };
 const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTileY }, distanceTile { tileX (2), roomTileY }, stretchTile { tileX (3), roomTileY };
 
-// In and Out: a fader beside its meter, the fader's name under it.
-const Pt inputTrack { 56.5f, 450.0f }, outputTrack { 864.5f, 450.0f };
+// In and Out: one bar each with the meter in it, the name under it, then the held peak.
+const Pt inputTrack { 76.0f, 450.0f }, outputTrack { 884.0f, 450.0f };   // the middle of each bar's track
 const Pt inputName { 76.0f, 664.0f }, outputName { 884.0f, 664.0f };
-const Pt inMeter { 103.0f, 430.0f }, outMeter { 911.0f, 430.0f };
-constexpr float faderTrackHeight = 357.0f;
+const Pt inPeakNumber { 76.0f, 701.0f }, outPeakNumber { 884.0f, 701.0f };   // the held peak, under each name
+constexpr float faderTrackHeight = 339.0f;
 
 // The Amp and Room panels' top rows (y: Amp, Room).
 constexpr float switchX = 438.0f, flipX = 378.0f, nameX = 309.0f, leftX = 175.0f, rightX = 443.0f;
@@ -662,7 +662,7 @@ void testFilter()
 }
 
 //==============================================================================
-// Input and Output: a slim fader beside each meter.
+// Input and Output: one bar each, with the meter in it.
 void testFaders()
 {
     std::cout << "\nInput and Output faders\n";
@@ -757,8 +757,34 @@ void testMeters()
     r.host.inPeaks = { 0.1f, 0.1f };
     r.screen.tick();
     check (in.isClipped(), "the clip light stays on after the level falls");
-    r.tap (inMeter + Pt (0.0f, 20.0f));
-    check (! in.isClipped(), "a tap anywhere on the meter clears it");
+    r.tap (inputTrack);
+    check (! in.isClipped() && about (r.value (id::input), 0.0f, 0.01f), "a tap on the bar clears it, and moves no level");
+    r.host.inPeaks = { 1.2f, 0.5f };
+    r.screen.tick();
+    r.host.inPeaks = { 0.1f, 0.1f };
+    r.screen.tick();
+    r.drag (inputTrack, inputTrack + Pt (0.0f, -30.0f));
+    check (in.isClipped(), "a drag of the handle does not clear it");
+    r.wheel (inputTrack, 0.05f);
+    r.tap (inPeakNumber);
+    check (in.isClipped(), "nor does the scroll wheel, nor a tap on the number under the bar (a readout)");
+    r.rightClick (inputTrack);
+    check (in.isClipped() && r.screen.getSheets().getKind() == Sheet::tile, "a right click opens the Input sheet and leaves the light on");
+    r.tapButton ("Done");
+    const auto inputBefore = r.value (id::input);
+    r.screen.getFader (false).keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+    check (! in.isClipped() && about (r.value (id::input), inputBefore, 0.001f), "Return on the bar clears it, and moves no level");
+
+    // The Out bar works the same way.
+    auto& out = r.screen.getMeter (true);
+    r.host.outPeaks = { 0.5f, 1.3f };
+    r.screen.tick();
+    r.host.outPeaks = { 0.1f, 0.1f };
+    r.screen.tick();
+    const auto outputBefore = r.value (id::output);
+    check (out.isClipped() && ! in.isClipped(), "a level over full scale going out lights the Out clip light only");
+    r.tap (outputTrack);
+    check (! out.isClipped() && about (r.value (id::output), outputBefore, 0.001f), "a tap on the Out bar clears it, and moves no level");
 
     Rig m;
     m.host.inChannels = 1;
@@ -1117,7 +1143,7 @@ void testHelp()
     const Spot spots[] {
         { logo, "nm" }, { splitMixName, "wm" }, { presetName, "preset" }, { undoKey, "undo" },
         { redoKey, "redo" }, { { 664.0f, 34.0f }, "ab" }, { gear, "gear" }, { bypass, "byp" }, { display, "band" },
-        { inputTrack, "input" }, { inputName, "lab_io" }, { inMeter, "inm" }, { outputTrack, "output" }, { outputName, "lab_io" }, { outMeter, "outm" },
+        { inputTrack, "input" }, { inputName, "lab_io" }, { inPeakNumber, "input" }, { outputTrack, "output" }, { outputName, "lab_io" }, { outPeakNumber, "output" },
         { { switchX, ampRowY }, "pwr_amp" }, { { switchX, roomRowY }, "pwr_room" }, { { flipX, ampRowY }, "flip_amp" }, { { flipX, roomRowY }, "flip_room" },
         { { nameX, ampPickY }, "name_amp" }, { { nameX, roomPickY }, "name_room" }, { { leftX, ampPickY }, "step" }, { { rightX, roomPickY }, "step" },
         { ampFilterTile, "afilt" }, { driveTile, "drive" }, { ampToneTile, "atone" }, { cabTile, "cab" },
@@ -1174,6 +1200,8 @@ void testRules()
                 {
                     if (! w->isVisible())
                         continue;
+                    if (dynamic_cast<Meter*> (w) != nullptr)
+                        continue;   // a readout that takes no touch: the peak number under the In and Out bars
                     ++count;
                     if (w->touchArea().getHeight() < 43.99f)
                         tooSmall << (w->getTitle().isNotEmpty() ? w->getTitle() : w->helpKey) << " (" << juce::String (w->touchArea().getHeight(), 1) << "), ";
@@ -2054,7 +2082,7 @@ void measureCost()
                     r.screen.createComponentSnapshot (area, true, scale);
                 return (juce::Time::getMillisecondCounterHiRes() - start) / 20.0;
             };
-            const auto meter = timeArea (r.screen.getMeter (false).getBounds());
+            const auto meter = timeArea (r.screen.getFader (false).getBounds());   // the In bar, with its meter
             const auto bar = timeArea (r.screen.getBars().bars[1]->getBounds());
             const auto band = timeArea (r.screen.getDisplay().getBounds());
 

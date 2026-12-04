@@ -162,15 +162,23 @@ private:
 void drawControlIcon (juce::Graphics&, juce::Rectangle<float>, const Control&, float norm, float real, int choice, juce::Colour);
 
 //==============================================================================
-// Input or Output: a slim fader beside its meter (phase 3b). Only the track takes a touch,
-// plus 12 points above it. Unlike a mix bar, a touch never jumps the level: the fader moves
-// with the finger from where it is, so a tap can never make the sound suddenly loud.
-// A right click opens its sheet; so does the name under it (a Button the screen makes).
+// Input or Output: one bar (2026-12-04; it was a slim fader beside a meter). The meter fills the
+// track: one column for a mono sound, two for stereo (the levels come from a Meter, below). The
+// fader is a handle across it. Under the handle the track is shaded and the meter is brighter, as
+// under the line of a mix bar. Only the track takes a touch, plus 12 points above it. Unlike a mix
+// bar, a touch never jumps the level: the handle moves with the finger from where it is, so a tap
+// can never make the sound suddenly loud. A tap clears the clip light. A right click opens its
+// sheet; so does the name under it (a Button the screen makes).
+class Meter;
 class Fader final : public Widget
 {
 public:
     // `colourLayer`: cleanLayer for Input (green), -1 for Output (the text color).
     Fader (Ui&, const juce::String& paramId, int colourLayer);
+
+    // The levels this bar shows. Set once. The bar reads the meter only while it paints or takes
+    // a touch or a key.
+    void setMeter (Meter*);
 
     juce::Rectangle<float> track() const;     // in this part's own coordinates
     bool hitTest (int x, int y) override;
@@ -190,6 +198,7 @@ private:
     const Control& info;
     Param param;
     int colourLayer;
+    Meter* meter = nullptr;
     float shown = -1.0f;
     bool pressed = false, moved = false;
     float startY = 0.0f, startValue = 0.0f;
@@ -197,10 +206,12 @@ private:
 };
 
 //==============================================================================
-// A level meter with a clip light: one bar for a mono sound, two for stereo.
-// Green, then yellow from -12 dB, then red from -3 dB, on a scale of -60 to +6 dB. A line
-// holds the loudest moment for 1.4 seconds, then falls 30 dB a second; the number under the
-// column shows it. A tap anywhere on the meter clears the clip light.
+// The levels of the In or the Out bar, and the number under the bar: the held peak.
+// (Until 2026-12-04 this part drew its own column beside the fader. Now the bar draws the
+// columns; see Fader.) Green, then yellow from -12 dB, then red from -3 dB, on a scale of -60 to
+// +6 dB. A line holds the loudest moment for 1.4 seconds, then falls 30 dB a second. One column
+// for a mono sound, two for stereo. The number is a readout and takes no touch: a tap on the
+// bar clears the clip light.
 class Meter final : public Widget
 {
 public:
@@ -216,24 +227,22 @@ public:
     float getPeakLineDb() const noexcept { return juce::jmax (peak[0], channels > 1 ? peak[1] : -100.0f); }
     const juce::String& getReading() const noexcept { return reading; }
 
-    // Where the held peak's number sits, centred on `centreX`, its 15 point line at `lineY`
-    // (both in the parent's coordinates). Call after place().
-    void setReadingPlace (float centreX, float lineY);
+    // For the bar that draws the columns.
+    int getNumChannels() const noexcept { return channels; }
+    float getLevelDb (int channel) const noexcept { return db[(size_t) juce::jlimit (0, 1, channel)]; }
+    float getPeakDb (int channel) const noexcept { return peak[(size_t) juce::jlimit (0, 1, channel)]; }
+    std::function<void()> onLevels;   // a level, a peak line or the clip light changed
+
     int valueLayer = -1;    // the color of its number in a value window: cleanLayer for In
 
     void paint (juce::Graphics&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    bool keyPressed (const juce::KeyPress&) override;
 
 private:
-    juce::Rectangle<float> readingArea() const;
-
     std::array<float, 2> db { -100.0f, -100.0f }, peak { -100.0f, -100.0f };
     std::array<int, 2> hold { 0, 0 };
     int channels = 2;
     bool clipped = false;
     juce::String reading;
-    juce::Point<float> readingAt;   // in the parent's coordinates
 };
 
 //==============================================================================

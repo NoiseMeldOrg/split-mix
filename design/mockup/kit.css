@@ -10,6 +10,8 @@
   --line:rgba(42,44,52,.07); --tick:rgba(42,44,52,.38); --offline:rgba(42,44,52,.4);
   --red:#B4262C; --lamp:#E5484D;
   --amp:#DF5F2F; --room:#2F5FDF; --room-line:#2F5FDF; --clean:#0E9470; --solo:#FFD42A;
+  /* the In and Out meters: brighter under the fader's handle, plainer over it */
+  --mt-under:#17B88A; --mt-over:#0E9470; --out-fill:#E9EBF0;
   /* bar fills. a and b: the top and the bottom of the live part (the sound right now).
      m: the level you set. top: the line on top of the level. mute: a muted or bypassed bar. */
   --clean-a:#63C6AA; --clean-b:#0E9470; --clean-m:#A9D9CB; --clean-top:#0E9470;
@@ -25,6 +27,7 @@
   --line:rgba(255,255,255,.05); --tick:rgba(255,255,255,.34); --offline:rgba(255,255,255,.36);
   --red:#FF7A7F; --lamp:#E5484D;
   --amp:#DF5F2F; --room:#2F5FDF; --room-line:#5C83F2; --clean:#2CCB98; --solo:#FFD42A;
+  --mt-under:#2CCB98; --mt-over:#17795F; --out-fill:#3A3C44;
   --clean-a:#17795F; --clean-b:#2CCB98; --clean-m:#1F4C40; --clean-top:#FFFFFF;
   --amp-a:#A14B29;   --amp-b:#DF5F2F;   --amp-m:#6B3824;   --amp-top:#FFFFFF;
   --room-a:#4161BE;  --room-b:#5C83F2;  --room-m:#33457D;  --room-top:#FFFFFF;
@@ -113,44 +116,50 @@
   font-variant-numeric:tabular-nums; white-space:nowrap; transition:opacity .15s, transform .15s; z-index:3; }
 .bub.show{ opacity:1; transform:translate(-50%,-14px); }
 
-/* In and Out: a slim fader beside the meter, then the name, then the meter's held peak.
-   A tap anywhere on the meter clears its clip light. */
+/* In and Out: one bar each, then the name, then the meter's held peak (2026-12-04; it was a slim fader beside a meter).
+   The meter fills the track. The fader is a handle across it. Under the handle the track is filled and the meter is
+   brighter, as under the line of a mix bar. A tap on the bar clears its clip light. */
 .io{ display:flex; flex-direction:column; align-items:center; }
 .io h3{ align-self:flex-start; line-height:32px; margin-bottom:6px; }
-.iorow{ flex:1; min-height:0; width:100%; display:flex; justify-content:center; gap:10px; }
-.iorow .vm{ width:29px; flex:none; margin-top:0; }
-.fad{ display:flex; flex-direction:column; width:44px; flex:none; }
-.ft{ flex:1; width:44px; border-radius:16px; position:relative; }
-.ft .ic{ position:absolute; top:7px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
-.ft .ic svg{ width:30px; height:30px; display:block; overflow:visible; }
-.ft .track{ position:absolute; left:8px; right:8px; top:46px; bottom:8px; border-radius:10px; overflow:hidden;
+.iorow{ flex:1; min-height:0; width:100%; display:flex; justify-content:center; }
+.fad{ display:flex; flex-direction:column; width:83px; flex:none; }
+.ft{ flex:1; width:83px; border-radius:20px; position:relative; }
+.ft .ic{ position:absolute; top:9px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
+.ft .ic svg{ width:44px; height:44px; display:block; overflow:visible; }
+.ft .track{ position:absolute; left:10px; right:10px; top:62px; bottom:10px; border-radius:12px; overflow:hidden;
   box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
-.ft .fill{ position:absolute; left:0; right:0; bottom:0; border-radius:8px; }
-.ft .fill::after{ content:''; position:absolute; left:5px; right:5px; top:5px; height:3px; border-radius:2px; }
-.fad[data-k="input"] .fill{ background:var(--clean-m); } .fad[data-k="input"] .fill::after{ background:var(--clean-top); }
-.fad[data-k="output"] .fill{ background:var(--mute-fill); } .fad[data-k="output"] .fill::after{ background:var(--ink); }
+/* The fill under the handle: a shade brighter than the empty track, from the handle to the bottom. Every bar that
+   shows a live level has it (Michael, 2026-12-04): the mix bars too, where it is the level you set. */
+.ft .fill{ position:absolute; left:0; right:0; bottom:0; }
+.fad[data-k="input"] .fill{ background:var(--clean-m); }
+.fad[data-k="output"] .fill{ background:var(--out-fill); }
+/* The meter: one column for a mono sound, two for stereo. Green, then yellow from -12 dB, then red from -3 dB, on the
+   scale of -60 to +6 dB. `.lit` is the whole lit part. `.lit.u` lies on top of it: the brighter part under the handle. */
+.ft .pair{ position:absolute; inset:0; display:flex; gap:3px; }
+.ft .groove{ flex:1; position:relative; }
+.ft .lit{ position:absolute; inset:0;
+  background:linear-gradient(to top, var(--mt-over) 0, var(--mt-over) 72.7%, var(--solo) 72.7%, var(--solo) 86.4%, var(--lamp) 86.4%); }
+.ft .lit.u{ background:linear-gradient(to top, var(--mt-under) 0, var(--mt-under) 72.7%, var(--solo) 72.7%, var(--solo) 86.4%, var(--lamp) 86.4%); }
+/* The line that holds the loudest moment: 1.4 seconds, then it falls 30 dB a second. Red in the red zone. */
+.ft .groove .pk{ position:absolute; left:0; right:0; height:2px; background:var(--ink); z-index:2; display:none; }
+.ft .groove .pk[data-z="r"]{ background:var(--lamp); }
 /* A mark at 0 dB */
-.ft .zero{ position:absolute; left:0; width:6px; height:2px; background:var(--tick); }
+.ft .zero{ position:absolute; left:0; width:6px; height:2px; background:var(--tick); z-index:3; }
+/* The handle: the fader's place. It never jumps to a touch. */
+.ft .cap{ position:absolute; left:0; right:0; height:10px; border-radius:5px; background:var(--ink); z-index:4; box-shadow:0 2px 0 rgba(0,0,0,.3); }
+.ft .cap::after{ content:''; position:absolute; left:28%; right:28%; top:4.5px; height:1px; background:var(--bg); opacity:.8; }
 /* Only the track takes a touch, plus 12 above it and a little to each side. */
-.ft .hit{ position:absolute; left:-4px; right:-4px; top:34px; bottom:-4px; cursor:ns-resize; touch-action:none; z-index:2; }
-.ft .bub{ top:30px; }
+.ft .hit{ position:absolute; left:-4px; right:-4px; top:50px; bottom:-4px; cursor:ns-resize; touch-action:none; z-index:5; }
+.ft .bub{ top:44px; }
 .iolab{ width:100%; height:44px; margin-top:6px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; flex:none; }
 .iolab::before{ content:''; position:absolute; inset:-3px 0; }
 .iolab span{ display:flex; align-items:center; justify-content:center; gap:4px; }
 .iolab svg{ width:10px; height:10px; color:var(--muted); }
 .iolab small{ display:block; text-align:center; font-weight:400; color:var(--muted); margin-top:4px; padding:2px 9px; line-height:15px; font-variant-numeric:tabular-nums; }
-.vm{ flex:1; min-height:0; width:100%; margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:7px; border-radius:14px; }
-.clip{ width:14px; height:14px; border-radius:50%; flex:none; display:block; box-shadow:inset 1.5px 1.5px 3px var(--ilo), inset -1.5px -1.5px 3px var(--ihi); }
+/* The clip light, in the bar's top corner */
+.clip{ width:10px; height:10px; border-radius:50%; flex:none; display:block; box-shadow:inset 1.5px 1.5px 3px var(--ilo), inset -1.5px -1.5px 3px var(--ihi); }
+.ft .clip{ position:absolute; right:9px; top:9px; }
 .clipd .clip{ background:var(--lamp); box-shadow:0 0 9px var(--lamp); }
-.vm .pair{ flex:1; min-height:0; display:flex; gap:5px; }
-.vm .groove{ width:9px; border-radius:5px; position:relative; overflow:hidden;
-  box-shadow:inset 2px 2px 4px var(--ilo), inset -2px -2px 4px var(--ihi); }
-.vm .fill{ position:absolute; inset:0; border-radius:inherit;
-  /* Green, then yellow from -12 dB, then red from -3 dB, on the scale of -60 to +6 dB. */
-  background:linear-gradient(to top, var(--clean) 0, var(--clean) 72.7%, var(--solo) 72.7%, var(--solo) 86.4%, var(--lamp) 86.4%); }
-/* The line that holds the loudest moment: 1.4 seconds, then it falls 30 dB a second. Red in the red zone. */
-.vm .groove .pk{ position:absolute; left:0; right:0; height:2px; background:var(--ink); z-index:2; display:none; }
-.vm .groove .pk[data-z="r"]{ background:var(--lamp); }
 .io .read{ text-align:center; margin-top:6px; white-space:nowrap; padding:2px 9px; line-height:15px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .io.clipd .read{ color:var(--red); font-weight:600; }
 
@@ -326,7 +335,7 @@
 .st-screen .raised, .st-screen .tile, .st-screen .rowp.sel, .st-screen .seg button.on, .st-screen .ab button.on{
   background:var(--tile)!important; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge), 0 2px 0 var(--lip); }
 .st-screen .raised:active, .st-screen .ctl .tile.press{ box-shadow:inset 0 0 0 1px var(--edge); transform:translateY(2px); }
-.st-screen .inset, .st-screen .vm .groove, .st-screen .ft .track, .st-screen .sw, .st-screen .clip{ background:var(--well); box-shadow:inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge); }
+.st-screen .inset, .st-screen .ft .track, .st-screen .sw, .st-screen .clip{ background:var(--well); box-shadow:inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge); }
 .st-screen .clipd .clip{ background:var(--lamp); box-shadow:0 0 9px var(--lamp); }
 .st-screen .panel{ background:var(--panel); border-color:transparent; border-radius:18px; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
 .st-screen .panel h3{ font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:400; font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink); }
@@ -355,9 +364,8 @@
 .st-screen .bt .fill .seg{ display:block; position:absolute; inset:0; z-index:2;
   background:repeating-linear-gradient(to top, transparent 0, transparent 6px, var(--bar-track) 6px, var(--bar-track) 8px); }
 /* The In and Out meters in pieces, like a row of small lamps */
-.st-screen .vm .groove{ width:12px; }
-.st-screen .vm .groove::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
-  background:repeating-linear-gradient(to top, transparent 0, transparent 5px, var(--well) 5px, var(--well) 7px); }
+.st-screen .ft .lit{ -webkit-mask-image:repeating-linear-gradient(to top, #000 0, #000 5px, transparent 5px, transparent 7px);
+  mask-image:repeating-linear-gradient(to top, #000 0, #000 5px, transparent 5px, transparent 7px); }
 /* Values in small dark windows, in the layer's color */
 .st-screen .ctl .lab small, .st-screen .barc .lab small, .st-screen .iolab small, .st-screen .io .read{
   display:block; width:fit-content; margin:4px auto 0; padding:2px 9px; border-radius:10px;
@@ -376,11 +384,8 @@
 .st-screen .ctl.dis .lab small, .st-screen .unit.quiet .ctl .lab small{ color:#4B4D56; }
 .st-screen .barc.muted .lab small, .st-screen .barc.poff .lab small{ color:#8A8D98; }
 .st-screen .io.clipd .read{ color:#FF7A7F; }
-.st-screen .ft{ border-radius:14px; }
+.st-screen .ft{ border-radius:16px; }
 .st-screen .ft .track{ border-radius:8px; }
-.st-screen .ft .fill{ border-radius:6px; }
-.st-screen .fad[data-k="input"] .fill{ background:var(--clean-m); }
-.st-screen .fad[data-k="input"] .fill::after{ background:var(--clean); box-shadow:0 0 8px var(--clean); }
 .st-screen .band{ border-radius:18px; }
 .st-screen.th-light{ --scr-bg:#2B2E36; --scr-grid:#353842; }
 .st-screen.th-light .band{ box-shadow:inset 0 2px 0 #1B1D22, inset 0 0 0 1px #1B1D22, 0 1px 0 #F7F8FA; }

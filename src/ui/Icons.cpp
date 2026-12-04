@@ -86,27 +86,41 @@ void clean (juce::Graphics& g, Box b, float v, juce::Colour c)
 
 void amp (juce::Graphics& g, Box b, float v, juce::Colour c)
 {
-    // A loudspeaker horn. Its sound waves grow and spread as the value rises.
+    // A guitar amp (2026-12-04; it was a horn): a box with a handle, a strip of knobs and a
+    // speaker. Its sound waves grow and spread as the value rises.
     const Pen pen (g, b, c);
-    juce::Path body;
-    body.addRoundedRectangle (10.0f, 41.0f, 12.0f, 18.0f, 3.0f);
-    body.startNewSubPath (22.0f, 44.0f);
-    body.lineTo (50.0f, 28.0f);
-    body.lineTo (50.0f, 72.0f);
-    body.lineTo (22.0f, 56.0f);
-    body.closeSubPath();
-    body.addEllipse (45.0f, 28.0f, 10.0f, 44.0f);
-    body.startNewSubPath (30.0f, 60.0f);
-    body.lineTo (27.0f, 74.0f);
-    pen.stroke (body, 4.5f);
+
+    juce::Path handle;
+    handle.startNewSubPath (27.0f, 24.0f);
+    handle.lineTo (27.0f, 20.0f);
+    handle.quadraticTo (27.0f, 16.0f, 31.0f, 16.0f);
+    handle.lineTo (41.0f, 16.0f);
+    handle.quadraticTo (45.0f, 16.0f, 45.0f, 20.0f);
+    handle.lineTo (45.0f, 24.0f);
+    pen.stroke (handle, 4.0f);
+
+    juce::Path box;
+    box.addRoundedRectangle (10.0f, 24.0f, 52.0f, 58.0f, 9.0f);
+    pen.stroke (box, 4.5f);
+    pen.stroke (lineBetween (10.0f, 41.0f, 62.0f, 41.0f), 3.5f);
+
+    juce::Path dots;
+    for (const float x : { 22.0f, 32.0f, 42.0f })
+        dots.addEllipse (x - 2.6f, 32.5f - 2.6f, 5.2f, 5.2f);
+    dots.addEllipse (36.0f - 3.6f, 62.0f - 3.6f, 7.2f, 7.2f);   // the middle of the speaker
+    pen.fill (dots);
+
+    juce::Path speaker;
+    speaker.addEllipse (36.0f - 13.0f, 62.0f - 13.0f, 26.0f, 26.0f);
+    pen.stroke (speaker, 4.0f);
 
     for (int i = 0; i < 3; ++i)
     {
         const auto t = clamp01 (v * 3.0f - (float) i);
         if (t <= 0.0f)
             continue;
-        const auto r = 16.0f + (float) i * 11.0f;
-        pen.stroke (rightArc (52.0f, 50.0f, r, pi / 5.0f * (0.6f + 0.4f * t)), 4.5f, 0.25f + 0.75f * t);
+        const auto r = 36.0f + (float) i * 9.0f;   // around the speaker
+        pen.stroke (rightArc (36.0f, 62.0f, r, pi / 6.5f * (0.6f + 0.4f * t)), 4.5f, 0.25f + 0.75f * t);
     }
 }
 

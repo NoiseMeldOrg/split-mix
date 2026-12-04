@@ -32,6 +32,10 @@ struct Palette
     juce::Colour amp, room, roomLine, clean, solo;
     juce::Colour muteFill;    // a muted, soloed-out or bypassed bar
 
+    // The In and Out bars (2026-12-04): the meter's green under the fader's handle (brighter) and
+    // over it, and the shade under Output's handle. (Input's shade is its bar's `set` color.)
+    juce::Colour meterUnder, meterOver, outFill;
+
     // A mix bar. top and bottom: the bright part (the sound right now). set: the level you set.
     // line: the line on top of the level.
     struct Bar { juce::Colour top, bottom, set, line; };

@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 5 is built and reviewed, and Michael tried it in Bitwig (2026-12-04: presets, A and B and MIDI learn worked). He has not said go yet: he asked for changes first. Done on 2026-12-04: a new logo, a new header order, an app icon, gray icons on muted mix bars, and a search box that stays above the plugin list.
-**Next step:** In this order. 1. Michael picks how the In and Out panels merge the meter into the fader (two candidates were shown to him on 2026-12-04: "like the mix bars", the agent's pick, or "a meter with a handle"), and says yes or no to a new Amp bar icon in the shape of the new logo. Mockup first, then the plugin. 2. Bundle the approved sounds (the mapping is in Decisions, 2026-12-04). 3. Check with Michael in Bitwig that typing reaches the plugin search box. 4. Install the new build (`scripts/install-local.sh`, then restart Bitwig, with Michael's yes). 5. Gumroad step 2 with Michael, then put the link in `src/ui/Links.h`. 6. Michael's go, then phase 5b (the A/B crossfader).
+**Status:** Phase 5 is built and reviewed, and Michael tried it in Bitwig (2026-12-04: presets, A and B and MIDI learn worked). He has not said go yet: he asked for changes first. Done on 2026-12-04: a new logo, a new header order, an app icon, gray icons on muted mix bars, a search box that stays above the plugin list, In and Out as one bar each with the meter inside, and an Amp icon that looks like an amp.
+**Next step:** In this order. 1. Michael looks at the new build (it is not installed: `scripts/install-local.sh`, then restart Bitwig, with his yes) and says if the In and Out bars and the Amp icon are right. 2. Bundle the approved sounds (the mapping is in Decisions, 2026-12-04). 3. Check with Michael in Bitwig that typing reaches the plugin search box. 4. Gumroad step 2 with Michael, then put the link in `src/ui/Links.h`. 5. Michael's go, then phase 5b (the A/B crossfader).
 
 ## Goal
 
@@ -114,6 +114,10 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-04: **A new header order** (Michael: "all"): the Split Mix logo (40 points, was 32) and name lead; the Noise Meld logo moves to the far right and stays the light and dark switch; the keys sit in groups (Undo and Redo, A and B, Help and Settings, Bypass). This changes the locked detail "the Noise Meld logo sits at the top left". Mockup first, then the plugin.
 - 2026-12-04: **A muted, soloed-out or bypassed mix bar's icon is gray** (the gray of the value under it), not a dark tint of the layer's color (Michael saw the tint had "terrible contrast" on the Mix screen and left the fix to the agent).
 - 2026-12-04: The standalone app has an icon: the logo on a dark tile. `design/assets/make_icons.py` makes it from the mockup's drawing.
+- 2026-12-04: **In and Out are one bar each, with the meter inside** (Michael's ask: "integrate the input indicator into the input setting slider and do the same for the output"). He picked "a meter with a handle" from two candidates (`screenshots/2026-12-04-in-out-bars/candidates.png`), against "like the mix bars" (the agent's first pick), and asked for it to be "filled brighter under the setting line". So: the meter fills the track; the fader is a handle; from the handle to the bottom the track has a brighter shade and the meter's green is brighter. The icon is 44, as on a tile. This replaces "slim faders beside their meters" (phase 3b).
+- 2026-12-04: **One rule for every bar with a live level** (Michael): the line is the setting, the bar is shaded brighter from the line to the bottom, the glow is the sound. The mix bars already did this and did not change. On In and Out the glow is a true meter and can rise above the handle.
+- 2026-12-04: **The Amp bar's icon is a guitar amp** (a box with a handle, knobs and a speaker), not a horn and not the logo's dish (Michael: "the amp icon should look like an amp").
+- 2026-12-04: The held peak number under each bar is a readout and takes no touch (the agent's choice: it is 21 points tall, under the 44 point rule). A tap on the bar clears the clip light.
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong

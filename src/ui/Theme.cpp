@@ -21,6 +21,7 @@ Palette common (bool dark)
         p.red = rgb (0xB4262C);
         p.room = rgb (0x2F5FDF);  p.roomLine = rgb (0x2F5FDF);  p.clean = rgb (0x0E9470);
         p.muteFill = rgb (0xCBCED5);
+        p.meterUnder = rgb (0x17B88A);  p.meterOver = rgb (0x0E9470);  p.outFill = rgb (0xE9EBF0);
         p.bar[cleanLayer] = { rgb (0x63C6AA), rgb (0x0E9470), rgb (0xA9D9CB), rgb (0x0E9470) };
         p.bar[ampLayer]   = { rgb (0xEB9877), rgb (0xDF5F2F), rgb (0xEDB9A3), rgb (0xDF5F2F) };
         p.bar[roomLayer]  = { rgb (0x7C99EA), rgb (0x2F5FDF), rgb (0xAFC0F1), rgb (0x2F5FDF) };
@@ -32,6 +33,7 @@ Palette common (bool dark)
         p.red = rgb (0xFF7A7F);
         p.room = rgb (0x2F5FDF);  p.roomLine = rgb (0x5C83F2);  p.clean = rgb (0x2CCB98);
         p.muteFill = rgb (0x3A3C44);
+        p.meterUnder = rgb (0x2CCB98);  p.meterOver = rgb (0x17795F);  p.outFill = rgb (0x3A3C44);
         p.bar[cleanLayer] = { rgb (0x17795F), rgb (0x2CCB98), rgb (0x1F4C40), rgb (0xFFFFFF) };
         p.bar[ampLayer]   = { rgb (0xA14B29), rgb (0xDF5F2F), rgb (0x6B3824), rgb (0xFFFFFF) };
         p.bar[roomLayer]  = { rgb (0x4161BE), rgb (0x5C83F2), rgb (0x33457D), rgb (0xFFFFFF) };

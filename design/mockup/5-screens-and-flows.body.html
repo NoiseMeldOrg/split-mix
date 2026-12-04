@@ -24,7 +24,7 @@
   const mn=document.getElementById('mn');
   add(mn,'Help is on','Tap ?, then tap or point at anything. Its text shows at the top, and the thing is outlined. Nothing changes while Help is on.',h=>TM.mount(h,{interactive:true,help:'flip_amp'}));
   add(mn,'Bypassed','The power button is gray, the bars go pale, and the Out meter shows the sound that comes in.',h=>TM.mount(h,{interactive:true,state:{bypass:true,theme:'dark'}}));
-  add(mn,'On a mono track','The In meter shows one bar. Here the amp also runs in stereo, the amp is flipped, and the Room is panned.',h=>TM.mount(h,{interactive:true,state:{chIn:1,ampStereo:true,flip:{amp:true},pan:{room:.3},afilt:.75}}));
+  add(mn,'On a mono track','The In meter shows one column. Here the amp also runs in stereo, the amp is flipped, and the Room is panned.',h=>TM.mount(h,{interactive:true,state:{chIn:1,ampStereo:true,flip:{amp:true},pan:{room:.3},afilt:.75}}));
   const cells=[
     ['One layer','Tap the name under a bar. Minus and plus move the level, the pan and the width one exact step. Learn links each one, plus Mute and Solo, to your controller.',a=>a.layerSheet('amp'),{state:{pan:{amp:-.2},midi:{amp:21,mute_amp:41}}}],
     ['One tile','Press and hold a tile, or right click it. After 5 seconds of Learn with no MIDI, a hint tells you how to route your controller.',a=>a.ctlSheet('drive'),{state:{learn:'drive',learnHint:true}}],
