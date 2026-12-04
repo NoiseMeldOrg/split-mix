@@ -129,6 +129,7 @@ Confirmed in phase 3 (2026-12-02). The code is in `src/ui/`.
 | Host test | `tests/HostTests.cpp`, run by `ctest` on every build | Scans test plugins that crash and hang, loads one with a known delay, checks timing, saving, links and user files. `SplitMixHostTests --ir-folder <folder>` reads a whole folder of impulse responses and says which ones Split Mix refuses. |
 | Local checks | `scripts/check-local.sh` runs pluginval 1.0.4 at strictness 10 on the VST3 and the AU, and `auval`. Run `scripts/install-local.sh` first. | Before a phase is called done. |
 | Mockup pictures | `design/mockup/shot.py` takes pictures of the mockup in headless Chrome (`--theme`, `--style`, `--state`, `--js`). `design/mockup/measure.py` prints where the mockup's parts are. | So a later agent does not work this out again. |
+| App icon | `design/assets/make_icons.py` makes the standalone app's icon from the mockup's own drawing (`IC.appIcon` in `kit.js`), in headless Chrome: `resources/icons/split-mix-1024.png` (`ICON_BIG`) and `split-mix-32.png` (`ICON_SMALL`, two waves). JUCE takes the smaller picture for every size it covers, so the small drawing serves 16 and 32 pixels. JUCE makes the icon file when cmake configures: run cmake again after new pictures. The icon also goes into the VST3 and AU bundles. | The logo has one source. The plugin's own copy is `icons::logo` in `src/ui/Icons.cpp`. |
 | Test machines | Mac mini M2 Pro (Bitwig, Reaper), Lenovo (Windows), Dell (Debian) | Michael's own machines. |
 
 ## Installers

@@ -2,7 +2,7 @@
 
 A free, open source audio plugin by Noise Meld. It plays one synth three ways at once: clean, through a guitar amp, and through a room. Three mix bars blend the layers back into one sound.
 
-It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's records in 1983 and 1984. The name comes from the "Split Mix" of Never Let Me Down Again (1987), and the logo is the loudspeaker horn from the sleeves of that year. The story, with sources, is in `agent-os/product/background.md`.
+It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's records in 1983 and 1984. The name comes from the "Split Mix" of Never Let Me Down Again (1987), and the logo's loudspeaker is a nod to the horn on the sleeves of that year. The story, with sources, is in `agent-os/product/background.md`.
 
 ## Status
 

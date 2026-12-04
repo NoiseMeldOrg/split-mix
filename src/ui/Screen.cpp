@@ -59,12 +59,15 @@ private:
 };
 
 //==============================================================================
-// A message at the top, over the preset name. It hides no control.
+// A message at the top, centred over the preset name (at 342.7 since the header changed on
+// 2026-12-04), so a short one hides no control. A touch goes through it.
 class Screen::Toast final : public juce::Component,
                             private juce::Timer
 {
 public:
     explicit Toast (Ui& u) : ui (u) { setInterceptsMouseClicks (false, false); }
+
+    static constexpr float presetCentre = 342.7f;   // the middle of the preset bar
 
     void show (const juce::String& newText, bool stay, float maxWidth, std::function<void()> tapAction = {})
     {
@@ -75,7 +78,7 @@ public:
         const auto oneLine = textWidth (font, text) + 2.0f;
         const auto inner = juce::jmin (oneLine, maxWidth - 36.0f);
         const auto h = drawParagraph (nullptr, font, ui.pal().bg, text, { 0.0f, 0.0f, inner, 100.0f }, lineHeight);
-        setBounds (juce::Rectangle<float> ((float) Screen::width * 0.5f - (inner + 36.0f) * 0.5f, 12.0f, inner + 36.0f, h + 26.0f)
+        setBounds (juce::Rectangle<float> (presetCentre - (inner + 36.0f) * 0.5f, 12.0f, inner + 36.0f, h + 26.0f)
                        .getSmallestIntegerContainer());
         setVisible (true);
         repaint();
@@ -248,34 +251,17 @@ void Screen::build()
     };
 
     // Header ---------------------------------------------------------------------
-    logoButton.radius = 13.0f;
-    logoButton.helpKey = "nm";
-    logoButton.setTitle ("Switch between light and dark");
-    logoButton.onPaint = [this] (juce::Graphics& g, const Button& self)
-    {
-        box::raised (g, shadowCache, pal(), self.box(), self.radius, self.isDown());
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.setOpacity (1.0f);
-        g.drawImage (noiseMeldLogo, self.box().withSizeKeepingCentre (26.0f, 26.0f), juce::RectanglePlacement::centred);
-    };
-    logoButton.onClick = [this]
-    {
-        // A tap switches between light and dark, whatever the setting was.
-        hostRef.localSettings().setTheme (pal().dark ? LocalSettings::Theme::light : LocalSettings::Theme::dark);
-        applyTheme();
-    };
-    addAndMakeVisible (logoButton);
-
     nameButton.radius = 12.0f;
     nameButton.helpKey = "wm";
     nameButton.setTitle ("Split Mix");
     nameButton.onPaint = [this] (juce::Graphics& g, const Button& self)
     {
         const auto b = self.box();
-        // The logo's three waves move with the three layers.
-        icons::logo (g, { b.getX(), b.getY() + 5.0f, 32.0f, 32.0f }, pal(), logoWaves);
-        drawText (g, fontSet.name (22.0f), paramSet.bypass.on() ? pal().muted : pal().ink, "split mix",
-                  b.withTrimmedLeft (40.0f).withWidth (140.0f), juce::Justification::centredLeft);
+        // The logo's three waves move with the three layers. Bypassed, the name and the whole logo go gray.
+        const bool bypassed = paramSet.bypass.on();
+        icons::logo (g, { b.getX(), b.getY() + 2.0f, 40.0f, 40.0f }, bypassed ? pal().muted : pal().amp, logoWaves);
+        drawText (g, fontSet.name (22.0f), bypassed ? pal().muted : pal().ink, "split mix",
+                  b.withTrimmedLeft (50.0f).withWidth (140.0f), juce::Justification::centredLeft);
     };
     nameButton.onClick = [this] { openSheet (Sheet::about); };
     addAndMakeVisible (nameButton);
@@ -421,6 +407,25 @@ void Screen::build()
         tick();
     };
     addAndMakeVisible (bypassButton);
+
+    // The Noise Meld logo, at the far right. Built last in the header, so the Tab key reaches it last.
+    logoButton.radius = 13.0f;
+    logoButton.helpKey = "nm";
+    logoButton.setTitle ("Switch between light and dark");
+    logoButton.onPaint = [this] (juce::Graphics& g, const Button& self)
+    {
+        box::raised (g, shadowCache, pal(), self.box(), self.radius, self.isDown());
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.setOpacity (1.0f);
+        g.drawImage (noiseMeldLogo, self.box().withSizeKeepingCentre (26.0f, 26.0f), juce::RectanglePlacement::centred);
+    };
+    logoButton.onClick = [this]
+    {
+        // A tap switches between light and dark, whatever the setting was.
+        hostRef.localSettings().setTheme (pal().dark ? LocalSettings::Theme::light : LocalSettings::Theme::dark);
+        applyTheme();
+    };
+    addAndMakeVisible (logoButton);
 
     // The display across the top -----------------------------------------------------
     addAndMakeVisible (display);
@@ -682,17 +687,19 @@ void Screen::build()
 
 void Screen::layout()
 {
-    logoButton.place ({ 24.0f, 12.0f, 44.0f, 44.0f });
-    nameButton.place ({ 80.0f, 12.0f, 143.4f, 44.0f });
-    presetPrev.place ({ 252.7f, 12.0f, 44.0f, 44.0f });
-    presetName.place ({ 296.7f, 12.0f, 212.0f, 44.0f });
-    presetNext.place ({ 508.7f, 12.0f, 44.0f, 44.0f });
-    undoButton.place ({ 582.0f, 12.0f, 44.0f, 44.0f });
-    redoButton.place ({ 632.0f, 12.0f, 44.0f, 44.0f });
-    compare.place ({ 684.0f, 12.0f, 96.0f, 44.0f });
-    helpButton.place ({ 788.0f, 12.0f, 44.0f, 44.0f });
-    settingsButton.place ({ 840.0f, 12.0f, 44.0f, 44.0f });
-    bypassButton.place ({ 892.0f, 12.0f, 44.0f, 44.0f });
+    // The header (2026-12-04): the Split Mix logo and name lead, then the preset, then the keys in
+    // groups (14 between groups, 6 inside a pair), and the Noise Meld logo at the far right.
+    nameButton.place ({ 24.0f, 12.0f, 153.4f, 44.0f });
+    presetPrev.place ({ 192.7f, 12.0f, 44.0f, 44.0f });
+    presetName.place ({ 236.7f, 12.0f, 212.0f, 44.0f });
+    presetNext.place ({ 448.7f, 12.0f, 44.0f, 44.0f });
+    undoButton.place ({ 508.0f, 12.0f, 44.0f, 44.0f });
+    redoButton.place ({ 558.0f, 12.0f, 44.0f, 44.0f });
+    compare.place ({ 616.0f, 12.0f, 96.0f, 44.0f });
+    helpButton.place ({ 726.0f, 12.0f, 44.0f, 44.0f });
+    settingsButton.place ({ 776.0f, 12.0f, 44.0f, 44.0f });
+    bypassButton.place ({ 834.0f, 12.0f, 44.0f, 44.0f });
+    logoButton.place ({ 892.0f, 12.0f, 44.0f, 44.0f });
 
     display.place ({ 24.0f, 68.0f, 912.0f, 96.0f });
 
@@ -816,7 +823,7 @@ void Screen::paint (juce::Graphics& g)
     g.fillAll (p.bg);
 
     // The preset bar's shared groove sits behind its three buttons (prev, name, next).
-    box::inset (g, shadowCache, p, { 250.7f, 12.0f, 304.0f, 44.0f }, 22.0f);
+    box::inset (g, shadowCache, p, { 190.7f, 12.0f, 304.0f, 44.0f }, 22.0f);
 
     // The panels: pressed into the surface (Soft), or flat plates with hard edges (Screen).
     // In the Screen style the Mix panel is a dark screen. 12 points stay free at the bottom.
@@ -929,14 +936,14 @@ void Screen::tick()
     bars.refresh();
     bars.setLive (hostRef.takeLayerPeaks());
 
-    // The display, and the logo's waves: each goes from 30% to 100% of its color as its layer
-    // is heard louder in the mix.
+    // The display, and the logo's waves: each goes from 45% to 100% as its layer is heard louder
+    // in the mix.
     display.update();
     const auto heard = display.getLayerPeaks();
     bool wavesMoved = false;
     for (size_t k = 0; k < 3; ++k)
     {
-        const auto w = 0.3f + 0.7f * juce::jlimit (0.0f, 1.0f, heard[k] * 3.2f);
+        const auto w = 0.45f + 0.55f * juce::jlimit (0.0f, 1.0f, heard[k] * 3.2f);
         const auto eased = logoWaves[k] + (w > logoWaves[k] ? 1.0f : 0.25f) * (w - logoWaves[k]);
         wavesMoved = wavesMoved || std::abs (eased - logoWaves[k]) > 0.01f;
         logoWaves[k] = eased;

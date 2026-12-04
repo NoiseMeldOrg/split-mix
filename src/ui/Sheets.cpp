@@ -636,12 +636,27 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& wh
     tabs.setSelected (tab);
     tabs.onChange = [raw] (int i) { raw->rebuildWith = juce::String (i); };
 
-    auto& body = page->makeBody (inPage (198.0f, 178.0f, 564.0f, amp ? 280.0f : 336.0f));
+    // "Your plugins": a scan of what is new or changed each time the user opens the tab; the first
+    // one checks everything. Never on its own: pluginval opens the window many times.
+    // The progress shows for the first scan and for "Look for plugins again" (an "a" in `what`).
+    // A quick check of what changed keeps the list in view; it is filled again when the check is done.
+    bool showingProgress = false;
+    if (tab == 1)
+    {
+        if (userOpened && ! list.isScanning())
+            list.startScan (false);
+        const bool lookingAgain = what.containsChar ('a');
+        showingProgress = list.isScanning() && (! list.hasScanned() || lookingAgain);
+    }
+
+    // The search box of "Your plugins" keeps its place above the list, and the list scrolls under
+    // it (2026-12-04; it used to scroll away with the list, and Michael could not find it).
+    const bool searchPinned = tab == 1 && ! showingProgress;
+    const auto bodyTop = searchPinned ? 238.0f : 178.0f;
+    auto& body = page->makeBody (inPage (198.0f, bodyTop, 564.0f, (amp ? 458.0f : 514.0f) - bodyTop));
     auto& inner = body.content();
     const auto checkColour = [&ui, layer] { return ui.pal().layer (layer); };
     const auto rebuild = [raw, tab] { raw->rebuildWith = juce::String (tab) + "r"; };
-
-    bool showingProgress = false;
 
     // What the body draws besides its buttons: labels and notes, at their places.
     struct Text { float y; juce::String text; bool label; };
@@ -671,16 +686,6 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& wh
     }
     else if (tab == 1)
     {
-        // A scan of what is new or changed each time the user opens the tab; the first one
-        // checks everything. Never on its own: pluginval opens the window many times.
-        if (userOpened && ! list.isScanning())
-            list.startScan (false);
-
-        // The progress shows for the first scan and for "Look for plugins again" (an "a" in
-        // `what`). A quick check of what changed keeps the list in view; it is filled again when
-        // the check is done.
-        const bool lookingAgain = what.containsChar ('a');
-        showingProgress = list.isScanning() && (! list.hasScanned() || lookingAgain);
         if (showingProgress)
         {
             body.onPaint = [&ui, &list] (juce::Graphics& g)
@@ -706,8 +711,8 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& wh
         else
         {
             page->search = std::make_unique<SearchBox> (ui, "Search your plugins");
-            inner.addAndMakeVisible (*page->search);
-            page->search->place ({ 2.0f, 12.0f, 543.0f, 44.0f });
+            page->addAndMakeVisible (*page->search);   // on the page, not in the list: it stays in place
+            page->search->place (inPage (200.0f, 188.0f, 558.0f, 44.0f));
 
             // The rows, filled again as the user types.
             static const juce::Identifier rowTag ("pluginRow");
@@ -721,7 +726,7 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& wh
                     return query.isEmpty() || (d.name + " " + d.manufacturerName).toLowerCase().contains (query);
                 };
 
-                float y = 68.0f;
+                float y = 14.0f;
                 const auto addRows = [&] (const juce::String& label, const std::vector<juce::PluginDescription>& items)
                 {
                     if (items.empty())
@@ -790,7 +795,8 @@ std::unique_ptr<SheetPage> choosePage (Ui& ui, int layer, const juce::String& wh
                 body.setContentHeight (y + 8.0f);
                 inner.repaint();
             };
-            page->search->onChange = fill;
+            // A new search starts at the top of the list (the box stays in place, so the list may be far down).
+            page->search->onChange = [fill, &body] { fill(); body.setScrollY (0); };
             fill();
 
             body.onPaint = [&ui, texts] (juce::Graphics& g)
@@ -1506,7 +1512,7 @@ std::unique_ptr<SheetPage> aboutPage (Ui& ui)
     body.onPaint = [&ui] (juce::Graphics& g)
     {
         const auto& p = ui.pal();
-        icons::logo (g, { 248.0f, 20.0f, 68.0f, 68.0f }, p, { 1.0f, 1.0f, 1.0f });
+        icons::logo (g, { 248.0f, 20.0f, 68.0f, 68.0f }, p.amp);
         drawText (g, ui.fonts().name (24.0f), p.ink, "split mix", { 40.0f, 102.0f, 484.0f, 28.0f });
         drawText (g, ui.fonts().text (14.0f), p.muted, "Version " + juce::String (SPLIT_MIX_VERSION_STRING) + ", by Noise Meld",
                   { 40.0f, 134.0f, 484.0f, 20.0f });

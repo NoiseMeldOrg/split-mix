@@ -127,7 +127,9 @@ void MixBar::paint (juce::Graphics& g)
         }
     }
 
-    const auto iconColour = look == Look::off ? p.dim : look == Look::muted ? colours.set : p.layer (layer);
+    // A muted, soloed-out or bypassed bar's icon is the gray of the value under it. (Until 2026-12-04
+    // it was the bar's dark tint, which could hardly be seen on the Mix screen.)
+    const auto iconColour = look == Look::off ? p.dim : look == Look::muted ? p.muted : p.layer (layer);
     const juce::Rectangle<float> iconBox (b.getCentreX() - 26.0f, b.getY() + 10.0f, 52.0f, 52.0f);
     if (layer == cleanLayer)      icons::clean (g, iconBox, v, iconColour);
     else if (layer == ampLayer)   icons::amp (g, iconBox, v, iconColour);

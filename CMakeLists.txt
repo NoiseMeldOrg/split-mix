@@ -58,6 +58,11 @@ juce_add_plugin(SplitMix
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     VST3_CATEGORIES Fx Distortion Reverb
     LV2URI "https://noisemeld.com/plugins/split-mix"
+    # The icon (2026-12-04): the standalone app shows it, and JUCE also puts it in the VST3 and AU
+    # bundles. Made by design/assets/make_icons.py. The small one has two waves, for 32 pixels and
+    # less. JUCE makes the icon file when cmake configures, so run cmake again after new pictures.
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/split-mix-1024.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/split-mix-32.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Split Mix plays the sound from your audio interface through its amp and room."
     COPY_PLUGIN_AFTER_BUILD FALSE)

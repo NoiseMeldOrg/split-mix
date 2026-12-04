@@ -49,13 +49,14 @@
 .raised:active{ box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
 .inset{ box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
 
-/* Header: logo, name, preset, and three buttons. Everything you can tap is at least 44 tall. */
+/* Header, left to right: the Split Mix logo and name, the preset, then the keys in groups (Undo and Redo, A and B,
+   Help and Settings, Bypass) and the Noise Meld logo at the far right. Everything you can tap is at least 44 tall. */
 .hd{ height:68px; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:14px; padding:0 24px; }
 .hd .left{ display:flex; align-items:center; gap:12px; min-width:0; }
 .nm{ width:44px; height:44px; border-radius:13px; display:grid; place-items:center; flex:none; }
 .nm img{ width:26px; height:26px; display:block; pointer-events:none; }
-.pl .wm{ height:44px; border-radius:12px; display:flex; align-items:center; gap:8px; font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:300; font-size:22px; white-space:nowrap; line-height:1; }
-.pl .wm svg{ width:32px; height:32px; display:block; overflow:visible; transform:translateY(-1px); }
+.pl .wm{ height:44px; border-radius:12px; display:flex; align-items:center; gap:10px; font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:300; font-size:22px; white-space:nowrap; line-height:1; }
+.pl .wm svg{ width:40px; height:40px; display:block; overflow:visible; }
 .preset{ width:100%; max-width:300px; justify-self:center; height:44px; border-radius:22px; display:flex; align-items:center; padding:0 2px; }
 .preset .chev{ width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--muted); flex:none; }
 .preset .chev svg{ width:16px; height:16px; pointer-events:none; }
@@ -64,7 +65,8 @@
 .preset .pname svg{ width:12px; height:12px; flex:none; color:var(--muted); }
 .ed{ width:7px; height:7px; border-radius:50%; background:var(--amp); flex:none; display:none; }
 .edited .ed{ display:block; }
-.hicons{ justify-self:end; display:flex; gap:8px; align-items:center; }
+/* 14 between the groups, 6 inside a pair */
+.hicons{ justify-self:end; display:flex; gap:14px; align-items:center; }
 .pairb{ display:flex; gap:6px; }
 /* A and B: two settings to compare */
 .ab{ display:flex; gap:2px; height:44px; padding:3px; border-radius:22px; box-sizing:border-box; align-items:center; }
@@ -78,7 +80,8 @@
 .ib.lit{ background:var(--ink)!important; color:var(--bg)!important; box-shadow:none; }
 /* The bypass button glows while the plugin is on */
 .bypb.on{ color:var(--amp); }
-.bypd .wm{ color:var(--muted); }
+/* Bypassed: the name and the whole logo go gray */
+.bypd .wm{ color:var(--muted); --logo:var(--muted); }
 
 /* Layout: the sound goes left to right. In, then Amp above Room, then Mix, then Out. Columns never change width. */
 /* 68 header + 96 display + 12 gap + 548 panels + 12 at the bottom = 736. The gap at the bottom matches the top. */
@@ -227,10 +230,12 @@
 .barc .lab .lbn{ display:block; flex:0 1 auto; min-width:0; max-width:80px; font-weight:inherit; line-height:inherit; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .barc .lab svg{ width:10px; height:10px; color:var(--muted); }
 .barc .lab{ width:98px; height:44px; border-radius:12px; font-weight:500!important; text-align:center; line-height:1.25; }
-/* Muted, silenced by another layer's Solo, or bypassed: gray at the same height, with no live part. The top line stays. */
+/* Muted, silenced by another layer's Solo, or bypassed: gray at the same height, with no live part. The top line stays.
+   The icon is the gray of the value under the bar (2026-12-04). It was a dark tint of the layer's color, which
+   could hardly be seen on the Mix screen. */
 .barc.muted .fill{ background:var(--mute-fill)!important; }
 .barc.muted .fill .live{ display:none; }
-.barc.muted .bt .ic{ --clean:var(--clean-m); --amp:var(--amp-m); --room-line:var(--room-m); }
+.barc.muted .bt .ic{ --clean:var(--muted); --amp:var(--muted); --room-line:var(--muted); }
 /* The amp or the room is switched off: no fill, only a dashed outline at the level. */
 .barc.poff .fill{ background:none!important; border:2px dashed var(--offline); }
 .barc.poff .fill::after, .barc.poff .fill .live, .barc.poff .fill .seg{ display:none; }
@@ -259,6 +264,8 @@
 .seg button.on{ background:var(--tile)!important; color:var(--ink); box-shadow:2px 2px 6px var(--lo),-2px -2px 6px var(--hi); }
 .search{ width:100%; box-sizing:border-box; height:44px; border-radius:22px; border:0; padding:0 18px; margin:10px 0 4px; font:inherit; color:var(--ink); background:transparent; outline:none; }
 .search.renbox{ flex:1; width:auto; height:40px; margin:0; }
+/* Above the plugin list: it keeps its place while the list scrolls under it. */
+.search.pinned{ flex:none; margin:10px 2px 6px; width:calc(100% - 6px); }
 .search::placeholder{ color:var(--muted); }
 .grp-t{ font-size:12px; color:var(--muted); margin:12px 0 4px 14px; }
 .list{ display:grid; gap:4px; }
@@ -293,8 +300,8 @@
 .aname small{ display:block; font-family:'Outfit',system-ui,sans-serif; font-weight:400; color:var(--muted); margin-top:6px; }
 .about .pill{ height:44px; padding:0 26px!important; border-radius:22px; font-weight:500!important; }
 
-/* Messages show over the preset name, so they hide no control */
-.toast{ position:absolute; left:50%; top:12px; transform:translate(-50%,-10px); opacity:0; pointer-events:none; max-width:560px;
+/* Messages show over the preset name (its middle is at 342.7), so a short one hides no control */
+.toast{ position:absolute; left:342.7px; top:12px; transform:translate(-50%,-10px); opacity:0; pointer-events:none; max-width:560px;
   background:var(--ink); color:var(--bg); font-size:12px; font-weight:500; padding:13px 18px; border-radius:22px; transition:opacity .2s, transform .2s; z-index:30; text-align:center; line-height:1.3; }
 .toast.show{ opacity:1; transform:translate(-50%,0); }
 .toast.act{ pointer-events:auto; cursor:pointer; }

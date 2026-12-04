@@ -37,7 +37,7 @@ Doing this today takes three tracks, an amp plugin, a reverb plugin and careful 
 ## The name and the logo
 
 - **The name** comes from the "Split Mix" of "Never Let Me Down Again", a 12 inch single from 1987. It also says what the plugin does: it splits one sound three ways and mixes it back.
-- **The logo** is the loudspeaker horn from the sleeves of the 1987 singles: "Strangelove", "Never Let Me Down Again" and "Behind the Wheel". Their 12 inch records carried the catalog numbers BONG 13, 14 and 15.
+- **The logo** is a loudspeaker with three sound waves. The idea comes from the loudspeaker horn on the sleeves of the 1987 singles: "Strangelove", "Never Let Me Down Again" and "Behind the Wheel". Their 12 inch records carried the catalog numbers BONG 13, 14 and 15. The drawing is our own (2026-12-04): a dish seen from the side, with three waves in the Noise Meld orange, one for each layer. It is not a copy of the sleeve art.
 
 Split Mix is not connected to Depeche Mode, Gareth Jones or Mute Records. It is a tribute to a recording method.
 

@@ -108,11 +108,25 @@ const IC={
     for(let i=0;i<=48;i++){const t=i/48, x=w0+(w1-w0)*t, y=50-18*Math.sin(t*Math.PI*4); d+=(i?'L':'M')+f1(x)+' '+f1(y);}
     return sv(`<line x1="12" y1="50" x2="88" y2="50" stroke="${col}" stroke-width="2" opacity=".25" stroke-dasharray="3 6"/><line x1="${f1(x0)}" y1="26" x2="${f1(x0)}" y2="74" stroke="${col}" stroke-width="4.5"/><line x1="${f1(x1)}" y1="26" x2="${f1(x1)}" y2="74" stroke="${col}" stroke-width="4.5"/><path d="${d}" stroke="${col}" stroke-width="4.5"/>`);
   },
-  logo(){
-    /* The Split Mix logo: the 1987 horn, with one sound wave per layer. */
-    const arc=(r,col)=>{const a=Math.PI/4.2,x1=50+r*Math.cos(-a),y1=50+r*Math.sin(-a),x2=50+r*Math.cos(a),y2=50+r*Math.sin(a);
-      return `<path d="M${f1(x1)} ${f1(y1)} A${r} ${r} 0 0 1 ${f1(x2)} ${f1(y2)}" stroke="${col}" stroke-width="5.5"/>`;};
-    return sv(`<rect x="6" y="40" width="12" height="20" rx="3" fill="var(--amp)"/><path d="M18 43 L46 26 V74 L18 57 Z" fill="var(--amp)"/><ellipse cx="46" cy="50" rx="5" ry="24" fill="var(--amp)"/><line x1="27" y1="60" x2="23" y2="76" stroke="var(--amp)" stroke-width="5"/>`+arc(16,'var(--clean)')+arc(27,'var(--amp)')+arc(38,'var(--room-line)'));
+  logo(small){
+    /* The Split Mix logo (2026-12-04): a loudspeaker dish seen from the side, with a notch for its throat,
+       and three sound waves, one per layer. All of it is the Noise Meld orange. `--logo` lets a bypassed
+       header turn the whole mark gray. The dish is one outline: an ellipse (centre 26.5, 50; 15 by 40)
+       that the notch cuts into at 11.85, 41.42 and 11.85, 58.58.
+       `small` is the drawing for 32 pixels and less (the app icon in a file list): two thicker waves. */
+    const col='var(--logo,#DF5F2F)';
+    const arc=(cx,r,deg,w)=>{const a=deg*Math.PI/180, x=cx+r*Math.cos(a), y=r*Math.sin(a);
+      return `<path d="M${(x).toFixed(2)} ${(50-y).toFixed(2)} A${r} ${r} 0 0 1 ${(x).toFixed(2)} ${(50+y).toFixed(2)}" stroke="${col}" stroke-width="${w}"/>`;};
+    const dish=x=>`<path d="M${x+11.85} 41.42 L${x+28.5} 43.5 V56.5 L${x+11.85} 58.58 A15 40 0 1 0 ${x+11.85} 41.42 Z" fill="${col}"/>`;
+    if(small) return sv(dish(4)+arc(28.5,31,34,9.5)+arc(28.5,51,36,9.5));
+    return sv(dish(0)+arc(24.5,29,33,7.6)+arc(24.5,44.5,35,7.6)+arc(24.5,60,36.5,7.6));
+  },
+  appIcon(small,full){
+    /* The app's icon: the logo on a dark tile. The tile leaves the margin Apple's icon grid asks for
+       (824 of 1024). `small` is the drawing for 32 pixels and less. `full` fills the whole square, for a store page.
+       design/assets/make_icons.py makes the picture files from this. */
+    const id='ai'+(small?'s':'b')+(full?'f':''), t=full?[0,0,100,0]:[9.8,9.8,80.4,18.1], k=small?.66:full?.62:.58, o=(50-50*k).toFixed(2);
+    return `<svg viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round" style="--logo:#DF5F2F"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22242C"/><stop offset="1" stop-color="#0E0F12"/></linearGradient></defs><rect x="${t[0]}" y="${t[1]}" width="${t[2]}" height="${t[2]}" rx="${t[3]}" fill="url(#${id})"/><g transform="translate(${o} ${o}) scale(${k})">${IC.logo(small).replace(/^<svg[^>]*>|<\/svg>$/g,'')}</g></svg>`;
   }
 };
 function gear(){
@@ -361,9 +375,10 @@ function showSound(root,S,snd){
     if(top>0) S.clip[key]=true; box.classList.toggle('clipd',!!S.clip[key]);
     const r=box.querySelector('.read'), txt=fmtDb(Math.round(top*2)/2); if(r.textContent!==txt) r.textContent=txt; });
   root.querySelectorAll('.barc').forEach(b=>{ b.querySelector('.live').style.height=(st.live[b.dataset.k]*100).toFixed(1)+'%'; });
-  /* The logo's three waves pulse with the three layers. */
+  /* The logo's three waves pulse with the three layers: Clean, Amp and Room, from the dish outward.
+     Each rests at 45% and reaches 100% as its layer gets loud. */
   [...root.querySelectorAll('.wm svg path')].filter(p=>p.getAttribute('stroke')).forEach((p,i)=>{
-    p.style.opacity=(0.3+0.7*clamp([st.lc,st.la,st.lr][i]*3.2)).toFixed(2); });
+    p.style.opacity=(0.45+0.55*clamp([st.lc,st.la,st.lr][i]*3.2)).toFixed(2); });
   if(snd.col) S.view==='hist'?drawHist(snd):drawScope(snd,snd.t);
 }
 
@@ -397,14 +412,14 @@ function plugin(el,opt={}){
   const bar=k=>`<div class="barc" data-k="${k}"><div class="tile bt" data-help="bar_${k}"><div class="track"><div class="fill"><i class="live"></i><i class="seg"></i></div></div><div class="ic"></div><div class="bub"></div><div class="hit" tabindex="${live?0:-1}" role="slider" aria-label="${NAME[k]} level"></div></div><button class="lab" data-help="lab" aria-label="${NAME[k]}: steps, pan, width and reset"><span><b class="lbn">${NAME[k]}</b>${UI.down}</span><small></small></button><div class="ms"><button class="m raised" data-help="mute" aria-label="Mute ${NAME[k]}">M</button><button class="s raised" data-help="solo" aria-label="Solo ${NAME[k]}">S</button></div></div>`;
   el.innerHTML=`<div class="pl th-${S.theme} st-${S.style}">
   <header class="hd">
-    <div class="left"><button class="nm raised" data-help="nm" aria-label="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
+    <div class="left"><button class="wm" data-help="wm" aria-label="About Split Mix">${IC.logo()}<span>split mix</span></button></div>
     <div class="preset inset" data-help="preset"><button class="chev prev" aria-label="Previous preset">${UI.left}</button><button class="pname" aria-label="Open the preset list"><i class="ed"></i><span></span>${UI.down}</button><button class="chev next" aria-label="Next preset">${UI.right}</button></div>
     <div class="hicons">
       <div class="pairb"><button class="ib raised undo" data-help="undo" aria-label="Undo">${UI.undo}</button><button class="ib raised redo" data-help="redo" aria-label="Redo">${UI.redo}</button></div>
       <div class="ab inset" data-help="ab" role="group" aria-label="Compare A and B"><button data-ab="A">A</button><button data-ab="B">B</button></div>
-      <button class="ib raised helpb" data-help="help" aria-label="Help">?</button>
-      <button class="ib raised gear" data-help="gear" aria-label="Settings">${UI.gear}</button>
+      <div class="pairb"><button class="ib raised helpb" data-help="help" aria-label="Help">?</button><button class="ib raised gear" data-help="gear" aria-label="Settings">${UI.gear}</button></div>
       <button class="ib raised bypb" data-help="byp" aria-label="Bypass">${UI.power}</button>
+      <button class="nm raised" data-help="nm" aria-label="Switch between light and dark"><img alt="Noise Meld" src="${NM}"></button>
     </div>
   </header>
   <div class="band" data-help="band" role="button" aria-label="The display. Tap to switch between the scope and the blend."><canvas></canvas><span class="bl"></span></div>
@@ -573,11 +588,13 @@ function plugin(el,opt={}){
     let body='';
     if(tab===0) body=`<div class="list" style="margin-top:10px">${B[k].map((p,i)=>rowp(p.name,p.note,'',is('builtin',p.name),`data-i="${i}"`)).join('')}</div>`;
     else if(tab===1) body=S.scan?`<div class="scan">Looking for the plugins on this computer. 124 of 310 checked.<div class="pb inset"><i></i></div><p class="note" style="padding:12px 0 0">A plugin that crashes while it is checked is skipped, and your DAW stays up.</p></div>`
-      :`<input class="search inset" type="search" placeholder="Search your plugins" value="${S.q.replace(/"/g,'&quot;')}"><div class="plugs">${plugRows()}</div>`;
+      :`<div class="plugs">${plugRows()}</div>`;
     else body=`<div class="list" style="margin-top:10px">${cur().src==='file'&&cur().state==='loaded'?rowp(cur().name,'Loaded from a file','',true,''):''}${rowp(k==='amp'?'Choose an amp capture file':'Choose a room recording file',k==='amp'?'A .nam file. Many free ones are shared online.':'An impulse response, as a .wav file.','',false,'data-f="1"')}</div>`;
+    /* The search box stays in place above the list (2026-12-04). It used to scroll away with the list. */
+    const search=tab===1&&!S.scan?`<input class="search pinned inset" type="search" placeholder="Search your plugins" value="${S.q.replace(/"/g,'&quot;')}">`:'';
     const hasPlug=cur().src==='plugin'&&cur().state==='loaded';
     show(`Choose the ${what}`,
-      `<div class="seg inset">${['Built in','Your plugins','From a file'].map((n,i)=>`<button class="${i===tab?'on':''}" data-t="${i}">${n}</button>`).join('')}</div><div class="body">${body}</div>
+      `<div class="seg inset">${['Built in','Your plugins','From a file'].map((n,i)=>`<button class="${i===tab?'on':''}" data-t="${i}">${n}</button>`).join('')}</div>${search}<div class="body">${body}</div>
        ${k==='amp'?`<div class="tg runs"><div class="rowk"><b>The amp runs in</b><span>Stereo keeps a stereo synth wide. It uses two amps, so twice the computer power.</span></div>${segs('st',['Mono','Stereo'],S.ampStereo?1:0)}</div>`:''}`,
       `<button class="link" data-a="none">Remove the ${what}</button>${tab===1&&!S.scan?`<button class="link" data-a="scan">Look for plugins again</button>`:''}${hasPlug?`<button class="link" data-a="knobs">Knobs for the DAW</button>`:''}`,'pick-'+k);
     sheet.querySelectorAll('.sh-top + .seg button').forEach(b=>b.onclick=()=>picker(k,+b.dataset.t));
@@ -591,7 +608,7 @@ function plugin(el,opt={}){
       paint(); picker(k,tab);});
     wire();
     const q=sheet.querySelector('.search');
-    if(q) q.oninput=()=>{S.q=q.value; sheet.querySelector('.plugs').innerHTML=plugRows(); wire();};
+    if(q) q.oninput=()=>{S.q=q.value; sheet.querySelector('.plugs').innerHTML=plugRows(); sheet.querySelector('.body').scrollTop=0; wire();};
     sheet.querySelectorAll('.foot .link').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
       if(a==='none'){setSlot(k,{src:'none',name:'',lat:0,on:true,state:'empty'}); paint(); picker(k,tab);}
       else if(a==='scan'){S.scan=true; picker(k,1); setTimeout(()=>{S.scan=false; if(wrap.classList.contains('open')&&sheet.classList.contains('pick-'+k)) picker(k,1);},2600);}

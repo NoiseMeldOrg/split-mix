@@ -89,3 +89,43 @@ Independent code review (`review.md`) Round 1 found 10 must-fix bugs and 9 nice-
 | 9, must-fix: clicking already-active edited preset reverted newer edits | `Presets::load()` returns early on `targetId == activeId` and erases restored `editedMemory` entries. Added regression test. |
 | 10, must-fix: removing a custom VST3 folder overlapping a default folder pruned system plugins | `PluginList::removeUserFolder()` checks active default/configured VST3 search paths before pruning cached plugins. |
 | Nice-to-haves 1 to 9 | Fixed all 9: quiet-window knob sync suppression (`HostedSlot::quietKnobSync`), `DeletedBackup::wasActiveEdited` (+ regression test), `hearSide` double-tap guard during async loads, `finishHearSide` release-after-target-swap ordering, `syncKnobsToHost` exact `lastSent` and `endKnobGestures` guard, Linux `MidiMap::defaultFile()` path alignment, single-pass `MidiMap::rebuildTables()`, `dropFileReads` in `applyHistorySnapshot()` + removed unused `History::recordSlotChange()`, and all 6 UI/doc polish items (rename error re-focus, `monoAmp()` rebuild check, measured `licensesPage` row heights, `fileChooser.reset()` in `~SplitMixEditor`, accessibility `lastClickWasKey`, and CC BY-SA 4.0 clarification in `sound-candidates.md`). |
+
+## Changed after Michael tried it (2026-12-04)
+
+Michael used the phase 5 build in Bitwig ("it all worked in bitwig") and asked for these. The mockup changed first each time. Pictures: `screenshots/2026-12-04-logo-header/`.
+
+### What's new in the plugin
+
+- **A new Split Mix logo.** A loudspeaker dish with three round waves, all in the Noise Meld orange. Michael picked it from candidates. The three waves still move with Clean, Amp and Room. When Bypass is on, the whole logo is gray.
+- **A new header order.** The Split Mix logo (bigger: 40 points) and name come first. The Noise Meld logo is at the far right, and it is still the light and dark switch. The keys sit in groups: Undo and Redo, A and B, Help and Settings, Bypass.
+- **The standalone app has an icon:** the logo on a dark tile. The small sizes (32 pixels and less) have two waves, because three blur.
+- **A muted or bypassed mix bar's icon is gray.** It was a dark tint that could hardly be seen on the Mix screen.
+- **The search box in "Your plugins" stays in place.** The list scrolls under it. It used to scroll away with the list.
+
+### For the next agent
+
+| Part | Files |
+|---|---|
+| Mockup | `design/mockup/kit.js` (`IC.logo`, new `IC.appIcon`, the header template, the pinned search in `picker()`), `kit.css` (header gaps, `--logo`, the muted icon, `.search.pinned`), page 2 (`2-logo-colors-sound-path.body.html`). |
+| Logo in the plugin | `src/ui/Icons.*` (`icons::logo` now takes one color), `src/ui/Screen.cpp` (the header's places, the name button, the preset groove in `paint`), `src/ui/Screen.h` (the waves rest at 0.45), `src/ui/Sheets.cpp` (About). |
+| App icon | New `design/assets/make_icons.py`: it loads `kit.js` in headless Chrome and writes `resources/icons/split-mix-1024.png` and `split-mix-32.png`, three vector files and a full square for a store page in `design/assets/`. `CMakeLists.txt`: `ICON_BIG` and `ICON_SMALL`. |
+| Muted icon | `src/ui/MixBars.cpp`: the palette's `muted` color. |
+| Pinned search | `src/ui/Sheets.cpp` `choosePage`: the scan start and `showingProgress` moved above `makeBody`; the search box is a child of the page; the body starts at 238 when the box shows. |
+| Tests | `tests/UiTests.cpp`: named header points (`splitMixName`, `presetPrev`, `undoKey`, `sideA` and so on) in place of bare numbers; the waves rest at 45%; a new check that the search box stays in place. 273 of 273. |
+| Docs | `design/README.md`, the PRD's locked details (header order, logo), `agent-os/product/background.md`, `tech-stack.md` (App icon row), `AGENTS.md` (the icon script), `summary.md`. |
+
+Choices the agent made: the waves rest at 45% (was 30%), so the logo never looks broken while nothing plays. The header's gaps are 14 points between groups and 6 inside a pair, which keeps the preset bar at its 304 points.
+
+Where a number came from: the dish is one outline, an ellipse (centre 26.5, 50; 15 by 40) with the notch cut in. The notch's edges meet the ellipse at 11.85, 41.42 and 11.85, 58.58 (JUCE angles 4.49617 and -1.35458). A filled ellipse with the notch as a second shape would fill the part of the notch outside the ellipse.
+
+### Checks and review
+
+- `ctest`: 4 of 4. The screen test has 273 of 273 checks. pluginval 1.0.4 at strictness 10 on the build's VST3: SUCCESS (run before the review fixes below, which touch only the screen).
+- A separate agent reviewed the change (2026-12-04): safe, no code defect, seven small findings. Fixed: the Tab key now reaches the Noise Meld logo last (it is built last in the header); the message at the top is centred over the preset name again (342.7, the preset bar moved); a new search starts at the top of the list; `README.md` no longer says the logo is the sleeve's horn; the icon script cannot pass on a failed run, and its notes say to run cmake again and that the small drawing is for 32 pixels and less. The icon files are in the same commit as `CMakeLists.txt`, which needs them.
+- Not run again: the AU checks (`auval`, pluginval on the installed AU), because they need the new build installed.
+
+### Not done yet
+
+- **The key problem in Bitwig's search box.** Michael said he could not search and had to scroll. The box scrolling away is fixed. If typing also did not reach the box in Bitwig, that is still open: it needs a look in Bitwig with Michael.
+- **The approved sounds are not bundled.** The mapping is in `summary.md` (decision of 2026-12-04).
+- **The new build is not installed.** `scripts/install-local.sh` replaces the plugins that Bitwig may have open, so it waits for Michael's yes.

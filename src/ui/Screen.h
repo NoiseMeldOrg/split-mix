@@ -98,7 +98,7 @@ private:
 
     // The display across the top
     Display display;
-    std::array<float, 3> logoWaves { 0.3f, 0.3f, 0.3f };   // how strongly each wave of the logo shows
+    std::array<float, 3> logoWaves { 0.45f, 0.45f, 0.45f };   // how strongly each wave of the logo shows
 
     // In and Out
     Fader inputFader, outputFader;

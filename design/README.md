@@ -21,7 +21,7 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 
 - **Layout:** the header (68), the display across the top (96, then a gap of 12), then the panels (548): In, the Amp panel above the Room panel, Mix and Out, left to right in the order the sound travels. The panels leave 12 at the bottom, the same as the gap above the header's buttons. 960 by 736 at 100%.
 - **Columns never change width.** A long plugin name or file name is cut short with three dots. Test with a 60 character name.
-- **Header:** in one row: the Noise Meld logo, the Split Mix horn and name (a tap opens About), the preset bar, Undo and Redo, A and B, Help, Settings and Bypass. Save is in the preset list.
+- **Header:** in one row: the Split Mix logo and name (a tap opens About), the preset bar, then the keys in groups (Undo and Redo, A and B, Help and Settings, Bypass), and the Noise Meld logo at the far right. The gap is 14 points between groups and 6 inside a pair. The Split Mix logo is 40 points. Save is in the preset list. (Until 2026-12-04 the Noise Meld logo came first.)
 - **Mix:** three tall bars, Clean, Amp and Room. Mute and Solo sit under each bar, as two round buttons named M and S, 4 points apart. The Clean icon is a flat line at 0%.
 - **Gain:** Input trims the whole plugin before the split. Drive, in the Amp panel, pushes only the amp. Output is last.
 - **In and Out:** each is a slim fader, 44 wide, beside its meter. The fader shows the gain as a pale fill with a line on top and a mark at 0 dB; its icon sits at its top. Under it, the name ("Input" or "Output") with the gain, and under that the meter's held peak. The meters each have a clip light.
@@ -36,13 +36,14 @@ Open the pages in a web browser. They work with a mouse and with touch, and they
 - **Help:** a tap on ? turns Help on. Then a tap or a pointer on anything shows what it does, at the top, and nothing changes. The texts are `H` in `mockup/kit.js`.
 - **Room panel:** Filter, Size, Distance and Tone. Size works for the built-in rooms and for a room file. With the user's own reverb plugin it is dim and says "In plugin".
 - **Room feed:** the room hears the amp before the Amp bar (pre-fader). The button between the two panels says so, and a tap on it adds the clean sound.
-- **Logos:** the Split Mix logo is a loudspeaker horn with three sound waves, one per layer. A tap on the Noise Meld logo switches between light and dark.
+- **Logos:** the Split Mix logo is a loudspeaker dish with a notch for its throat, and three sound waves with round ends, one per layer. All of it is the Noise Meld orange, `#DF5F2F` (Michael's pick, 2026-12-04; before that it was a horn with one wave in each layer's color). It is our own drawing: do not copy a record sleeve. A tap on the Noise Meld logo switches between light and dark.
+- **App icon:** the logo on a dark tile (`#22242C` to `#0E0F12`), with the margin Apple's icon grid asks for. At 32 pixels and less the icon has two thicker waves, because three blur. `assets/make_icons.py` makes the files.
 - **Icons:** each control's icon redraws over the whole range of its value. The drawing code is `IC` in `mockup/kit.js`.
 - **Style:** a theme is a set of colors (light or dark) plus a surface style. The layout and the icons never change. **Screen** is the default (Michael's pick, 2026-12-02): a darker body with hard 1 point edges and a 1 point light line along the top of each panel and key; keys sit on a 2 point lip and sink onto it when pressed. Panel names are in Unbounded, 12 points, in capitals. The Mix panel and the display are dark screens in both themes, where the three layers glow in their colors. Values sit in small dark windows, in their layer's color. The bars and the meters are in segments, like rows of lamps. **Soft**, the raised look of phase 3, stays as the second choice in Settings.
 - **Meters:** green, then yellow from −12 dB, then red from −3 dB, on a scale of −60 to +6 dB. In and Out both. A line holds the loudest moment for 1.4 seconds, then falls 30 dB a second, and the number under the meter is that held peak. The line turns red in the red zone.
 - **Mix bars:** the pale part is the level you set. The bright part is that layer's sound right now, as a share of the level. With no sound the bar is pale. Muted, silenced by Solo, or bypassed: gray at the same height, with no bright part.
 - **Display:** a band 96 points tall across the top, under the header. Scope shows the wave of each layer as it is heard in the mix, in its color, and the sound going out in the text color. Blend shows the last 8 seconds of the output, split into the three layers, with the clip level as a red dashed line. A tap switches, and its name shows at the top left.
-- **Logo:** the three waves of the Split Mix horn move with the three layers. Each wave goes from 30% to 100% of the way from the background to its color as its layer gets louder.
+- **Logo:** the three waves of the Split Mix logo move with the three layers: Clean, Amp and Room, from the dish outward. Each wave rests at 45% and goes to 100% as its layer gets louder. Bypassed, the name and the whole logo are gray.
 - **Fonts:** Outfit for text, Unbounded for the name. The files are in `mockup/fonts/`. Two text sizes on the main screen: 14 points for names and 12 points for values and notes. Nothing is smaller than 12.
 
 ## Touch rules
@@ -70,7 +71,7 @@ The colors every style shares:
 | A control that does nothing right now | `#B4B7C1` | `#4B4D56` |
 | Clean and Input | `#0E9470` | `#2CCB98` |
 | Amp | `#DF5F2F` | `#DF5F2F` |
-| Room (icons, switch, logo wave) | `#2F5FDF` | `#5C83F2` |
+| Room (icons, switch) | `#2F5FDF` | `#5C83F2` |
 | Solo when lit, and the yellow of a meter | `#FFD42A` | `#FFD42A` |
 | Warning light, and the red of a meter | `#E5484D` | `#E5484D` |
 | Warning text | `#B4262C` | `#FF7A7F` |
@@ -123,7 +124,7 @@ A mix bar. The bright part runs from its bottom color to its top color. The pale
 | Amp | `#EB9877`, `#DF5F2F` | `#EDB9A3` | `#DF5F2F` | `#A14B29`, `#DF5F2F` | `#6B3824` | `#FFFFFF` |
 | Room | `#7C99EA`, `#2F5FDF` | `#AFC0F1` | `#2F5FDF` | `#4161BE`, `#5C83F2` | `#33457D` | `#FFFFFF` |
 
-- **Muted, silenced by another layer's Solo, or bypassed:** gray (`#CBCED5` light, `#3A3C44` dark) at the same height, with the line on top kept.
+- **Muted, silenced by another layer's Solo, or bypassed:** gray (`#CBCED5` light, `#3A3C44` dark) at the same height, with the line on top kept. The bar's icon is the gray of the value under it (`#5F636F` light, `#8A8D98` dark and on the Mix screen). Until 2026-12-04 the icon was a dark tint of the layer's color, which could hardly be seen on the Mix screen.
 - **Switched off:** no fill. A dashed outline at the level, and the word Off.
 
 ## Notes for the build
@@ -147,6 +148,9 @@ A mix bar. The bright part runs from its bottom color to its top color. The pale
 | `mockup/fonts/` | Outfit and Unbounded, under the SIL Open Font License. |
 | `mockup/nm-logo-144.png` | A small copy of the Noise Meld logo, for the pages. |
 | `assets/noise-meld-logo.png` | The Noise Meld logo at full size, for the plugin. |
+| `assets/make_icons.py` | Makes the app icon files from the mockup's own drawing (`IC.appIcon` in `kit.js`): the two pictures in `resources/icons/` for the build, the vector files here, and a full square for a store page. Run it after a change to the logo. |
+| `assets/split-mix-logo.svg`, `split-mix-icon.svg`, `split-mix-icon-small.svg` | The logo alone, the app icon, and the small app icon with two waves, as vector files. |
+| `assets/split-mix-square-1024.png` | The logo on a full dark square, for a store page such as Gumroad. |
 | `reviews/` | Reviews of the design, and what was done about each finding. |
 | `content-permissions.md` | The amp captures and room recordings we may ship, and who said so. |
 | `ideas/` | Ideas from Michael's other sessions. Not locked, and not in git unless Michael says so. |

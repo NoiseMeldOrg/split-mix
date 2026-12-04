@@ -184,7 +184,7 @@ Related to: Slot.
 ### Locked details
 
 - Layout: the header, the display across the top, then, left to right in the order the sound travels, In, the Amp panel above the Room panel, Mix and Out. The window is 960 by 736 at 100% (it was 960 by 628 until phase 3b).
-- Header, in one row: the Noise Meld logo, the Split Mix horn and name (a tap opens About), the preset bar, Undo and Redo, A and B, Help, Settings and Bypass.
+- Header, in one row: the Split Mix logo and name (a tap opens About), the preset bar, Undo and Redo, A and B, Help and Settings, Bypass, and the Noise Meld logo at the far right (Michael, 2026-12-04; before that the Noise Meld logo came first).
 - Layer levels run from 0 to 100%. The defaults are Clean 70%, Amp 60% and Room 35%.
 - Input and Drive run from -24 to +24 dB, and Output from -24 to +12 dB. All three default to 0 dB.
 - Input trims the sound before the split, so it feeds all three layers. Drive, in the Amp panel, changes only the level into the amp.
@@ -225,7 +225,7 @@ Related to: Slot.
 - Each of the two panels is in one of these states: built in, your plugin, from a file, off, empty, missing, or could not load.
 - Working names for the built-in amps: Tweed combo, Black panel clean, British crunch, Chime top boost, High gain stack, Bass tube head. For the rooms: Small studio, Wood room, Tiled room, Garage, Large hall, Stairwell. The cabinets are 1x12, 2x12 and 4x12.
 - Colors: Clean and Input are green (#0E9470 on light, #2CCB98 on dark; until phase 3b Clean had no color). Amp is the Noise Meld orange, #DF5F2F. Room is the Noise Meld blue, #2F5FDF, and on the dark theme a lighter #5C83F2 so it can be seen. Solo is the Noise Meld yellow, #FFD42A. The warning light is #E5484D, and warning text is #B4262C on light and #FF7A7F on dark. `design/README.md` has the full table, with the colors of a muted bar and a switched off bar.
-- The Split Mix logo is a loudspeaker horn with three sound waves, one per layer. The Noise Meld logo sits at the top left, and tapping it switches between light and dark.
+- The Split Mix logo is a loudspeaker dish with three sound waves, one per layer, all in the Noise Meld orange (Michael, 2026-12-04; before that it was a horn with one wave in each layer's color). Bypassed, it is gray. The Noise Meld logo sits at the top right, and tapping it switches between light and dark.
 - Fonts: Outfit for text and Unbounded for the name. Both have an open font license, and both are in `design/mockup/fonts/`.
 - The built-in amp and room add no delay.
 - The standalone app has the same screen, plus a part of the settings for the audio and MIDI devices.

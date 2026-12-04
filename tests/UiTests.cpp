@@ -343,8 +343,10 @@ const Pt matchLabel { 720.0f, 203.0f }, matchSwitch { 780.0f, 203.0f };
 const Pt display { 480.0f, 116.0f };
 const Pt nothing { 300.0f, 730.0f };   // the gap under the panels
 
-// The header (unchanged since phase 3).
-const Pt logo { 46.0f, 34.0f }, help { 810.0f, 34.0f }, gear { 862.0f, 34.0f }, bypass { 914.0f, 34.0f };
+// The header (2026-12-04): the Split Mix name leads, the Noise Meld logo is at the far right.
+const Pt splitMixName { 100.0f, 34.0f }, presetPrev { 214.0f, 34.0f }, presetName { 342.0f, 34.0f }, presetNext { 470.0f, 34.0f };
+const Pt undoKey { 530.0f, 34.0f }, redoKey { 580.0f, 34.0f }, sideA { 641.0f, 34.0f }, sideB { 687.0f, 34.0f };
+const Pt help { 748.0f, 34.0f }, gear { 798.0f, 34.0f }, bypass { 856.0f, 34.0f }, logo { 914.0f, 34.0f };
 
 //==============================================================================
 void testBars()
@@ -783,7 +785,7 @@ void testDisplay()
     check (d.getView() == Display::View::scope, "a drag across it changes nothing");
 
     const auto waves = r.screen.getLogoWaves();
-    check (waves[0] < 0.31f && waves[1] < 0.31f && waves[2] < 0.31f, "with no sound, the logo's waves rest at 30%");
+    check (about (waves[0], 0.45f, 0.01f) && about (waves[1], 0.45f, 0.01f) && about (waves[2], 0.45f, 0.01f), "with no sound, the logo's waves rest at 45%");
 
     r.host.scope = { 0.2f, 0.2f, 0.1f };
     for (int i = 0; i < 4; ++i)
@@ -791,14 +793,14 @@ void testDisplay()
     const auto peaks = d.getLayerPeaks();
     check (peaks[0] > 0.15f && peaks[1] > 0.15f && peaks[2] > 0.05f, "the display hears each layer: " + juce::String (peaks[0], 2) + ", " + juce::String (peaks[1], 2) + ", " + juce::String (peaks[2], 2));
     const auto loud = r.screen.getLogoWaves();
-    check (loud[0] > 0.6f && loud[1] > 0.6f && loud[2] > 0.4f, "and the logo's three waves light up with the three layers: "
+    check (loud[0] > 0.7f && loud[1] > 0.7f && loud[2] > 0.55f, "and the logo's three waves light up with the three layers: "
            + juce::String (loud[0], 2) + ", " + juce::String (loud[1], 2) + ", " + juce::String (loud[2], 2));
 
     r.host.scope = { 0.0f, 0.2f, 0.0f };
     for (int i = 0; i < 20; ++i)
         r.soundTick();
     const auto ampOnly = r.screen.getLogoWaves();
-    check (ampOnly[0] < 0.35f && ampOnly[1] > 0.6f && ampOnly[2] < 0.35f, "with only the amp heard, only the middle wave stays lit");
+    check (ampOnly[0] < 0.5f && ampOnly[1] > 0.7f && ampOnly[2] < 0.5f, "with only the amp heard, only the middle wave stays lit");
 
     // An extra tick with no new samples (a tap on the screen runs one) changes nothing: the
     // waves keep their peaks for a moment, and the blend gets no empty column.
@@ -926,18 +928,18 @@ void testPanelsAndHeader()
     check (! r.screen.pal().dark, "a second tap switches back to light");
 
     // Header controls (phase 5): About, presets, Undo, Redo, A and B are all live.
-    r.tap (Pt (150.0f, 34.0f));
+    r.tap (splitMixName);
     check (r.screen.getSheets().getKind() == Sheet::about, "tapping Split Mix opens About");
     r.tapButton ("Done");
 
-    r.tap (Pt (400.0f, 34.0f));
+    r.tap (presetName);
     check (r.screen.getSheets().getKind() == Sheet::presets, "tapping preset name opens Presets");
     r.tapButton ("Done");
 
     const auto startPreset = r.proc.getCurrentPresetName();
-    r.tap (Pt (530.0f, 34.0f));
+    r.tap (presetNext);
     check (r.proc.getCurrentPresetName() != startPreset, "next preset arrow steps forward");
-    r.tap (Pt (274.0f, 34.0f));
+    r.tap (presetPrev);
     check (r.proc.getCurrentPresetName() == startPreset, "previous preset arrow steps back");
 
     const float prevClean = r.value (id::cleanLevel);
@@ -945,21 +947,21 @@ void testPanelsAndHeader()
     r.tapButton ("A little more: Clean level");
     r.tapButton ("Done");
     check (r.proc.canUndo() && ! about (r.value (id::cleanLevel), prevClean, 0.1f), "parameter edit enables Undo");
-    r.tap (Pt (604.0f, 34.0f));
+    r.tap (undoKey);
     check (about (r.value (id::cleanLevel), prevClean, 0.1f) && r.proc.canRedo(), "tapping Undo restores value and enables Redo");
-    r.tap (Pt (654.0f, 34.0f));
+    r.tap (redoKey);
     check (! about (r.value (id::cleanLevel), prevClean, 0.1f), "tapping Redo brings change back");
 
     check (r.proc.getHeardSide() == 0, "A/B starts on A");
-    r.tap (Pt (755.0f, 34.0f));
+    r.tap (sideB);
     check (r.proc.getHeardSide() == 1, "tapping right side of A/B switches to B");
-    r.tap (Pt (709.0f, 34.0f));
+    r.tap (sideA);
     check (r.proc.getHeardSide() == 0, "tapping left side of A/B switches back to A");
 
     // The A and B groove is 44 points tall, in line with the other header buttons, so its chip
     // (38 tall, 3 points in) sits in the middle.
     if (auto* ab = r.part ("Compare A and B"))
-        check (ab->getShape() == juce::Rectangle<float> (684.0f, 12.0f, 96.0f, 44.0f), "the A and B groove is 44 points tall at the same height as the other header buttons");
+        check (ab->getShape() == juce::Rectangle<float> (616.0f, 12.0f, 96.0f, 44.0f), "the A and B groove is 44 points tall at the same height as the other header buttons");
     else
         check (false, "the screen has the A and B groove");
 
@@ -1113,8 +1115,8 @@ void testHelp()
 
     struct Spot { Pt at; const char* key; };
     const Spot spots[] {
-        { logo, "nm" }, { { 150.0f, 34.0f }, "wm" }, { { 400.0f, 34.0f }, "preset" }, { { 604.0f, 34.0f }, "undo" },
-        { { 654.0f, 34.0f }, "redo" }, { { 732.0f, 34.0f }, "ab" }, { gear, "gear" }, { bypass, "byp" }, { display, "band" },
+        { logo, "nm" }, { splitMixName, "wm" }, { presetName, "preset" }, { undoKey, "undo" },
+        { redoKey, "redo" }, { { 664.0f, 34.0f }, "ab" }, { gear, "gear" }, { bypass, "byp" }, { display, "band" },
         { inputTrack, "input" }, { inputName, "lab_io" }, { inMeter, "inm" }, { outputTrack, "output" }, { outputName, "lab_io" }, { outMeter, "outm" },
         { { switchX, ampRowY }, "pwr_amp" }, { { switchX, roomRowY }, "pwr_room" }, { { flipX, ampRowY }, "flip_amp" }, { { flipX, roomRowY }, "flip_room" },
         { { nameX, ampPickY }, "name_amp" }, { { nameX, roomPickY }, "name_room" }, { { leftX, ampPickY }, "step" }, { { rightX, roomPickY }, "step" },
@@ -1207,8 +1209,8 @@ void testRules()
     r.rightClick (cabTile);        audit ("cabinet sheet");    r.tapButton ("Done");
     r.tap ({ nameX, ampPickY });   audit ("amp list");         r.tapButton ("Done");
     r.tap (gear);                  audit ("settings sheet");   r.tapButton ("Done");
-    r.tap (Pt (400.0f, 34.0f));    audit ("presets sheet");    r.tapButton ("Done");
-    r.tap (Pt (150.0f, 34.0f));    audit ("about sheet");      r.tapButton ("Done");
+    r.tap (presetName);            audit ("presets sheet");    r.tapButton ("Done");
+    r.tap (splitMixName);          audit ("about sheet");      r.tapButton ("Done");
     r.screen.openSheet (Sheet::licenses); r.screen.tick(); audit ("licenses sheet"); r.tapButton ("Done");
 
     // The screen takes the keyboard when the window gets it, and uses no key, so every key goes on to the DAW.
@@ -1421,6 +1423,20 @@ void testSlots()
     // The search box: a tap starts typing, the list follows the letters, Escape stops it.
     if (auto* search = r.screen.getSheets().findSearch())
     {
+        // It keeps its place above the list: it is not inside the part that scrolls (2026-12-04).
+        const auto place = r.screen.getLocalArea (search, search->box().toNearestInt());   // the shape the user sees
+        auto* listed = r.screen.getSheets().findButton ("Split Mix Test Delay");
+        auto* view = listed != nullptr ? listed->findParentComponentOfClass<juce::Viewport>() : nullptr;
+        if (view != nullptr)
+            view->setViewPosition (0, 10000);
+        const auto listArea = view != nullptr ? r.screen.getLocalArea (view, view->getLocalBounds()) : juce::Rectangle<int>();
+        check (search->findParentComponentOfClass<juce::Viewport>() == nullptr
+               && r.screen.getLocalArea (search, search->box().toNearestInt()) == place
+               && view != nullptr && ! listArea.intersects (place),
+               "the search box stays in place above the plugin list when the list scrolls: box " + place.toString() + ", list " + listArea.toString());
+        if (view != nullptr)
+            view->setViewPosition (0, 0);
+
         r.tap (r.screen.getLocalPoint (search, search->box().getCentre()));
         check (search->isTyping() && r.host.typingTarget == search, "a tap on the search box starts typing, and the host sends it the keys");
         for (auto c : juce::String ("zzz"))
@@ -1577,7 +1593,7 @@ void testPhase5Ui()
     r.proc.clearAllMidiLinks();
 
     // 1. Presets sheet: Save as new, inline Rename (Return), Delete + tap undo toast.
-    r.tap (Pt (400.0f, 34.0f));
+    r.tap (presetName);
     check (r.screen.getSheets().getKind() == Sheet::presets, "Presets sheet opens");
     r.tapButton ("Save as new");
     r.screen.tick();

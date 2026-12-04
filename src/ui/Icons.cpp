@@ -317,25 +317,27 @@ void stretch (juce::Graphics& g, Box b, float v, juce::Colour c)
     pen.stroke (p, 4.5f);
 }
 
-void logo (juce::Graphics& g, Box b, const Palette& pal, std::array<float, 3> strength)
+void logo (juce::Graphics& g, Box b, juce::Colour colour, std::array<float, 3> strength)
 {
-    const Pen horn (g, b, pal.amp);
-    juce::Path body;
-    body.addRoundedRectangle (6.0f, 40.0f, 12.0f, 20.0f, 3.0f);
-    body.startNewSubPath (18.0f, 43.0f);
-    body.lineTo (46.0f, 26.0f);
-    body.lineTo (46.0f, 74.0f);
-    body.lineTo (18.0f, 57.0f);
-    body.closeSubPath();
-    body.addEllipse (41.0f, 26.0f, 10.0f, 48.0f);
-    horn.fill (body);
-    horn.stroke (lineBetween (27.0f, 60.0f, 23.0f, 76.0f), 5.0f);
+    const Pen pen (g, b, colour);
 
-    const auto half = pi / 4.2f;
-    const auto wave = [&] (int k) { return pal.bg.interpolatedWith (pal.layer (k), clamp01 (strength[(size_t) k])); };
-    Pen (g, b, wave (0)).stroke (rightArc (50.0f, 50.0f, 16.0f, half), 5.5f);
-    Pen (g, b, wave (1)).stroke (rightArc (50.0f, 50.0f, 27.0f, half), 5.5f);
-    Pen (g, b, wave (2)).stroke (rightArc (50.0f, 50.0f, 38.0f, half), 5.5f);
+    // The dish: an ellipse (centre 26.5, 50; 15 by 40) as one outline, with the notch cut into its
+    // left side. The notch's edges meet the ellipse at 11.85, 41.42 and at 11.85, 58.58. From the
+    // lower point the outline runs around the bottom, the right and the top, back to the upper one.
+    // (JUCE's angles start at 12 o'clock and go clockwise, so this arc runs backwards.)
+    juce::Path dish;
+    dish.startNewSubPath (11.85f, 41.42f);
+    dish.lineTo (28.5f, 43.5f);
+    dish.lineTo (28.5f, 56.5f);
+    dish.lineTo (11.85f, 58.58f);
+    dish.addCentredArc (26.5f, 50.0f, 15.0f, 40.0f, 0.0f, 4.49617f, -1.35458f, false);
+    dish.closeSubPath();
+    pen.fill (dish);
+
+    // The three waves, with round ends: Clean, Amp and Room from the dish outward.
+    const float radius[] { 29.0f, 44.5f, 60.0f }, halfAngle[] { 33.0f, 35.0f, 36.5f };
+    for (size_t k = 0; k < 3; ++k)
+        pen.stroke (rightArc (24.5f, 50.0f, radius[k], juce::degreesToRadians (halfAngle[k])), 7.6f, clamp01 (strength[k]));
 }
 
 void line (juce::Graphics& g, Box b, Line which, juce::Colour c)

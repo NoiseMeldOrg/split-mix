@@ -23,9 +23,11 @@ void decay   (juce::Graphics&, Box, float v, juce::Colour);
 void distance (juce::Graphics&, Box, float v, juce::Colour);
 void stretch (juce::Graphics&, Box, float v, juce::Colour);
 
-// The Split Mix logo: the horn, with one sound wave per layer. `strength` (0 to 1) moves each
-// wave from the background color to its layer's color, so the waves can pulse with the layers.
-void logo (juce::Graphics&, Box, const Palette&, std::array<float, 3> strength = { 1.0f, 1.0f, 1.0f });
+// The Split Mix logo (2026-12-04): a loudspeaker dish with a notch for its throat, and three sound
+// waves, all in one color: the Noise Meld orange, or gray while Split Mix is bypassed. The waves are
+// the three layers, Clean, Amp and Room from the dish outward. `strength` (0 to 1) is how strongly
+// each wave shows, so the waves can pulse with the layers.
+void logo (juce::Graphics&, Box, juce::Colour, std::array<float, 3> strength = { 1.0f, 1.0f, 1.0f });
 
 // The small line icons of the header and the buttons, on a 24 by 24 grid.
 enum class Line { left, right, down, into, undo, redo, power, gear };
