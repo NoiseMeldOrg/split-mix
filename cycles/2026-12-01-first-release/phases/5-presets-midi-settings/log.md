@@ -122,7 +122,7 @@ Where a number came from: the dish is one outline, an ellipse (centre 26.5, 50; 
 
 - `ctest`: 4 of 4. The screen test has 273 of 273 checks. pluginval 1.0.4 at strictness 10 on the build's VST3: SUCCESS (run before the review fixes below, which touch only the screen).
 - A separate agent reviewed the change (2026-12-04): safe, no code defect, seven small findings. Fixed: the Tab key now reaches the Noise Meld logo last (it is built last in the header); the message at the top is centred over the preset name again (342.7, the preset bar moved); a new search starts at the top of the list; `README.md` no longer says the logo is the sleeve's horn; the icon script cannot pass on a failed run, and its notes say to run cmake again and that the small drawing is for 32 pixels and less. The icon files are in the same commit as `CMakeLists.txt`, which needs them.
-- Not run again: the AU checks (`auval`, pluginval on the installed AU), because they need the new build installed.
+- The AU checks ran after the install (see "Installed" below).
 
 ### Later the same day: the In and Out bars, and the Amp icon
 
@@ -152,4 +152,4 @@ Small and open: a tap on the clip light itself does nothing (the touch area star
 
 - **The key problem in Bitwig's search box.** Michael said he could not search and had to scroll. The box scrolling away is fixed. If typing also did not reach the box in Bitwig, that is still open: it needs a look in Bitwig with Michael.
 - **The approved sounds are not bundled.** The mapping is in `summary.md` (decision of 2026-12-04).
-- **The new build is not installed.** `scripts/install-local.sh` replaces the plugins that Bitwig may have open, so it waits for Michael's yes.
+- **Installed (2026-12-04, 12:32, Michael's yes):** `scripts/install-local.sh` put build `f767f7a` (VST3, AU, CLAP and the standalone app) on the Mac mini. Then `scripts/check-local.sh`: pluginval 1.0.4 at strictness 10 on the VST3 and on the installed AU, both SUCCESS, and `auval -v aumf Spmx Nmld`: AU VALIDATION SUCCEEDED. Michael restarts Bitwig to see it.

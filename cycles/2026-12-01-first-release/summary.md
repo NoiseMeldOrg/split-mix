@@ -3,7 +3,7 @@
 **Started:** 2026-12-01
 **Size:** big
 **Status:** Phase 5 is built and reviewed, and Michael tried it in Bitwig (2026-12-04: presets, A and B and MIDI learn worked). He has not said go yet: he asked for changes first. Done on 2026-12-04: a new logo, a new header order, an app icon, gray icons on muted mix bars, a search box that stays above the plugin list, In and Out as one bar each with the meter inside, and an Amp icon that looks like an amp.
-**Next step:** In this order. 1. Michael looks at the new build (it is not installed: `scripts/install-local.sh`, then restart Bitwig, with his yes) and says if the In and Out bars and the Amp icon are right. 2. Bundle the approved sounds (the mapping is in Decisions, 2026-12-04). 3. Check with Michael in Bitwig that typing reaches the plugin search box. 4. Gumroad step 2 with Michael, then put the link in `src/ui/Links.h`. 5. Michael's go, then phase 5b (the A/B crossfader).
+**Next step:** In this order. 1. Michael restarts Bitwig and looks at the new build (`f767f7a`, installed on the Mac mini on 2026-12-04; pluginval and auval passed): the logo, the header, the In and Out bars, the Amp icon. 2. Bundle the approved sounds when he says "sounds" (the mapping is in Decisions, 2026-12-04). 3. Check with Michael in Bitwig that typing reaches the plugin search box. 4. Gumroad step 2 with Michael, then put the link in `src/ui/Links.h`. 5. Michael's go, then phase 5b (the A/B crossfader). The two commits of 2026-12-04 (`bb08be8`, `f767f7a`) are not pushed: push when Michael says so (a push starts the GitHub builds).
 
 ## Goal
 
