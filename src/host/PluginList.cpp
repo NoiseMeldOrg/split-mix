@@ -631,6 +631,7 @@ void PluginList::startScan (bool again)
 {
     if (scanning.exchange (true))
         return;
+    scansStarted.fetch_add (1, std::memory_order_relaxed);
     thread.reset();   // a finished thread
     {
         const juce::ScopedLock sl (lock);

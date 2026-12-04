@@ -56,6 +56,7 @@ public:
     void startScan (bool again);
     void cancelScan();
     bool isScanning() const noexcept { return scanning.load(); }
+    int getScanCount() const noexcept { return scansStarted.load (std::memory_order_relaxed); }
     // How far the scan is: plugins checked and to check, and a note ("Another copy of Split Mix
     // is looking for plugins.", "The plugin checker is missing.").
     int getNumChecked() const noexcept { return checked.load(); }
@@ -109,6 +110,7 @@ private:
     bool scannedOnce = false;
 
     std::atomic<bool> scanning { false };
+    std::atomic<int> scansStarted { 0 };
     std::atomic<int> checked { 0 }, toCheck { 0 };
     std::unique_ptr<ScanThread> thread;
 };

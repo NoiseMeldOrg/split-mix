@@ -1549,9 +1549,12 @@ void testSlots()
 
     // Typing survives the end of the quick check that opening the tab starts (review finding 1):
     // the rows are filled again in place, and the box keeps its text and the keys.
+    for (int i = 0; i < 200 && r.proc.getPluginList().isScanning(); ++i)
+        pump (25);
+    const int scansBefore = r.proc.getPluginList().getScanCount();
     r.tap (tabAt (0));
     r.tap (tabAt (1));
-    check (r.proc.getPluginList().isScanning(), "opening \"Your plugins\" starts a quick check");
+    check (r.proc.getPluginList().getScanCount() > scansBefore, "opening \"Your plugins\" starts a quick check");
     if (auto* search = r.screen.getSheets().findSearch())
     {
         r.tap (r.screen.getLocalPoint (search, search->box().getCentre()));

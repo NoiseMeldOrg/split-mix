@@ -1091,11 +1091,11 @@ void testPresets (const juce::File& presetFolder)
     // Re-tapping active edited preset keeps newer live edits (review finding 9), and Delete undo preserves live Edited flag.
     proc.loadPreset ("user:My Synth");
     gestureReal (proc, id::cleanLevel, 41.0f);
-    pump (60);
+    waitFor ([&] { return proc.isCurrentPresetEdited(); }, 500);
     proc.stepPreset (1);
     proc.stepPreset (-1);
     gestureReal (proc, id::cleanLevel, 88.0f);
-    pump (60);
+    waitFor ([&] { return proc.isCurrentPresetEdited(); }, 500);
     proc.loadPreset ("user:My Synth");
     check (about (getReal (proc, id::cleanLevel), 88.0f, 0.2f) && proc.isCurrentPresetEdited(),
            "re-loading already-active edited preset keeps newer live edits");
@@ -1141,14 +1141,14 @@ void testMidiLearn (const juce::File& midiFile)
         juce::MidiBuffer m;
         m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
         feedMidi (m);
-        pump (60);
+        pump (100);
         check (proc.getMidiLearningParam() == id::cleanLevel, "synth Note-On does not hijack continuous Learn");
     }
     {
         juce::MidiBuffer m;
         m.addEvent (juce::MidiMessage::controllerEvent (2, 21, 90), 0);
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return proc.getMidiLearningParam().isEmpty(); }, 500);
         check (proc.getMidiLearningParam().isEmpty() && proc.getMidiLinkLabel (id::cleanLevel) == "CC 21, ch 2",
                "continuous Learn captures CC 21, ch 2 (" + proc.getMidiLinkLabel (id::cleanLevel) + ")");
     }
@@ -1156,7 +1156,7 @@ void testMidiLearn (const juce::File& midiFile)
         juce::MidiBuffer m;
         m.addEvent (juce::MidiMessage::controllerEvent (2, 21, 64), 0);
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return about (getReal (proc, id::cleanLevel), 100.0f * (64.0f / 127.0f), 1.0f); }, 500);
         check (about (getReal (proc, id::cleanLevel), 100.0f * (64.0f / 127.0f), 1.0f),
                "CC 21 moves Clean level (" + juce::String (getReal (proc, id::cleanLevel), 1) + "%)");
     }
@@ -1168,7 +1168,7 @@ void testMidiLearn (const juce::File& midiFile)
         m.addEvent (juce::MidiMessage::controllerEvent (1, 30, 127), 0);
         m.addEvent (juce::MidiMessage::controllerEvent (1, 30, 0), 10);
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return proc.getMidiLinkLabel (id::ampMute) == "CC 30"; }, 500);
         check (proc.getMidiLinkLabel (id::ampMute) == "CC 30", "Mute learned CC 30");
     }
     {
@@ -1177,10 +1177,10 @@ void testMidiLearn (const juce::File& midiFile)
         m.addEvent (juce::MidiMessage::controllerEvent (1, 30, 127), 0);
         m.addEvent (juce::MidiMessage::controllerEvent (1, 30, 0), 5);
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return getReal (proc, id::ampMute) >= 0.5f; }, 500);
         check (getReal (proc, id::ampMute) >= 0.5f, "fast CC press (< 33 ms) flips Amp mute on");
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return getReal (proc, id::ampMute) < 0.5f; }, 500);
         check (getReal (proc, id::ampMute) < 0.5f, "second fast CC press flips Amp mute off");
     }
 
@@ -1190,21 +1190,21 @@ void testMidiLearn (const juce::File& midiFile)
         juce::MidiBuffer m;
         m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 0), 0);
         feedMidi (m);
-        pump (60);
+        pump (100);
         check (proc.getMidiLearningParam() == id::cleanSolo, "Note-On velocity 0 ignored during Learn");
     }
     {
         juce::MidiBuffer m;
         m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return proc.getMidiLinkLabel (id::cleanSolo) == "Note C3"; }, 500);
         check (proc.getMidiLinkLabel (id::cleanSolo) == "Note C3", "Clean solo learned Note C3 (" + proc.getMidiLinkLabel (id::cleanSolo) + ")");
     }
     {
         juce::MidiBuffer m;
         m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return getReal (proc, id::cleanSolo) >= 0.5f; }, 500);
         check (getReal (proc, id::cleanSolo) >= 0.5f, "Note C3 toggles Clean solo on");
     }
 
@@ -1214,7 +1214,7 @@ void testMidiLearn (const juce::File& midiFile)
         juce::MidiBuffer m;
         m.addEvent (juce::MidiMessage::noteOn (1, 62, (juce::uint8) 100), 0);
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return proc.getMidiLinkLabel (id::ampCab) == "Note D3"; }, 500);
         check (proc.getMidiLinkLabel (id::ampCab) == "Note D3", "Cab learned Note D3");
     }
     {
@@ -1222,7 +1222,7 @@ void testMidiLearn (const juce::File& midiFile)
         juce::MidiBuffer m;
         m.addEvent (juce::MidiMessage::noteOn (1, 62, (juce::uint8) 100), 0);
         feedMidi (m);
-        pump (60);
+        waitFor ([&] { return juce::roundToInt (getReal (proc, id::ampCab)) == (before + 1) % 4; }, 500);
         const int after = juce::roundToInt (getReal (proc, id::ampCab));
         check (after == (before + 1) % 4, "Note D3 steps Cab (" + juce::String (before) + " -> " + juce::String (after) + ")");
     }
