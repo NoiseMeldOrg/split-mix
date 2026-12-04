@@ -89,6 +89,11 @@ public:
     // Audio thread (read once per block): what the plugin the audio thread uses delays its sound.
     int getActiveLatency() const noexcept { return activeLatency.load(); }
 
+    // Goes up each time the plugin's sound may have changed: another plugin (or none) plays, the
+    // plugin says a control or its whole state changed, or a DAW knob turned a linked control.
+    // Any thread. Level match catches up fast when it sees a new value (EngineParams::soundStamp).
+    unsigned int getSoundChangeCount() const noexcept { return soundChanges.load (std::memory_order_relaxed); }
+
     // For the project: the plugin's settings. On the message thread they are read fresh; from
     // another thread, or while it loads, the last copy (or the project's own, for a missing plugin).
     juce::MemoryBlock getStateForProject();
@@ -211,6 +216,7 @@ private:
     std::array<juce::uint32, numKnobs> knobMovedAt {};
     std::atomic<int> linking { -1 }, touchedByGesture { -1 }, touchedByValue { -1 };
     std::atomic<juce::uint32> lastPluginChange { 0 };
+    std::atomic<unsigned int> soundChanges { 0 };
 
     std::unique_ptr<PluginWindow> window;
 

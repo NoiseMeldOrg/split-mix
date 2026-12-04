@@ -376,6 +376,7 @@ void HostedSlot::install (std::unique_ptr<Live> next)
 {
     current.store (next.get());
     activeLatency.store (next != nullptr ? next->latency : 0);
+    soundChanges.fetch_add (1, std::memory_order_relaxed);
     if (owned != nullptr)
         retired.push_back (std::move (owned));
     owned = std::move (next);
@@ -766,6 +767,7 @@ bool HostedSlot::applyState (const juce::PluginDescription& wanted, const juce::
 
     if (savedState.getSize() > 0)
         owned->plugin->setStateInformation (savedState.getData(), (int) savedState.getSize());
+    soundChanges.fetch_add (1, std::memory_order_relaxed);
     links = savedLinks;
     quietKnobSync.store (true, std::memory_order_relaxed);
     resolveLinks (*owned);
@@ -1018,6 +1020,7 @@ void HostedSlot::finishMeasure (AmpCurve curve, bool ok, bool timedOut, bool sta
 void HostedSlot::audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value)
 {
     lastPluginChange.store (juce::Time::getMillisecondCounter());
+    soundChanges.fetch_add (1, std::memory_order_relaxed);
     stateDirty.store (true);
     for (int k = 0; k < numKnobs; ++k)
         if (linkIndex[(size_t) k].load() == index)
@@ -1103,6 +1106,7 @@ void HostedSlot::syncKnobsFromPlugin (juce::uint32 now)
 void HostedSlot::audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&)
 {
     lastPluginChange.store (juce::Time::getMillisecondCounter());
+    soundChanges.fetch_add (1, std::memory_order_relaxed);
     stateDirty.store (true);
 }
 
@@ -1273,6 +1277,7 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
         // the knob, whatever it is, is the DAW's.
         if (std::abs (v - pushedToKnob[(size_t) k].exchange (-2.0f)) <= 1.0e-6f)
             continue;
+        soundChanges.fetch_add (1, std::memory_order_relaxed);   // a DAW knob turns a control in the plugin
        #if JUCE_MAC
         if (live->au != nullptr)
         {

@@ -1,0 +1,111 @@
+{
+  "plugin": {
+    "path": "/Users/michaelbenson/Library/Audio/Plug-Ins/VST3/Split Mix.vst3",
+    "name": "Split Mix",
+    "parameter_count": 52,
+    "bypass_param": "bypass",
+    "load_ms": 1191.4,
+    "rss_before_mb": 143.4,
+    "rss_after_first_load_mb": 403.5,
+    "rss_delta_mb": 260.1
+  },
+  "latency": {
+    "44100": {
+      "reported_samples": 27,
+      "measured_active_peak_samples": 27,
+      "active_diff_samples": 0,
+      "measured_bypass_samples": 27,
+      "bypass_diff_samples": 0,
+      "bypass_null_db": -180.0
+    },
+    "48000": {
+      "reported_samples": 0,
+      "measured_active_peak_samples": 0,
+      "active_diff_samples": 0,
+      "measured_bypass_samples": 0,
+      "bypass_diff_samples": 0,
+      "bypass_null_db": -180.0
+    },
+    "96000": {
+      "reported_samples": 42,
+      "measured_active_peak_samples": 42,
+      "active_diff_samples": 0,
+      "measured_bypass_samples": 42,
+      "bypass_diff_samples": 0,
+      "bypass_null_db": -180.0
+    }
+  },
+  "bypass_click": {
+    "max_sample_step": 0.01483,
+    "tone_sample_step": 0.0144,
+    "ratio_to_tone_step": 1.03
+  },
+  "aliasing": {
+    "44100": {
+      "-6dBFS": {
+        "freq_hz": 5003.1,
+        "loudest_spur_dbc": -79.73,
+        "sum_spurs_dbc": -77.15
+      },
+      "-18dBFS": {
+        "freq_hz": 5003.1,
+        "loudest_spur_dbc": -79.71,
+        "sum_spurs_dbc": -77.13
+      }
+    },
+    "48000": {
+      "-6dBFS": {
+        "freq_hz": 5003.2,
+        "loudest_spur_dbc": -112.52,
+        "sum_spurs_dbc": -105.22
+      },
+      "-18dBFS": {
+        "freq_hz": 5003.2,
+        "loudest_spur_dbc": -113.01,
+        "sum_spurs_dbc": -105.64
+      }
+    },
+    "96000": {
+      "-6dBFS": {
+        "freq_hz": 5002.4,
+        "loudest_spur_dbc": -123.63,
+        "sum_spurs_dbc": -107.17
+      },
+      "-18dBFS": {
+        "freq_hz": 5002.4,
+        "loudest_spur_dbc": -124.74,
+        "sum_spurs_dbc": -106.7
+      }
+    }
+  },
+  "dc_and_noise": {
+    "dc_offset_dbfs": -110.2,
+    "noise_floor_rms_dbfs": -180.0
+  },
+  "stereo_symmetry": {
+    "diff_rms_db_vs_signal": -27.43,
+    "max_abs_diff": 0.014665
+  },
+  "block_size_invariance": {
+    "64_vs_512_db": -32.07,
+    "64_vs_512_peak": 0.016954,
+    "2048_vs_512_db": -45.18,
+    "2048_vs_512_peak": 0.00378
+  },
+  "tail_and_reset": {
+    "tail_to_minus_60_dbfs_s": 0.17,
+    "tail_to_minus_90_dbfs_s": 0.3,
+    "after_reset_ac_peak_dbfs": -52.5
+  },
+  "robustness": {
+    "odd_blocks_hot_denorm_finite": true,
+    "nan_inf_spike_finite_during": false,
+    "nan_inf_spike_recovers_finite": false
+  },
+  "cpu": {
+    "audio_seconds": 10.0,
+    "wall_seconds": 0.596,
+    "realtime_factor": 16.8,
+    "one_core_percent": 5.96
+  }
+}

@@ -56,5 +56,10 @@ struct EngineParams
     // keeps the total latency and layer alignment constant.
     int ampAlign = 0;
     int roomAlign = 0;
+
+    // Changes whenever the user's own sound changes in a way the settings above do not show:
+    // another plugin or file in a slot, a setting inside the user's plugin, A or B. Level match
+    // then catches up fast (LevelMatch::soundChanged). Any other value than the last one counts.
+    unsigned int soundStamp = 0;
 };
 } // namespace splitmix

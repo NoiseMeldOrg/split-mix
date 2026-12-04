@@ -159,8 +159,11 @@ void AmpStage::takeNewCab() noexcept
         return;
 
     if (cabBox.buffer.getNumSamples() > 0)
+    {
         cab.loadImpulseResponse (std::move (cabBox.buffer), cabBox.sampleRate, juce::dsp::Convolution::Stereo::no,
                                  juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
+        ++swaps;
+    }
 
     cabBox.state.store (dsp::IrMailbox::free, std::memory_order_release);
 }
@@ -212,6 +215,7 @@ void AmpStage::switchNow (const EngineParams& params) noexcept
     activeVoice = params.ampVoice % sounds.numAmpVoices();
     activeStereo = params.ampStereo;
     userBox.take (userActive);
+    ++swaps;
 
     activeTrim = activeSource == Source::builtIn ? sounds.ampVoice (activeVoice).outputTrim
                : activeSource == Source::file && userActive != nullptr ? userActive->capture->curve.outputTrim
@@ -224,7 +228,8 @@ void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams&
     const auto wantedVoice = params.ampVoice % sounds.numAmpVoices();
 
     // The measured curve of the user's plugin is not heard, so it is taken at once.
-    curveBox.take (pluginCurve);
+    if (curveBox.take (pluginCurve))
+        ++swaps;   // the amp's expected gain is another now
 
     // A new capture file waiting while no capture file plays is not heard either: taken at once.
     if (activeSource != Source::file && params.ampSource != Source::file)

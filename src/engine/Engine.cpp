@@ -131,6 +131,33 @@ private:
 };
 
 //==============================================================================
+Engine::Unpredicted::Unpredicted (const EngineParams& p, int swapCount, bool ampCurveKnown) noexcept
+    : blindDrive (ampCurveKnown ? 0.0f : p.driveDb), pan (p.pan), width (p.width),
+      ampFilter (p.ampFilter), ampTone (p.ampTone), roomSize (p.roomSize), roomTone (p.roomTone),
+      roomFilter (p.roomFilter), roomStretch (p.roomStretch),
+      cab (p.cab), ampVoice (p.ampVoice), roomVoice (p.roomVoice), swaps (swapCount),
+      ampSource (p.ampSource), roomSource (p.roomSource),
+      cabFileLoaded (p.cabFileLoaded), ampFlip (p.ampFlip), ampStereo (p.ampStereo), roomFlip (p.roomFlip),
+      roomHearsClean (p.roomHearsClean), ampOn (p.ampOn), roomOn (p.roomOn),
+      soundStamp (p.soundStamp)
+{
+}
+
+bool Engine::Unpredicted::operator== (const Unpredicted& o) const noexcept
+{
+    const auto same = [] (float a, float b) { return juce::exactlyEqual (a, b); };
+    for (size_t k = 0; k < (size_t) numLayers; ++k)
+        if (! same (pan[k], o.pan[k]) || ! same (width[k], o.width[k]))
+            return false;
+    return same (blindDrive, o.blindDrive) && same (ampFilter, o.ampFilter) && same (ampTone, o.ampTone) && same (roomSize, o.roomSize)
+        && same (roomTone, o.roomTone) && same (roomFilter, o.roomFilter) && same (roomStretch, o.roomStretch)
+        && cab == o.cab && ampVoice == o.ampVoice && roomVoice == o.roomVoice && swaps == o.swaps
+        && ampSource == o.ampSource && roomSource == o.roomSource
+        && cabFileLoaded == o.cabFileLoaded && ampFlip == o.ampFlip && ampStereo == o.ampStereo && roomFlip == o.roomFlip
+        && roomHearsClean == o.roomHearsClean && ampOn == o.ampOn && roomOn == o.roomOn
+        && soundStamp == o.soundStamp;
+}
+
 Engine::Engine() : worker (std::make_unique<IrWorker> (*this)), scope (std::make_unique<ScopeRing>()) {}
 
 Engine::~Engine()
@@ -201,6 +228,7 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
     amp.prepare (rate, maxChunk, params, cabIr, data.capture);
     roomStage.prepare (rate, maxChunk, params, roomIr);
     levelMatch.prepare (rate);
+    lastUnpredicted = Unpredicted (params, amp.getSwapCount() + roomStage.getSwapCount(), ! amp.activeCurve().isEmpty());
 
     for (auto* b : { &input, &dry, &cleanBuf, &cleanForRoom, &ampBuf, &roomBuf, &mix, &inputLate })
         b->setSize (2, maxChunk, false, true, false);
@@ -565,6 +593,15 @@ void Engine::processChunk (const float* const* in, float* const* out,
 
     // 7. Level match measures the layers before their bars, against the input as late as they
     //    are: with a plugin that adds delay, a phrase's start is not counted before it is heard.
+    //    A change it cannot calculate (anything in `Unpredicted`) makes it catch up fast.
+    {
+        const Unpredicted now (params, amp.getSwapCount() + roomStage.getSwapCount(), ! amp.activeCurve().isEmpty());
+        if (! (now == lastUnpredicted))
+        {
+            lastUnpredicted = now;
+            levelMatch.soundChanged();
+        }
+    }
     levelMatch.analyse (inputLate, { layers[0], layers[1], layers[2] }, { true, params.ampOn, params.roomOn },
                         ampUnscale.data(), roomUnscale.data(), crossUnscale.data(), ! params.ampStereo, numOut == 1, n);
 

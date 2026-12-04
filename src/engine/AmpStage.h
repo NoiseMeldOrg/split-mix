@@ -68,6 +68,11 @@ public:
     // file at `captureRate` will add at this stage's current host rate.
     int getCaptureLatencyForRate (double captureRate) const;
 
+    // Goes up each time the amp's sound is swapped for another: a new voice, source, mono or
+    // stereo (at the dip's zero), a new cabinet response, a new curve for the user's plugin.
+    // The engine tells Level match, which then catches up fast. Audio thread.
+    int getSwapCount() const noexcept { return swaps; }
+
     // The voice playing now (a change waits for a short dip to zero), and where the amp comes from.
     int getActiveVoice() const noexcept { return activeVoice; }
     Source getActiveSource() const noexcept { return activeSource; }
@@ -123,5 +128,6 @@ private:
     int activeVoice = 0;
     bool activeStereo = false;
     float activeTrim = 1.0f;
+    int swaps = 0;
 };
 } // namespace splitmix

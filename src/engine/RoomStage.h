@@ -26,6 +26,10 @@ public:
 
     void setExternal (ExternalProcessor* plugin) noexcept { external = plugin; }
 
+    // Goes up each time the room's sound is swapped for another: a new response (another room,
+    // Size, Stretch, a file) or a change between a recording and the user's plugin. Audio thread.
+    int getSwapCount() const noexcept { return swaps; }
+
     // True while the user's plugin plays in place of a recording (after the switch's dip).
     bool isPluginActive() const noexcept { return activePlugin; }
 
@@ -51,5 +55,6 @@ private:
     ExternalProcessor* external = nullptr;
     juce::SmoothedValue<float> switchGain;
     bool activePlugin = false;
+    int swaps = 0;
 };
 } // namespace splitmix

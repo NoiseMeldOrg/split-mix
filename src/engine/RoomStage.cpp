@@ -74,8 +74,11 @@ void RoomStage::takeNewRoom() noexcept
         return;
 
     if (roomBox.buffer.getNumSamples() > 0)
+    {
         room.loadImpulseResponse (std::move (roomBox.buffer), roomBox.sampleRate, juce::dsp::Convolution::Stereo::yes,
                                   juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
+        ++swaps;
+    }
 
     roomBox.state.store (dsp::IrMailbox::free, std::memory_order_release);
 }
@@ -100,7 +103,10 @@ void RoomStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams
 
     const bool wantPlugin = params.roomSource == Source::plugin;
     if (wantPlugin != activePlugin && ! switchGain.isSmoothing() && switchGain.getCurrentValue() <= 0.0f)
+    {
         activePlugin = wantPlugin;
+        ++swaps;
+    }
     switchGain.setTargetValue (wantPlugin != activePlugin ? 0.0f : 1.0f);
 
     if (activePlugin)

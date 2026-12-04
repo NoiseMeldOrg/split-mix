@@ -141,6 +141,8 @@ public:
     bool isReadingFile() const noexcept { return filesReading.load() > 0; }
 
     float getLevelMatchDb() const noexcept { return engine.getLevelMatchDb(); }
+    // For the tests: how many seconds of sound Level match's measurements hold (see Engine.h).
+    float getLevelMatchMeasuredSeconds() const noexcept { return engine.getLevelMatchMeasuredSeconds(); }
 
     // For the meters on the screen: the loudest sample of each channel since the last call.
     std::array<float, 2> takePeaks (bool output) noexcept { return engine.takePeaks (output); }
@@ -309,7 +311,7 @@ private:
     std::atomic<int> restoreGeneration { 0 };
 
     juce::StringArray messages;
-    std::atomic<int> slotChanges { 0 }, filesReading { 0 };
+    std::atomic<int> slotChanges { 0 }, soundSlotChanges { 0 }, filesReading { 0 };
     // Per slot (amp, room, cab file): the newest request. A file read that ends after a later
     // choice (another file, a plugin, a project's load) is dropped (review finding 10).
     std::array<int, 3> fileRequests {};

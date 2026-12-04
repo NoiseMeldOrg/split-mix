@@ -68,6 +68,12 @@ public:
     void setUserCapture (std::shared_ptr<const UserCapture>);
     void setPluginCurve (AmpCurve);
     float getLevelMatchDb() const noexcept { return levelMatch.getLastGainDb(); }
+    // For the tests only (it reads the audio thread's own number): how many seconds of sound Level
+    // match's measurements hold now. 3 when settled, less after a change it has to catch up with.
+    float getLevelMatchMeasuredSeconds() const noexcept { return levelMatch.measuredSeconds(); }
+    // For the tests only: goes up when a new response, capture or level curve from the background
+    // worker is taken into the sound, or a slot's source switches.
+    int getSwapCount() const noexcept { return amp.getSwapCount() + roomStage.getSwapCount(); }
 
     // For the meters: the loudest sample of each channel since the last call, as plain gain.
     // The input is measured after the Input trim, the output after everything.
@@ -122,6 +128,29 @@ private:
     AmpStage amp;
     RoomStage roomStage;
     LevelMatch levelMatch;
+
+    // What Level match cannot calculate. When any of it differs from the last chunk, the sound of
+    // a layer changed (or is about to), and Level match catches up fast (LevelMatch::soundChanged).
+    // The bars and Drive are not here: Level match calculates those, at once. (Drive is here for
+    // an amp with no level curve, the user's plugin that could not be measured: `blindDrive`.)
+    // Input is not here: the output follows it dB for dB. Distance is not here either: it only
+    // moves the room in time.
+    struct Unpredicted
+    {
+        Unpredicted() = default;
+        Unpredicted (const EngineParams&, int swaps, bool ampCurveKnown) noexcept;
+        bool operator== (const Unpredicted&) const noexcept;
+
+        float blindDrive = 0;
+
+        std::array<float, numLayers> pan {}, width {};
+        float ampFilter = 0, ampTone = 0, roomSize = 0, roomTone = 0, roomFilter = 0, roomStretch = 0;
+        int cab = 0, ampVoice = 0, roomVoice = 0, swaps = 0;
+        Source ampSource = Source::builtIn, roomSource = Source::builtIn;
+        bool cabFileLoaded = false, ampFlip = false, ampStereo = false, roomFlip = false, roomHearsClean = false, ampOn = true, roomOn = true;
+        unsigned int soundStamp = 0;
+    };
+    Unpredicted lastUnpredicted;
     std::unique_ptr<IrWorker> worker;
 
     juce::AudioBuffer<float> input, dry, cleanBuf, cleanForRoom, ampBuf, roomBuf, mix;

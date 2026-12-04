@@ -744,6 +744,96 @@ void testSides()
 
 //==============================================================================
 // Undo and redo: gestures, coalescing, explicit groups, slot + plugin settings, exclusions, per-side.
+// Level match catches up fast only when the engine is told that the sound changed (the engine
+// tests cover how fast). This is the processor's part: it tells the engine about a setting in
+// the user's own plugin, a DAW knob that turns one, A or B, and another sound in the slot.
+void testLevelMatchIsTold()
+{
+    std::cout << "\n--- Level match is told when the user's own sound changes\n";
+    SplitMixProcessor proc;
+    prepare (proc);
+    const auto desc = testDelay (proc.getPluginList());
+    check (desc.has_value(), "test plugin ready for the Level match test");
+    if (! desc.has_value())
+        return;
+
+    // Steady noise at about -20 dB, the same on every run.
+    const auto noise = [] (int i)
+    {
+        auto x = (juce::uint32) i * 2654435761u;
+        x ^= x >> 15; x *= 2246822519u; x ^= x >> 13;
+        return ((float) (x & 0xffff) / 32768.0f - 1.0f) * 0.17f;
+    };
+    // How many seconds of sound Level match's measurements hold: 3 when settled. They start again
+    // from nothing when it is told of a change, so half a second later they hold half a second,
+    // or less when a second word came in that time (B's plugin and its level curve get ready).
+    const auto full = [] (float seconds) { return about (seconds, 3.0f, 0.01f); };
+    const auto soon = [&] { play (proc, 0.5, noise); return proc.getLevelMatchMeasuredSeconds(); };
+    // Plays until nothing has told Level match of a change for 3 s of sound. A plugin that was
+    // just loaded gets its level curve measured in the background, at a moment of its own, and
+    // that counts as a change; so this may take a few turns, but it must end.
+    const auto settle = [&]
+    {
+        auto seconds = 0.0f;
+        for (int turn = 0; turn < 8 && ! full (seconds); ++turn)
+        {
+            play (proc, 3.6, noise);
+            seconds = proc.getLevelMatchMeasuredSeconds();
+        }
+        return seconds;
+    };
+    const auto startedAgain = [] (float seconds) { return seconds < 0.55f; };
+    const auto ready = [&]
+    {
+        const auto ok = waitFor ([&] { return proc.getSlotInfo (splitmix::amp).status == Status::playing; }, 5000);
+        waitFor ([&] { return ! proc.getHostedSlot (splitmix::amp).isMeasuring(); }, 10000);
+        return ok;
+    };
+
+    proc.loadPlugin (splitmix::amp, *desc);
+    check (ready(), "the amp plugin plays");
+    play (proc, 0.2, noise);   // its measured level curve reaches the engine
+
+    auto seconds = settle();
+    check (full (seconds), "with nothing changing, Level match's measurements hold 3 s of sound (" + juce::String (seconds, 2) + " s)");
+    seconds = soon();
+    check (full (seconds), "and they stay so: nothing tells it of a change that is not there (" + juce::String (seconds, 2) + " s)");
+
+    auto* gain = pluginParameter (proc.getHostedSlot (splitmix::amp).getInstance(), "Gain");
+    check (gain != nullptr, "the plugin has a Gain");
+    if (gain == nullptr)
+        return;
+
+    gain->setValueNotifyingHost (0.3f);
+    seconds = soon();
+    check (startedAgain (seconds), "a setting in the user's plugin: Level match is told and starts again (its measurements hold "
+                                       + juce::String (seconds, 2) + " s of sound 0.5 s later)");
+
+    proc.startLinking (splitmix::amp, 0);
+    gain->beginChangeGesture();
+    gain->setValueNotifyingHost (0.35f);
+    gain->endChangeGesture();
+    check (waitFor ([&] { return proc.getKnobInfo (splitmix::amp, 0).linked; }, 3000), "Amp knob 1 is linked to Gain");
+    pump (500);   // the link's own gesture has ended
+    settle();
+    proc.getState().getParameter (splitmix::params::knobId (true, 1))->setValueNotifyingHost (0.9f);
+    seconds = soon();
+    check (startedAgain (seconds) && about (gain->getValue(), 0.9f, 0.01f), "a DAW knob that turns Gain: Level match is told ("
+                                                                                + juce::String (seconds, 2) + " s)");
+
+    settle();
+    proc.hearSide (1);
+    check (ready(), "B plays a copy of the amp plugin");
+    seconds = soon();
+    check (startedAgain (seconds), "B in place of A: Level match is told (" + juce::String (seconds, 2) + " s)");
+
+    settle();
+    proc.useBuiltIn (splitmix::amp);
+    pump (100);
+    seconds = soon();
+    check (startedAgain (seconds), "the built-in amp in place of the plugin: Level match is told (" + juce::String (seconds, 2) + " s)");
+}
+
 void testUndoRedo()
 {
     std::cout << "\nUndo and redo\n";
@@ -1254,6 +1344,7 @@ int main (int argc, char* argv[])
     testMissingAndPedal();
     testFiles();
     testSides();
+    testLevelMatchIsTold();
     testUndoRedo();
     testPresets (presetDir);
     testMidiLearn (midiFile);

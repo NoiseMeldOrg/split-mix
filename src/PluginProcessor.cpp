@@ -317,6 +317,12 @@ splitmix::EngineParams SplitMixProcessor::readParams() const noexcept
     e.ampPluginLatency = ampSwitch.getProcessingLatency();
     e.roomPluginLatency = roomSwitch.getProcessingLatency();
     e.cabFileLoaded = heard.cabFileReady.load (std::memory_order_relaxed);
+    // Anything that changes the user's own sound: a side switch, a file/preset/slot-source change,
+    // or a change inside the heard side's plugins. Pure UI changes (opening a window, knob linking,
+    // messages) do not bump `soundSlotChanges`, so they never trigger a Level match catch-up.
+    const auto mixIn = [] (unsigned int stamp, unsigned int count) noexcept { return (stamp ^ count) * 16777619u; };
+    e.soundStamp = mixIn (mixIn (mixIn (mixIn (2166136261u, (unsigned int) soundSlotChanges.load (std::memory_order_relaxed)), (unsigned int) h),
+                                 heard.amp.getSoundChangeCount()), heard.room.getSoundChangeCount());
 
     // Alignment across A and B: both sides line up to the larger delay for each slot, so
     // switching between A and B never shifts the timing or the delay reported to the DAW.
@@ -1267,6 +1273,7 @@ void SplitMixProcessor::useBuiltIn (int layer)
         }
     }
     side.sources[i] = splitmix::Source::builtIn;
+    ++soundSlotChanges;
     if (record && history.endGroup (h, [this] { return captureCurrentParams(); },
                                     [this, h] { return captureFullSideSnapshot (h); }))
         ++sessionChanges;
@@ -1434,6 +1441,7 @@ void SplitMixProcessor::setFile (int sideIdx, int layer, std::shared_ptr<const s
         engine.setUserRoom (f.impulse);
     }
     side.sources[i] = splitmix::Source::file;
+    ++soundSlotChanges;
     if (record && history.endGroup (sideIdx, [this] { return captureCurrentParams(); },
                                     [this, sideIdx] { return captureFullSideSnapshot (sideIdx); }))
         ++sessionChanges;
@@ -1459,6 +1467,7 @@ void SplitMixProcessor::setCabFile (int sideIdx, std::shared_ptr<const splitmix:
     side.cabFile.problem.clear();
     if (isHeard)
         engine.setUserCab (side.cabFile.impulse);
+    ++soundSlotChanges;
     updateEngineSlots();
 
     if (isHeard)
@@ -1513,6 +1522,7 @@ void SplitMixProcessor::removeFromSlot (int layer)
         engine.setUserRoom (nullptr);
     }
     side.sources[i] = splitmix::Source::nothing;
+    ++soundSlotChanges;
     if (record && history.endGroup (h, [this] { return captureCurrentParams(); },
                                     [this, h] { return captureFullSideSnapshot (h); }))
         ++sessionChanges;
@@ -1642,6 +1652,7 @@ void SplitMixProcessor::applyHistorySnapshot (const splitmix::History::Snapshot&
         for (int k = 0; k < 3; ++k)
             dropFileReads (k);
         restoreOneSide (*sides[(size_t) h], *snap.slots, snap.parts, true, true);
+        ++soundSlotChanges;
         slotChanged();
     }
     markPresetEdited();

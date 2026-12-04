@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <new>
 #include <random>
@@ -150,6 +151,38 @@ double loudnessDb (const Signal& s, int from, int to, double rate)
     }
     return 10.0 * std::log10 (p / (to - from) + 1.0e-30);
 }
+
+// Punchy, stop-start sound: four short saw notes a second, each as loud as chance makes it
+// (24 dB apart at most). Into a pushed amp this is what makes a level control pump.
+Signal stopStartHits (double rate, int seconds)
+{
+    Signal hits ((int) rate * seconds);
+    std::mt19937 rng (5);
+    std::uniform_real_distribution<float> loud (0.05f, 0.8f);
+    for (int start = 0; start < hits.size(); start += (int) (rate * 0.25))
+    {
+        const auto a = loud (rng);
+        const auto f = 55.0f * (1 + (start / (int) (rate * 0.25)) % 4);
+        for (int i = 0; i < (int) (rate * 0.2) && start + i < hits.size(); ++i)
+        {
+            const auto v = a * std::exp (-(float) i / (float) (0.04 * rate)) * (std::fmod (f * (float) i / (float) rate, 1.0f) * 2.0f - 1.0f);
+            hits.l[(size_t) (start + i)] = hits.r[(size_t) (start + i)] = v;
+        }
+    }
+    return hits;
+}
+
+// The user's own amp plugin, for the tests: a gain that the test can change.
+struct GainPlugin : splitmix::ExternalProcessor
+{
+    float gain = 1.0f;
+
+    bool process (juce::AudioBuffer<float>& io, int n, bool, int) noexcept override
+    {
+        io.applyGain (0, n, gain);
+        return true;
+    }
+};
 
 EngineParams onlyClean()
 {
@@ -309,19 +342,7 @@ void testLevelMatch (double rate)
         p.ampVoice = 1;   // the crunch voice, which squeezes hard
         e.prepare (rate, 2, 2, p);
 
-        Signal hits ((int) rate * 10);
-        std::mt19937 rng (5);
-        std::uniform_real_distribution<float> loud (0.05f, 0.8f);
-        for (int start = 0; start < hits.size(); start += (int) (rate * 0.25))
-        {
-            const auto a = loud (rng);
-            const auto f = 55.0f * (1 + (start / (int) (rate * 0.25)) % 4);
-            for (int i = 0; i < (int) (rate * 0.2) && start + i < hits.size(); ++i)
-            {
-                const auto v = a * std::exp (-(float) i / (float) (0.04 * rate)) * (std::fmod (f * (float) i / (float) rate, 1.0f) * 2.0f - 1.0f);
-                hits.l[(size_t) (start + i)] = hits.r[(size_t) (start + i)] = v;
-            }
-        }
+        const auto hits = stopStartHits (rate, 10);
 
         float lo = 1000, hi = -1000;
         const auto hitOut = run (e, hits, p, 512, false, [&] (int index, EngineParams&)
@@ -334,7 +355,9 @@ void testLevelMatch (double rate)
         });
         std::cout << "      hits: input " << loudnessDb (hits, (int) rate * 4, hits.size(), rate) << " dB, output "
                   << loudnessDb (hitOut.main, (int) rate * 4, hits.size(), rate) << " dB\n";
-        check (hi - lo < 1.5 && lo > -39.0f && hi < 23.0f, "Level match does not pump with stop-start hits into a pushed amp (its gain stays between "
+        // The 3 s measurements leave 1.5 to 1.8 dB of slow drift on this sound, depending on the
+        // stretch looked at. Pumping is another size: 0.25 s measurements moved the gain 7 dB here.
+        check (hi - lo < 2.0 && lo > -39.0f && hi < 23.0f, "Level match does not pump with stop-start hits into a pushed amp (its gain stays between "
                                    + juce::String (lo, 2) + " and " + juce::String (hi, 2) + " dB)");
     }
 
@@ -421,6 +444,284 @@ void testLevelMatchSteps (double rate)
         check (worst < st.tolerance, juce::String ("Level match, ") + st.name + ": every 25 ms within " + juce::String (st.tolerance, 1)
                                          + " dB of the settled sound (worst " + juce::String (worst, 2) + " dB, "
                                          + juce::String (worstAt, 3) + " s after the change)");
+    }
+}
+
+// A change that Level match cannot calculate (a Tone, a Cab, a Filter, the room's Size, a setting
+// inside the user's own plugin). The level must be right again after about a second of sound.
+// With only the slow measurements it took 4 to 8 seconds, and Michael heard that (2026-12-04).
+void testLevelMatchCatchUp (double rate)
+{
+    const int block = 256;
+    const auto at = [&] (double seconds) { return (int) (seconds * rate) / block; };   // the block that holds this time
+    const auto pace = [&] { std::this_thread::sleep_for (std::chrono::duration<double> ((double) block / rate)); };
+    // How many seconds of sound Level match's measurements hold: 3 when settled, and they start
+    // again from nothing at a change it catches up with.
+    const auto settledSpan = [] (float seconds) { return std::abs (seconds - splitmix::LevelMatch::timeConstantSeconds) < 0.01f; };
+    const auto spanIs = [] (float seconds, double about) { return std::abs ((double) seconds - about) < 0.2; };
+
+    // A run against a run that had the final settings from the start, in 50 ms windows. Both hear
+    // the same sound through the same settings, so any difference is Level match's gain.
+    struct Miss { double first = 0, rightAfter = 0; };
+    const auto compare = [&] (const Signal& stepped, const Signal& settled, double changeSeconds, double untilSeconds)
+    {
+        Miss m;
+        const auto window = (int) (0.05 * rate);
+        const auto changeAt = (int) (changeSeconds * rate);
+        for (int from = changeAt; from + window <= (int) (untilSeconds * rate); from += window)
+        {
+            const auto d = std::abs (rmsDb (stepped, from, from + window) - rmsDb (settled, from, from + window));
+            const auto t = (double) (from - changeAt) / rate;
+            if (t < 0.3) m.first = std::max (m.first, d);            // how wrong the old gain is for the new sound
+            if (d >= 1.0) m.rightAfter = t + 0.05;                  // the end of the last window that is 1 dB off
+        }
+        return m;
+    };
+
+    // Every run changes at 3.5 s: the measurements hold their full 3 s of sound by then.
+    const double changeAt = 3.5, lookUntil = 7.0;
+    const auto runSeconds = 7.3;
+
+    // 1. The controls. `worker` marks the ones that need a new response from the background
+    //    thread. The test waits for it at a DAW's speed (one block of time per block of sound),
+    //    as long as it takes on this computer, and then measures from the moment it is taken in.
+    //    The convolution's own thread then needs a moment more, so 0.3 s more run at that speed.
+    {
+        const auto in = pinkNoise ((int) (rate * runSeconds), -20.0f, 31);
+
+        struct Case { const char* name; std::array<float, 3> level; bool worker; std::function<void (EngineParams&)> start, change; };
+        const auto nothing = [] (EngineParams&) {};
+        const Case cases[] {
+            { "Amp Filter to +100 (low cut)",  { 0.2f, 1.0f, 0.1f }, false, nothing, [] (EngineParams& p) { p.ampFilter = 100.0f; } },
+            { "Amp Filter to -100 (high cut)", { 0.2f, 1.0f, 0.1f }, false, nothing, [] (EngineParams& p) { p.ampFilter = -100.0f; } },
+            { "Amp Tone to dark",              { 0.2f, 1.0f, 0.1f }, false, nothing, [] (EngineParams& p) { p.ampTone = -1.0f; } },
+            { "Cab 2x12 to Off",               { 0.2f, 1.0f, 0.1f }, false, nothing, [] (EngineParams& p) { p.cab = 0; } },   // Off needs no response
+            { "Cab Off to 4x12",               { 0.2f, 1.0f, 0.1f }, true,  [] (EngineParams& p) { p.cab = 0; }, [] (EngineParams& p) { p.cab = 3; } },
+            { "another amp, Drive +12",        { 0.2f, 1.0f, 0.1f }, false, [] (EngineParams& p) { p.driveDb = 12.0f; }, [] (EngineParams& p) { p.ampVoice = 3; } },
+            { "Amp Pan to the right",          { 0.2f, 1.0f, 0.1f }, false, nothing, [] (EngineParams& p) { p.pan[1] = 1.0f; } },
+            { "Room Size 20% to 100%",         { 0.1f, 0.1f, 1.0f }, true,  [] (EngineParams& p) { p.roomSize = 0.2f; }, [] (EngineParams& p) { p.roomSize = 1.0f; } },
+            { "Room Size 100% to 20%",         { 0.1f, 0.1f, 1.0f }, true,  [] (EngineParams& p) { p.roomSize = 1.0f; }, [] (EngineParams& p) { p.roomSize = 0.2f; } },
+            { "Room Stretch 100% to 200%",     { 0.1f, 0.1f, 1.0f }, true,  nothing, [] (EngineParams& p) { p.roomStretch = 2.0f; } },
+            { "Room Filter to +100 (low cut)", { 0.1f, 0.1f, 1.0f }, false, nothing, [] (EngineParams& p) { p.roomFilter = 100.0f; } },
+            { "another room",                  { 0.1f, 0.1f, 1.0f }, true,  nothing, [] (EngineParams& p) { p.roomVoice = 4; } },
+            { "the room hears the clean sound", { 0.1f, 0.1f, 1.0f }, false, [] (EngineParams& p) { p.driveDb = 12.0f; }, [] (EngineParams& p) { p.roomHearsClean = true; } },
+        };
+
+        for (const auto& c : cases)
+        {
+            EngineParams startParams;
+            startParams.level = c.level;
+            c.start (startParams);
+            auto finalParams = startParams;
+            c.change (finalParams);
+
+            Engine settledEngine;
+            settledEngine.prepare (rate, 2, 2, finalParams);
+            const auto settled = run (settledEngine, in, finalParams, block, false, [] (int, EngineParams&) {});
+
+            Engine e;
+            e.prepare (rate, 2, 2, startParams);
+            float before = 0, during = 0;
+            int swapsBefore = 0;
+            int from = c.worker ? -1 : at (changeAt);   // the block where the new sound starts
+            const auto stepped = run (e, in, startParams, block, false, [&] (int index, EngineParams& q)
+            {
+                if (index == at (changeAt))
+                {
+                    before = e.getLevelMatchMeasuredSeconds();
+                    swapsBefore = e.getSwapCount();
+                    c.change (q);
+                }
+                if (c.worker && index > at (changeAt))
+                {
+                    if (from < 0 && e.getSwapCount() != swapsBefore)
+                        from = index - 1;                    // the block before this one took the response in
+                    if (from < 0 || index < from + at (0.3))
+                        pace();
+                }
+                if (from >= 0 && index == from + at (0.5))
+                    during = e.getLevelMatchMeasuredSeconds();
+            });
+            const auto after = e.getLevelMatchMeasuredSeconds();
+            const auto fromSeconds = (double) juce::jmax (0, from) * block / rate;
+
+            const auto m = compare (stepped.main, settled.main, fromSeconds, lookUntil);
+            check (from >= 0 && fromSeconds < changeAt + 1.0 && m.rightAfter <= 1.0,
+                   juce::String ("Level match catches up, ") + c.name + ": within 1 dB after " + juce::String (m.rightAfter, 2)
+                       + " s (the old gain was " + juce::String (m.first, 1) + " dB off"
+                       + (c.worker ? ", the response came " + juce::String (fromSeconds - changeAt, 2) + " s after the control moved)" : juce::String (")")));
+            check (settledSpan (before) && spanIs (during, 0.5) && settledSpan (after),
+                   juce::String ("  its measurements hold 3 s of sound, start again at the change, and hold 3 s at the end (")
+                       + juce::String (before, 2) + ", " + juce::String (during, 2) + " after 0.5 s, " + juce::String (after, 2) + " s)");
+        }
+    }
+
+    // 2. A setting inside the user's own plugin: the processor tells the engine with `soundStamp`.
+    //    Without it Level match must not hurry: a fast move with no reason is pumping.
+    {
+        const auto in = pinkNoise ((int) (rate * runSeconds), -20.0f, 33);
+        const auto pluginRun = [&] (float gainFrom, float gainTo, bool told)
+        {
+            GainPlugin plugin;
+            plugin.gain = gainFrom;
+            Engine e;
+            e.setExternal (splitmix::amp, &plugin);
+            EngineParams p;
+            p.level = { 0.2f, 1.0f, 0.1f };
+            p.ampSource = splitmix::Source::plugin;
+            e.prepare (rate, 2, 2, p);
+            return run (e, in, p, block, false, [&] (int index, EngineParams& q)
+            {
+                if (index == at (changeAt))
+                {
+                    plugin.gain = gainTo;
+                    if (told) ++q.soundStamp;
+                }
+            });
+        };
+
+        for (const auto to : { 0.25f, 4.0f })
+        {
+            const auto settled = pluginRun (to, to, false);
+            const auto told = compare (pluginRun (1.0f, to, true).main, settled.main, changeAt, lookUntil);
+            const auto notTold = compare (pluginRun (1.0f, to, false).main, settled.main, changeAt, lookUntil);
+            const auto name = juce::String (to < 1.0f ? "12 dB down" : "12 dB up");
+            check (told.rightAfter <= 1.25, "Level match catches up, the user's amp plugin " + name + ": within 1 dB after "
+                                                + juce::String (told.rightAfter, 2) + " s (the old gain was " + juce::String (told.first, 1) + " dB off)");
+            check (notTold.rightAfter > 3.0, "  the same change with no word from the processor is followed slowly (still 1 dB off after "
+                                                 + juce::String (notTold.rightAfter, 2) + " s, where this test stops looking)");
+        }
+    }
+
+    // 3. Its gain glides: no step where a block starts, also when one block moves it by decibels.
+    //    A held low note shows a step as a jump in its curve (its second difference).
+    {
+        const int bigBlock = 1024;
+        Signal note ((int) (rate * 5.0));
+        for (int i = 0; i < note.size(); ++i)
+            note.l[(size_t) i] = note.r[(size_t) i] = 0.25f * (float) std::sin (juce::MathConstants<double>::twoPi * 100.0 * i / rate);
+
+        GainPlugin plugin;
+        Engine e;
+        e.setExternal (splitmix::amp, &plugin);
+        EngineParams p;
+        p.level = { 0.0f, 1.0f, 0.0f };
+        p.ampSource = splitmix::Source::plugin;
+        p.roomOn = false;
+        e.prepare (rate, 2, 2, p);
+        const auto changeBlock = (int) (changeAt * rate) / bigBlock;
+        float gainBefore = 0, gainSoonAfter = 0;
+        const auto out = run (e, note, p, bigBlock, false, [&] (int index, EngineParams& q)
+        {
+            if (index == changeBlock) { gainBefore = e.getLevelMatchDb(); plugin.gain = 4.0f; ++q.soundStamp; }
+            if (index == changeBlock + 4) gainSoonAfter = e.getLevelMatchDb();
+        });
+
+        // Skip the block of the change (the plugin's own jump is in it) and look at the catch-up.
+        double worst = 0, smooth = 0;
+        const auto curve = [&] (int i) { return std::abs ((double) out.main.l[(size_t) i] - 2.0 * out.main.l[(size_t) (i - 1)] + out.main.l[(size_t) (i - 2)]); };
+        for (int i = (changeBlock + 2) * bigBlock; i < (int) ((changeAt + 1.0) * rate); ++i)
+            worst = std::max (worst, curve (i));
+        for (int i = (int) (rate * 2.0); i < (int) (rate * 3.0); ++i)
+            smooth = std::max (smooth, curve (i));
+        check (gainSoonAfter < gainBefore - 3.0f && worst < 3.0 * smooth,
+               "Level match's gain glides in a catch-up: it moved " + juce::String (gainBefore - gainSoonAfter, 1) + " dB in four blocks of 1024, and a held note's curve bends "
+                   + juce::String (worst / juce::jmax (1.0e-12, smooth), 2) + " times as much as with a still gain (a 1 dB step would be about 100 times)");
+    }
+
+    // 4. A change made in silence is caught up with when the sound comes back.
+    {
+        const double silenceFrom = 3.5, soundAgain = 5.0;
+        auto in = pinkNoise ((int) (rate * 8.8), -20.0f, 35);
+        for (int i = (int) (rate * silenceFrom); i < (int) (rate * soundAgain); ++i)
+            in.l[(size_t) i] = in.r[(size_t) i] = 0.0f;
+
+        EngineParams startParams;
+        startParams.level = { 0.2f, 1.0f, 0.1f };
+        auto finalParams = startParams;
+        finalParams.ampFilter = 100.0f;
+
+        Engine settledEngine;
+        settledEngine.prepare (rate, 2, 2, finalParams);
+        const auto settled = run (settledEngine, in, finalParams, block, false, [] (int, EngineParams&) {});
+
+        Engine e;
+        e.prepare (rate, 2, 2, startParams);
+        float during = 0;
+        const auto stepped = run (e, in, startParams, block, false, [&] (int index, EngineParams& q)
+        {
+            if (index == at (4.25)) q.ampFilter = 100.0f;
+            if (index == at (soundAgain + 0.5)) during = e.getLevelMatchMeasuredSeconds();
+        });
+
+        const auto m = compare (stepped.main, settled.main, soundAgain, 8.5);
+        check (m.rightAfter <= 1.0 && spanIs (during, 0.5), "Level match catches up with a change made in silence: within 1 dB "
+                                                              + juce::String (m.rightAfter, 2) + " s after the sound comes back (the old gain was "
+                                                              + juce::String (m.first, 1) + " dB off)");
+    }
+
+    // 5. A control that never rests (an LFO on the Filter) is a part of the sound. After 4 s
+    //    Level match stops the chase, and it catches up once when the control has rested.
+    {
+        const double lfoFrom = 3.5, lfoUntil = 9.5;
+        const auto in = pinkNoise ((int) (rate * 14.0), -20.0f, 37);
+        Engine e;
+        EngineParams p;
+        p.level = { 0.2f, 1.0f, 0.1f };
+        e.prepare (rate, 2, 2, p);
+
+        const double looks[] { lfoFrom + 0.5, lfoFrom + 4.5, lfoFrom + 5.9, lfoUntil + 0.7, lfoUntil + 1.5 };
+        float seen[5] {};
+        float loChase = 1000, hiChase = -1000, loAfter = 1000, hiAfter = -1000;
+        run (e, in, p, block, false, [&] (int index, EngineParams& q)
+        {
+            const auto t = (double) index * block / rate;
+            if (t >= lfoFrom && t < lfoUntil)
+                q.ampFilter = (float) (60.0 * std::sin (juce::MathConstants<double>::twoPi * (t - lfoFrom)));
+            for (size_t k = 0; k < 5; ++k)
+                if (index == at (looks[k]))
+                    seen[k] = e.getLevelMatchMeasuredSeconds();
+            const auto g = e.getLevelMatchDb();
+            if (t > lfoFrom + 1.0 && t < lfoFrom + 4.0)   { loChase = std::min (loChase, g); hiChase = std::max (hiChase, g); }
+            if (t > lfoFrom + 5.0 && t < lfoUntil)        { loAfter = std::min (loAfter, g); hiAfter = std::max (hiAfter, g); }
+        });
+        const auto atEnd = e.getLevelMatchMeasuredSeconds();
+
+        check (seen[0] < 0.05f && spanIs (seen[1], 0.5) && spanIs (seen[2], 1.9), "Level match chases an LFO on the Filter for 4 s only (its measurements hold "
+                   + juce::String (seen[0], 2) + " s of sound 0.5 s into the LFO, " + juce::String (seen[1], 2) + " s at 4.5 s, " + juce::String (seen[2], 2) + " s at 5.9 s)");
+        check (hiAfter - loAfter < 0.5f * (hiChase - loChase), "  after that its gain moves less than half as much with the LFO (" + juce::String (hiAfter - loAfter, 2)
+                                                                   + " dB against " + juce::String (hiChase - loChase, 2) + " dB)");
+        check (spanIs (seen[3], 2.7) && spanIs (seen[4], 0.5) && settledSpan (atEnd), "  when the LFO stops it catches up once, a second later (its measurements hold "
+                   + juce::String (seen[3], 2) + " s 0.7 s after the stop, " + juce::String (seen[4], 2) + " s after 1.5 s, " + juce::String (atEnd, 2) + " s at the end)");
+    }
+
+    // 6. The price: a catch-up with punchy, stop-start sound in a pushed amp. Here the gain moves
+    //    with the hits for a moment. It must stay small, also when nothing changed in the sound.
+    //    (A first design, measurements that only moved faster for a second, 0.3 s in place of
+    //    3 s, moved it 5 dB here and needed longer to be right.)
+    {
+        const auto hits = stopStartHits (rate, 12);
+        const auto gainRange = [&] (bool falseAlarm)
+        {
+            Engine e;
+            EngineParams p;
+            p.level = { 0.4f, 0.9f, 0.3f };
+            p.driveDb = 18.0f;
+            p.ampVoice = 1;
+            e.prepare (rate, 2, 2, p);
+            float lo = 1000, hi = -1000;
+            run (e, hits, p, block, false, [&] (int index, EngineParams& q)
+            {
+                if (falseAlarm && index == at (6.0)) ++q.soundStamp;
+                if (index > at (6.0)) { lo = std::min (lo, e.getLevelMatchDb()); hi = std::max (hi, e.getLevelMatchDb()); }
+            });
+            return hi - lo;
+        };
+
+        const auto calm = gainRange (false);
+        const auto alarmed = gainRange (true);
+        check (alarmed < 4.5f, "a catch-up with nothing to catch, on stop-start hits in a pushed amp, moves the gain " + juce::String (alarmed, 2)
+                                   + " dB (" + juce::String (calm, 2) + " dB with no catch-up)");
     }
 }
 
@@ -569,6 +870,7 @@ void testNoAllocationWhilePlaying()
             p.ampOn = (index / 90) % 4 != 3;
             p.ampFilter = (float) ((index % 50) * 4 - 100);
             p.roomFilter = -p.ampFilter;
+            p.soundStamp = (unsigned int) (index / 25);
 
             const float* ins[] { in.l.data() + pos, in.r.data() + pos };
             float* outs[] { r.main.l.data() + pos, r.main.r.data() + pos };
@@ -918,8 +1220,20 @@ void testPadAlignment()
 }
 } // namespace
 
-int main()
+int main (int argc, char* argv[])
 {
+    // `--level-match` runs the Level match tests only, to try its numbers in half the time.
+    if (argc > 1 && juce::String (argv[1]) == "--level-match")
+    {
+        for (auto rate : { 48000.0, 44100.0 })
+        {
+            testLevelMatch (rate);
+            testLevelMatchSteps (rate);
+            testLevelMatchCatchUp (rate);
+        }
+        std::cout << "\nSUMMARY Level match only: " << checks << " checks, " << failures << " FAIL\n";
+        return failures == 0 ? 0 : 1;
+    }
 
     testLatency();
     for (auto rate : { 48000.0, 44100.0 })
@@ -929,6 +1243,7 @@ int main()
         testClickAlignment (rate);
         testLevelMatch (rate);
         testLevelMatchSteps (rate);
+        testLevelMatchCatchUp (rate);
     }
     testMuteSoloAndPanels();
     testExtrasSumToMain();
