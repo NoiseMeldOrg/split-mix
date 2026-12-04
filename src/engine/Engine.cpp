@@ -18,6 +18,7 @@ public:
 
     void request (const EngineParams& p) noexcept
     {
+        wantedAmpVoice.store (p.ampVoice, std::memory_order_relaxed);
         wantedRoomVoice.store (p.roomVoice, std::memory_order_relaxed);
         wantedRoomSize.store (p.roomSize, std::memory_order_relaxed);
         wantedRoomStretch.store (p.roomStretch, std::memory_order_relaxed);
@@ -28,6 +29,7 @@ public:
     // Called by prepare, with the worker stopped: what the stages were just loaded with.
     void setBuilt (const EngineParams& p, const UserData& data)
     {
+        builtAmpVoice = BuiltInSounds::get().clampAmpChoice (p.ampVoice);
         builtRoomVoice = p.roomVoice;
         builtRoomFile = p.roomSource == Source::file ? data.roomVersion : -1;
         builtRoomSize = p.roomSize;
@@ -92,6 +94,21 @@ public:
                 builtCabFile = data.cabVersion;
             }
 
+            // The built-in amp voice: built off the audio thread so only one voice lives in RAM.
+            const auto av = sounds.clampAmpChoice (wantedAmpVoice.load (std::memory_order_relaxed));
+            auto& builtInBox = engine.amp.builtInVoiceBox();
+            if (builtInBox.state.load (std::memory_order_acquire) == builtInBox.taken)
+            {
+                builtInBox.item.reset();
+                builtInBox.state.store (builtInBox.empty, std::memory_order_release);
+            }
+            if (av != builtAmpVoice && builtInBox.state.load (std::memory_order_acquire) == builtInBox.empty)
+            {
+                builtInBox.item = engine.amp.makeBuiltInVoice (av);
+                builtInBox.state.store (builtInBox.ready, std::memory_order_release);
+                builtAmpVoice = av;
+            }
+
             // The user's capture file, made ready for the DAW's rate. What comes back is deleted here.
             auto& voiceBox = engine.amp.userVoiceBox();
             if (voiceBox.state.load (std::memory_order_acquire) == voiceBox.taken)
@@ -124,10 +141,10 @@ public:
 
 private:
     Engine& engine;
-    std::atomic<int> wantedRoomVoice { 0 }, wantedCab { 2 };
+    std::atomic<int> wantedAmpVoice { 0 }, wantedRoomVoice { 0 }, wantedCab { 2 };
     std::atomic<bool> wantedRoomFile { false };
     std::atomic<float> wantedRoomSize { 0.5f }, wantedRoomStretch { 1.0f };
-    int builtRoomVoice = -1, builtRoomFile = -1, builtCab = -1, builtCabFile = -1, builtCapture = -1, builtCurve = -1;
+    int builtAmpVoice = -1, builtRoomVoice = -1, builtRoomFile = -1, builtCab = -1, builtCabFile = -1, builtCapture = -1, builtCurve = -1;
     float builtRoomSize = -1.0f, builtRoomStretch = -1.0f;
 };
 

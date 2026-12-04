@@ -146,18 +146,26 @@ juce_add_binary_data(SplitMixAssets
         resources/fonts/Outfit-SemiBold.ttf
         resources/fonts/Unbounded-Light.ttf)
 
-# The test sounds made in house (tools/test-sounds). Replaced by the final sounds in phase 5.
+# Built-in sounds (6 amps, 6 rooms, 3 cabinets). All permissions are tracked in design/content-permissions.md.
 juce_add_binary_data(SplitMixSounds
     HEADER_NAME SplitMixSounds.h
     NAMESPACE SplitMixSounds
     SOURCES
         resources/sounds/test/test-amp-clean.nam
+        resources/sounds/amp-black-panel-clean.nam
+        resources/sounds/amp-british-crunch.nam
+        resources/sounds/amp-chime-top-boost.nam
+        resources/sounds/amp-high-gain-stack.nam
         resources/sounds/test/test-amp-crunch.nam
-        resources/sounds/test/test-room-small.wav
-        resources/sounds/test/test-room-hall.wav
-        resources/sounds/test/test-cab-1x12.wav
-        resources/sounds/test/test-cab-2x12.wav
-        resources/sounds/test/test-cab-4x12.wav)
+        resources/sounds/room-small-studio.wav
+        resources/sounds/room-wood-room.wav
+        resources/sounds/room-tiled-room.wav
+        resources/sounds/room-garage.wav
+        resources/sounds/room-large-hall.wav
+        resources/sounds/room-stairwell.wav
+        resources/sounds/cab-1x12.wav
+        resources/sounds/cab-2x12.wav
+        resources/sounds/cab-4x12.wav)
 
 # The sound engine and Neural Amp Modeler Core. Added to each target that needs them (the
 # plugin, the tests, the renderer). NAM's model types register themselves from static

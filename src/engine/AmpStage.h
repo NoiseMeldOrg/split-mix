@@ -33,6 +33,17 @@ private:
     using Resampler = splitmix::dsp::RateConverter;
 
 public:
+    // One built-in amp voice (two mono captures for mono/stereo switching without loading).
+    // Only the active voice lives in RAM; IrWorker builds a replacement off-thread on voice change.
+    struct BuiltInVoice
+    {
+        BuiltInVoice();
+        ~BuiltInVoice();
+
+        int voiceIndex = 0;
+        std::array<std::unique_ptr<nam::DSP>, 2> models;
+    };
+
     // A capture file made ready for one DAW rate: a copy per side and its rate converters.
     // Both sides are ready, so mono and stereo switch without loading.
     struct UserVoice
@@ -88,12 +99,14 @@ public:
     // The cabinet convolution, so the engine's worker can hand it new impulse responses.
     dsp::IrMailbox& cabMailbox() noexcept { return cabBox; }
 
-    // Hand-overs from the engine's worker: a capture file ready for this rate, and the curve
-    // measured for the user's amp plugin.
+    // Hand-overs from the engine's worker: a built-in voice, a capture file ready for this rate,
+    // and the curve measured for the user's amp plugin.
+    dsp::SwapBox<std::unique_ptr<BuiltInVoice>>& builtInVoiceBox() noexcept { return builtInBox; }
     dsp::SwapBox<std::unique_ptr<UserVoice>>& userVoiceBox() noexcept { return userBox; }
     dsp::SwapBox<AmpCurve>& pluginCurveBox() noexcept { return curveBox; }
 
-    // Worker or message thread: makes a capture file ready to play at this stage's DAW rate.
+    // Worker or message thread: makes one built-in voice or a user capture file ready to play.
+    std::unique_ptr<BuiltInVoice> makeBuiltInVoice (int choice) const;
     std::unique_ptr<UserVoice> makeUserVoice (std::shared_ptr<const UserCapture>) const;
     double getHostRate() const noexcept { return hostRate; }
 
@@ -106,15 +119,18 @@ private:
     int maxBlockSize = 0;
     int builtInLatency = 0;
 
-    // [channel][voice]: every built-in voice is ready on both channels, so a switch never loads.
-    std::array<std::vector<std::unique_ptr<nam::DSP>>, 2> captures;
+    // Only the active built-in voice lives in memory (2 models instead of 12); IrWorker swaps in
+    // another voice off the audio thread when the user changes Built-in amp.
+    std::unique_ptr<BuiltInVoice> builtInActive;
+    dsp::SwapBox<std::unique_ptr<BuiltInVoice>> builtInBox;
     std::array<std::unique_ptr<Resampler>, 2> resamplers;
     std::array<Resampler::Callback, 2> captureCallbacks;
-    std::vector<float> scratch;
+    std::vector<float> scratch, zeroBuf;
 
     // 5 Hz 1st-order DC blocker after the amp capture stage (Cab Off otherwise passes amp DC).
     float dcR = 0.99934f;
     std::array<float, 2> dcPrevX {}, dcPrevY {};
+    float activeSilenceOffset = 0.0f;
 
     std::unique_ptr<UserVoice> userActive;
     dsp::SwapBox<std::unique_ptr<UserVoice>> userBox;

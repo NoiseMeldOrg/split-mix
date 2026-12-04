@@ -168,6 +168,13 @@ AmpCurve measureCurve (const AmpRunner& run, const CurveMeasure& how)
     auto trimDb = 0.0f;
     if (how.trim)
     {
+        std::vector<float> zeros (2048, 0.0f);
+        run (zeros.data(), (int) zeros.size());
+        double dc = 0.0;
+        for (size_t i = zeros.size() - 256; i < zeros.size(); ++i)
+            dc += zeros[i];
+        curve.silenceOffset = (float) (dc / 256.0);
+
         const auto nominal = measureLevel (run, weighting, noise, -18.0f + how.inputScaleDb, how.latency).gainDb;
         curve.outputTrim = juce::Decibels::decibelsToGain (-(nominal + how.inputScaleDb));
         trimDb = juce::Decibels::gainToDecibels (curve.outputTrim);

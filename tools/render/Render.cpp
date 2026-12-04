@@ -5,14 +5,41 @@
 //        tone (-1 to 1), stereo (0 or 1), match (0 or 1), roomvoice, size (0 to 1).
 // Example: SplitMixRender sweep.wav out.wav clean=0 amp=1 room=0 cab=0 drive=24 match=0
 
+#include "engine/BuiltInSounds.h"
 #include "engine/Engine.h"
+
+#include "NAM/dsp.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include <iomanip>
 #include <iostream>
 
 int main (int argc, char* argv[])
 {
+    if (argc == 2 && juce::String (argv[1]) == "--dump-curves")
+    {
+        const auto& sounds = splitmix::BuiltInSounds::get();
+        const auto* cab2x12 = sounds.cab (2);
+        std::cout << std::fixed << std::setprecision (6);
+        for (int v = 0; v < sounds.numAmpVoices(); ++v)
+        {
+            const auto& av = sounds.ampVoice (v);
+            auto model = splitmix::BuiltInSounds::loadCapture (av.json, splitmix::BuiltInSounds::ampRate);
+            const auto c = splitmix::measureCurve (
+                splitmix::BuiltInSounds::captureRunner (*model, splitmix::BuiltInSounds::ampRate),
+                splitmix::BuiltInSounds::captureMeasure (splitmix::BuiltInSounds::ampRate, &cab2x12->buffer));
+            std::cout << "    // " << v << ": " << av.name << "\n";
+            std::cout << "    { " << c.outputTrim << "f, " << c.silenceOffset << "f,\n      { ";
+            for (size_t i = 0; i < c.curveDb.size(); ++i)
+                std::cout << c.curveDb[i] << "f" << (i + 1 < c.curveDb.size() ? ", " : "");
+            std::cout << " },\n      { ";
+            for (size_t i = 0; i < c.curveCorrelation.size(); ++i)
+                std::cout << c.curveCorrelation[i] << "f" << (i + 1 < c.curveCorrelation.size() ? ", " : "");
+            std::cout << " } },\n";
+        }
+        return 0;
+    }
 
     if (argc < 3)
     {

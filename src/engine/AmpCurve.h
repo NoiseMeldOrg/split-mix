@@ -17,7 +17,8 @@ struct AmpCurve
     // A curve point every 3 dB, from -72 dB at the amp's input up to +6 dB.
     static constexpr float curveLowDb = -72.0f, curveStepDb = 3.0f, curveHighDb = 6.0f;
 
-    float outputTrim = 1.0f;  // makes a capture about as loud as the clean sound at Drive 0
+    float outputTrim = 1.0f;    // makes a capture about as loud as the clean sound at Drive 0
+    float silenceOffset = 0.0f; // raw capture output on silence, used to pre-seed the DC blocker
 
     // How much louder than its input the amp layer is (dB, trim included), by the level
     // reaching the amp (dB). Empty: no curve, which reads as 0 dB.

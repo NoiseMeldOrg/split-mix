@@ -497,7 +497,7 @@ void testLevelMatchCatchUp (double rate)
             { "Amp Tone to dark",              { 0.2f, 1.0f, 0.1f }, false, nothing, [] (EngineParams& p) { p.ampTone = -1.0f; } },
             { "Cab 2x12 to Off",               { 0.2f, 1.0f, 0.1f }, false, nothing, [] (EngineParams& p) { p.cab = 0; } },   // Off needs no response
             { "Cab Off to 4x12",               { 0.2f, 1.0f, 0.1f }, true,  [] (EngineParams& p) { p.cab = 0; }, [] (EngineParams& p) { p.cab = 3; } },
-            { "another amp, Drive +12",        { 0.2f, 1.0f, 0.1f }, false, [] (EngineParams& p) { p.driveDb = 12.0f; }, [] (EngineParams& p) { p.ampVoice = 3; } },
+            { "another amp, Drive +12",        { 0.2f, 1.0f, 0.1f }, true,  [] (EngineParams& p) { p.driveDb = 12.0f; }, [] (EngineParams& p) { p.ampVoice = 3; } },
             { "Amp Pan to the right",          { 0.2f, 1.0f, 0.1f }, false, nothing, [] (EngineParams& p) { p.pan[1] = 1.0f; } },
             { "Room Size 20% to 100%",         { 0.1f, 0.1f, 1.0f }, true,  [] (EngineParams& p) { p.roomSize = 0.2f; }, [] (EngineParams& p) { p.roomSize = 1.0f; } },
             { "Room Size 100% to 20%",         { 0.1f, 0.1f, 1.0f }, true,  [] (EngineParams& p) { p.roomSize = 1.0f; }, [] (EngineParams& p) { p.roomSize = 0.2f; } },
@@ -1308,7 +1308,8 @@ void testReviewDspFixes()
                "Clean (" + juce::String (peakC) + ") and Amp (" + juce::String (peakA) + ") peaks align at " + juce::String ((int) rate) + " Hz");
     }
 
-    // 5. Room level parity at 48 kHz vs 96 kHz
+    // 5. Room level parity at 48 kHz vs 96 kHz (band-limited audible multi-tone chord so
+    //    both sample rates carry identical physical spectrum and narrow room modes average out)
     {
         const auto roomLevel = [] (double rate)
         {
@@ -1320,8 +1321,14 @@ void testReviewDspFixes()
             p.roomSize = 1.0f;
             e.prepare (rate, 2, 2, p);
             Signal in ((int) rate * 2);
+            const double freqs[] { 113.0, 179.0, 263.0, 389.0, 541.0, 733.0, 997.0, 1361.0, 1847.0, 2503.0, 3407.0, 4603.0 };
             for (int i = 0; i < in.size(); ++i)
-                in.l[(size_t) i] = in.r[(size_t) i] = 0.25f * std::sin (2.0f * juce::MathConstants<float>::pi * 440.0f * (float) i / (float) rate);
+            {
+                double s = 0.0;
+                for (double f : freqs)
+                    s += std::sin (2.0 * juce::MathConstants<double>::pi * f * (double) i / rate);
+                in.l[(size_t) i] = in.r[(size_t) i] = (float) (0.06 * s);
+            }
             const auto out = run (e, in, p);
             return rmsDb (out.main, (int) rate, (int) rate * 2);
         };

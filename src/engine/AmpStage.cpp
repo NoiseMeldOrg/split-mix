@@ -15,11 +15,25 @@ constexpr double rampSeconds = 0.03;
 bool builtInCab (int choice) noexcept { return choice >= 1 && choice <= 3; }
 } // namespace
 
+AmpStage::BuiltInVoice::BuiltInVoice() = default;
+AmpStage::BuiltInVoice::~BuiltInVoice() = default;
+
 AmpStage::UserVoice::UserVoice() = default;
 AmpStage::UserVoice::~UserVoice() = default;
 
 AmpStage::AmpStage() = default;
 AmpStage::~AmpStage() = default;
+
+std::unique_ptr<AmpStage::BuiltInVoice> AmpStage::makeBuiltInVoice (int choice) const
+{
+    const auto& sounds = BuiltInSounds::get();
+    const auto idx = sounds.clampAmpChoice (choice);
+    auto voice = std::make_unique<BuiltInVoice>();
+    voice->voiceIndex = idx;
+    for (size_t ch = 0; ch < 2; ++ch)
+        voice->models[ch] = sounds.makeAmp (idx);
+    return voice;
+}
 
 std::unique_ptr<AmpStage::UserVoice> AmpStage::makeUserVoice (std::shared_ptr<const UserCapture> capture) const
 {
@@ -70,12 +84,12 @@ void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params,
     hostRate = rate;
     maxBlockSize = maxBlock;
 
-    // The built-in captures do not depend on the DAW's rate: made once. (A CLAP host restarts the
-    // plugin each time a loaded plugin changes its delay, so prepare must stay quick.)
-    if (captures[0].empty())
-        for (int ch = 0; ch < 2; ++ch)
-            for (int v = 0; v < sounds.numAmpVoices(); ++v)
-                captures[(size_t) ch].push_back (sounds.makeAmp (v));
+    // Load only the currently selected built-in voice (reusing it when unchanged so CLAP restarts stay instant).
+    const auto wantedVoice = sounds.clampAmpChoice (params.ampVoice);
+    builtInBox.item.reset();
+    builtInBox.state.store (dsp::SwapBox<std::unique_ptr<BuiltInVoice>>::empty, std::memory_order_release);
+    if (builtInActive == nullptr || builtInActive->voiceIndex != wantedVoice)
+        builtInActive = makeBuiltInVoice (wantedVoice);
 
     if (rateChanged || captureCallbacks[0] == nullptr)
     {
@@ -98,10 +112,9 @@ void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params,
             }
         }
         scratch.assign ((size_t) maxBlock, 0.0f);
+        zeroBuf.assign ((size_t) BuiltInSounds::maxAmpBlock, 0.0f);
     }
     dcR = (float) std::exp (-2.0 * juce::MathConstants<double>::pi * 5.0 / juce::jmax (1000.0, hostRate));
-    dcPrevX = {};
-    dcPrevY = {};
 
     // The capture file, made for this rate. Nothing may be half handed over across a prepare.
     userBox.item.reset();
@@ -131,16 +144,24 @@ void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params,
     switchGain.reset (hostRate, rampSeconds / 2);
     switchGain.setCurrentAndTargetValue (1.0f);
     activeSource = params.ampSource;
-    activeVoice = sounds.clampAmpChoice (params.ampVoice);
+    activeVoice = wantedVoice;
     activeStereo = params.ampStereo;
     activeTrim = activeSource == Source::builtIn ? sounds.ampVoice (activeVoice).outputTrim
                : activeSource == Source::file && userActive != nullptr ? userActive->capture->curve.outputTrim
                : 1.0f;
+    activeSilenceOffset = activeCurve().silenceOffset;
+    dcPrevX = { activeSilenceOffset * activeTrim, activeSilenceOffset * activeTrim };
+    dcPrevY = {};
 }
 
 void AmpStage::runCapture (int channel, float* in, float* out, int n) noexcept
 {
-    auto& model = *captures[(size_t) channel][(size_t) activeVoice];
+    if (builtInActive == nullptr || builtInActive->models[(size_t) channel] == nullptr)
+    {
+        std::fill (out, out + n, 0.0f);
+        return;
+    }
+    auto& model = *builtInActive->models[(size_t) channel];
 
     for (int pos = 0; pos < n; pos += BuiltInSounds::maxAmpBlock)
     {
@@ -193,8 +214,6 @@ void AmpStage::clearAudioState() noexcept
     highCut.reset();
     tone.reset();
     cab.reset();
-    dcPrevX = {};
-    dcPrevY = {};
     for (auto& r : resamplers)
         if (r != nullptr)
             r->reset();
@@ -202,6 +221,48 @@ void AmpStage::clearAudioState() noexcept
         for (auto& r : userActive->resamplers)
             if (r != nullptr)
                 r->reset();
+
+    // Flush the active neural model's dilation ring buffer with zeros (no allocation) and seed
+    // the DC blocker to the model's resting output so sample 0 after reset() is exact silence.
+    const int flushChunks = 8; // 8 * 256 = 2048 samples (> WaveNet receptive field)
+    if (! zeroBuf.empty() && scratch.size() >= (size_t) BuiltInSounds::maxAmpBlock)
+    {
+        const int chunk = BuiltInSounds::maxAmpBlock;
+        if (activeSource == Source::builtIn && builtInActive != nullptr)
+        {
+            for (size_t ch = 0; ch < 2; ++ch)
+                if (builtInActive->models[ch] != nullptr)
+                {
+                    for (int k = 0; k < flushChunks; ++k)
+                    {
+                        float* ip = zeroBuf.data();
+                        float* op = scratch.data();
+                        builtInActive->models[ch]->process (&ip, &op, chunk);
+                    }
+                    dcPrevX[ch] = scratch[(size_t) (chunk - 1)] * activeTrim;
+                    dcPrevY[ch] = 0.0f;
+                }
+            return;
+        }
+        if (activeSource == Source::file && userActive != nullptr)
+        {
+            for (size_t ch = 0; ch < 2; ++ch)
+                if (userActive->models[ch] != nullptr)
+                {
+                    for (int k = 0; k < flushChunks; ++k)
+                    {
+                        float* ip = zeroBuf.data();
+                        float* op = scratch.data();
+                        userActive->models[ch]->process (&ip, &op, chunk);
+                    }
+                    dcPrevX[ch] = scratch[(size_t) (chunk - 1)] * activeTrim;
+                    dcPrevY[ch] = 0.0f;
+                }
+            return;
+        }
+    }
+    dcPrevX = { activeSilenceOffset * activeTrim, activeSilenceOffset * activeTrim };
+    dcPrevY = {};
 }
 
 const AmpCurve& AmpStage::activeCurve() const noexcept
@@ -227,7 +288,8 @@ void AmpStage::switchNow (const EngineParams& params) noexcept
 {
     const auto& sounds = BuiltInSounds::get();
     activeSource = params.ampSource;
-    activeVoice = sounds.clampAmpChoice (params.ampVoice);
+    if (builtInBox.take (builtInActive) && builtInActive != nullptr)
+        activeVoice = builtInActive->voiceIndex;
     activeStereo = params.ampStereo;
     userBox.take (userActive);
     ++swaps;
@@ -235,13 +297,13 @@ void AmpStage::switchNow (const EngineParams& params) noexcept
     activeTrim = activeSource == Source::builtIn ? sounds.ampVoice (activeVoice).outputTrim
                : activeSource == Source::file && userActive != nullptr ? userActive->capture->curve.outputTrim
                : 1.0f;
+    activeSilenceOffset = activeCurve().silenceOffset;
+    dcPrevX = { activeSilenceOffset * activeTrim, activeSilenceOffset * activeTrim };
+    dcPrevY = {};
 }
 
 void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept
 {
-    const auto& sounds = BuiltInSounds::get();
-    const auto wantedVoice = sounds.clampAmpChoice (params.ampVoice);
-
     // The measured curve of the user's plugin is not heard, so it is taken at once.
     if (curveBox.take (pluginCurve))
         ++swaps;   // the amp's expected gain is another now
@@ -250,9 +312,14 @@ void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams&
     if (activeSource != Source::file && params.ampSource != Source::file)
         userBox.take (userActive);
 
+    // A new built-in voice waiting while no built-in voice plays is taken at once.
+    if (activeSource != Source::builtIn && params.ampSource != Source::builtIn)
+        if (builtInBox.take (builtInActive) && builtInActive != nullptr)
+            activeVoice = builtInActive->voiceIndex;
+
     // A change of voice, source, capture file, or mono and stereo dips to zero first, then switches.
     const bool wantsSwitch = params.ampSource != activeSource
-                          || (params.ampSource == Source::builtIn && wantedVoice != activeVoice)
+                          || (params.ampSource == Source::builtIn && builtInBox.isReady())
                           || params.ampStereo != activeStereo
                           || userBox.isReady();
     if (wantsSwitch && ! switchGain.isSmoothing() && switchGain.getCurrentValue() <= 0.0f)

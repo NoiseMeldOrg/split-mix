@@ -32,9 +32,12 @@ const std::vector<LicenseEntry>& codeLicenses()
 const std::vector<LicenseEntry>& soundLicenses()
 {
     static const std::vector<LicenseEntry> list {
-        { "Built-in test amps", "Noise Meld, made in house", "Noise Meld" },
-        { "Built-in test cabinets", "Noise Meld, made in house", "Noise Meld" },
-        { "Built-in test rooms", "Noise Meld, made in house", "Noise Meld" },
+        { "Tweed combo, Bass tube head", "Amp captures, Noise Meld (made in house)", "Noise Meld" },
+        { "Black panel clean, British crunch, Chime top boost, High gain stack", "Amp captures, GuitarWiring (ToneTinkerer)", "MIT" },
+        { "1x12 and 2x12 cabinets", "Cabinet responses, GuitarWiring (ToneTinkerer)", "MIT" },
+        { "4x12 cabinet (Emerald IR Pack)", "Cabinet response, Bastian Karschewski (Jester Dyne Productions)", "CC0 1.0" },
+        { "Small studio, Wood room, Tiled room, Large hall, Stairwell", "Room responses, Institute of Communication Acoustics, Ruhr University Bochum (HybridReverb2)", "CC BY-SA 4.0" },
+        { "Garage (The Hive Project)", "Room response, Balance Mastering (balancemastering.com/blog/free-funktion-one-impulse-responses-ir-irs-convolution)", "Credit + link" },
     };
     return list;
 }
