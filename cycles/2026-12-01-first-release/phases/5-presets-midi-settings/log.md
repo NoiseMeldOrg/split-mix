@@ -170,7 +170,7 @@ Checks: `ctest` 4 of 4 (the engine test has 103 checks, the screen test 284), pl
 
 A separate agent reviewed it with the `juce-review` skill (2026-12-04): the audio-thread change is safe (no allocation, no lock, the extra outputs are the same to the bit) and the drawing matches the mockup; two must-fix and seven small findings. Fixed: a wrong cell in `design/README.md`; a mono test that could not fail; the unused `segmentGap` color; old words in comments; a silent bar no longer repaints; a layer that comes back starts its meter from nothing (mockup first); the bar help texts name the line; a mix bar's two columns are 4 apart, so each is 34 wide on whole pixels (mockup first); two new tests: a picture check that a mix bar draws no yellow and no red, and the mono level against the Out meter.
 
-Not done: the AU checks (`auval`, pluginval on the installed AU) and a look in Bitwig, because this build is not installed yet.
+Installed (2026-12-04, 13:15, Michael's yes, Bitwig closed): `scripts/install-local.sh` put build `e0fdf02` on the Mac mini. Then `scripts/check-local.sh`: pluginval 1.0.4 at strictness 10 on the VST3 and on the installed AU, both SUCCESS, and `auval -v aumf Spmx Nmld`: AU VALIDATION SUCCEEDED. Not done: Michael's look in Bitwig.
 
 ### Not done yet
 
