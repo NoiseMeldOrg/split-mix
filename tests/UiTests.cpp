@@ -1500,6 +1500,7 @@ void testSlots()
         r.tapButton ("Split Mix Test Delay");
         pump (50);
         r.screen.tick();
+        r.screen.tick();
         const auto info = r.proc.getSlotInfo (splitmix::amp);
         check (info.source == Source::plugin && info.status == Status::playing, "a tap on a plugin loads it into the Amp slot");
         check (r.screen.getSheets().isOpen(), "the list stays open, so another plugin can be tried");
@@ -1610,6 +1611,7 @@ void testSlots()
     check (r.host.askedFor == "Choose an amp capture file", "the file row asks the host for a file");
     waitUntil ([&r] { return ! r.proc.isReadingFile(); }, 20000);
     pump (50);
+    r.screen.tick();
     r.screen.tick();
     check (r.proc.getSlotInfo (splitmix::amp).source == Source::file, "the capture plays in the Amp slot");
     check (juce::roundToInt (r.value (id::ampCab)) == 2, "leaving the user's plugin brings Cab back to what it was");
