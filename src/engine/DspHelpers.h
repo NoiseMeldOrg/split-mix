@@ -142,6 +142,7 @@ public:
         }
     }
 
+    void reset() noexcept { svf.reset(); }
     float getCornerHz() const noexcept { return corner.getCurrentValue(); }
     float getMix() const noexcept { return mix.getCurrentValue(); }
 
@@ -238,6 +239,7 @@ struct IrMailbox
 
     juce::AudioBuffer<float> buffer;
     double sampleRate = 48000.0;
+    float tailSeconds = 0.0f;
     bool stereo = false;
     std::atomic<int> state { free };
 };

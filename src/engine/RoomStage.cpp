@@ -27,17 +27,30 @@ juce::AudioBuffer<float> RoomStage::shapeRoom (const BuiltInSounds::Ir& ir, floa
     juce::AudioBuffer<float> out (ir.buffer.getNumChannels(), length);
     const auto fade = juce::jmin (length / 4, (int) (0.02f * sr));
 
+    double maxSumSq = 0.0;
     for (int ch = 0; ch < out.getNumChannels(); ++ch)
     {
         const auto* src = ir.buffer.getReadPointer (ch);
         auto* dst = out.getWritePointer (ch);
+        double sumSq = 0.0;
         for (int i = 0; i < length; ++i)
         {
             auto g = std::exp (-extra * (float) i / sr);
             if (i > length - fade)
                 g *= (float) (length - i) / (float) fade;
-            dst[i] = src[i] * g;
+            const auto v = src[i] * g;
+            dst[i] = v;
+            sumSq += (double) v * (double) v;
         }
+        maxSumSq = juce::jmax (maxSumSq, sumSq);
+    }
+
+    // Normalise to a fixed 48 kHz reference energy so Convolution::Normalise::no keeps the
+    // room's level identical across 44.1, 48, 88.2 and 96 kHz host rates and all Stretch values.
+    if (maxSumSq > 1.0e-12)
+    {
+        const auto scale = (float) (0.125 * std::sqrt ((double) s * 48000.0 / ir.sampleRate) / std::sqrt (maxSumSq));
+        out.applyGain (scale);
     }
     return out;
 }
@@ -54,9 +67,12 @@ void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params, 
     distanceSamples.setCurrentAndTargetValue (params.roomDistanceMs / 1000.0f * (float) hostRate);
 
     const auto stretch = juce::jlimit (0.5f, 2.0f, params.roomStretch);
-    room.loadImpulseResponse (shapeRoom (ir, params.roomSize, stretch), ir.sampleRate / (double) stretch,
+    auto shaped = shapeRoom (ir, params.roomSize, stretch);
+    const auto claimedRate = ir.sampleRate / (double) stretch;
+    tailSeconds.store ((float) ((double) shaped.getNumSamples() / claimedRate), std::memory_order_relaxed);
+    room.loadImpulseResponse (std::move (shaped), claimedRate,
                               juce::dsp::Convolution::Stereo::yes, juce::dsp::Convolution::Trim::no,
-                              juce::dsp::Convolution::Normalise::yes);
+                              juce::dsp::Convolution::Normalise::no);
     room.prepare (spec);
 
     tone.prepare (hostRate);
@@ -68,6 +84,15 @@ void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params, 
     activePlugin = params.roomSource == Source::plugin;
 }
 
+void RoomStage::clearAudioState() noexcept
+{
+    distance.reset();
+    room.reset();
+    tone.reset();
+    lowCut.reset();
+    highCut.reset();
+}
+
 void RoomStage::takeNewRoom() noexcept
 {
     if (roomBox.state.load (std::memory_order_acquire) != dsp::IrMailbox::ready)
@@ -75,8 +100,9 @@ void RoomStage::takeNewRoom() noexcept
 
     if (roomBox.buffer.getNumSamples() > 0)
     {
+        tailSeconds.store (roomBox.tailSeconds, std::memory_order_relaxed);
         room.loadImpulseResponse (std::move (roomBox.buffer), roomBox.sampleRate, juce::dsp::Convolution::Stereo::yes,
-                                  juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
+                                  juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
         ++swaps;
     }
 

@@ -4,12 +4,7 @@
 
 #include "NAM/dsp.h"
 
-// The resampler comes from iPlug2 by way of AudioDSPTools and expects two of iPlug2's names.
-namespace iplug { inline constexpr double PI = 3.14159265358979323846; }
-#ifndef DEFAULT_BLOCK_SIZE
- #define DEFAULT_BLOCK_SIZE 512
-#endif
-#include "ResamplingContainer/ResamplingContainer.h"
+#include <cmath>
 
 namespace splitmix
 {
@@ -41,13 +36,13 @@ std::unique_ptr<AmpStage::UserVoice> AmpStage::makeUserVoice (std::shared_ptr<co
         {
             voice->models[ch] = BuiltInSounds::loadCapture (capture->json, capture->rate);
             auto* model = voice->models[ch].get();
-            voice->callbacks[ch] = [model] (float** in, float** out, int n)
+            voice->callbacks[ch] = [model] (float* in, float* out, int n)
             {
                 for (int pos = 0; pos < n; pos += BuiltInSounds::maxAmpBlock)
                 {
                     const auto len = std::min (BuiltInSounds::maxAmpBlock, n - pos);
-                    float* ip = in[0] + pos;
-                    float* op = out[0] + pos;
+                    float* ip = in + pos;
+                    float* op = out + pos;
                     model->process (&ip, &op, len);
                 }
             };
@@ -55,8 +50,8 @@ std::unique_ptr<AmpStage::UserVoice> AmpStage::makeUserVoice (std::shared_ptr<co
             if (needsResampling)
             {
                 voice->resamplers[ch] = std::make_unique<Resampler> (capture->rate);
-                voice->resamplers[ch]->Reset (hostRate, maxBlockSize);
-                voice->latency = voice->resamplers[ch]->GetLatency();
+                voice->resamplers[ch]->prepare (hostRate, maxBlockSize);
+                voice->latency = voice->resamplers[ch]->getLatency();
             }
         }
     }
@@ -88,13 +83,13 @@ void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params,
         builtInLatency = 0;
         for (int ch = 0; ch < 2; ++ch)
         {
-            captureCallbacks[(size_t) ch] = [this, ch] (float** in, float** out, int n) { runCapture (ch, in[0], out[0], n); };
+            captureCallbacks[(size_t) ch] = [this, ch] (float* in, float* out, int n) { runCapture (ch, in, out, n); };
 
             if (needsResampling)
             {
                 auto r = std::make_unique<Resampler> (BuiltInSounds::ampRate);
-                r->Reset (hostRate, maxBlock);
-                builtInLatency = r->GetLatency();
+                r->prepare (hostRate, maxBlock);
+                builtInLatency = r->getLatency();
                 resamplers[(size_t) ch] = std::move (r);
             }
             else
@@ -104,6 +99,9 @@ void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params,
         }
         scratch.assign ((size_t) maxBlock, 0.0f);
     }
+    dcR = (float) std::exp (-2.0 * juce::MathConstants<double>::pi * 5.0 / juce::jmax (1000.0, hostRate));
+    dcPrevX = {};
+    dcPrevY = {};
 
     // The capture file, made for this rate. Nothing may be half handed over across a prepare.
     userBox.item.reset();
@@ -185,8 +183,25 @@ int AmpStage::getCaptureLatencyForRate (double captureRate) const
     if (hostRate <= 0.0 || captureRate <= 0.0 || std::abs (hostRate - captureRate) <= 0.5)
         return 0;
     Resampler r (captureRate);
-    r.Reset (hostRate, maxBlockSize > 0 ? maxBlockSize : 1024);
-    return r.GetLatency();
+    r.prepare (hostRate, maxBlockSize > 0 ? maxBlockSize : 1024);
+    return r.getLatency();
+}
+
+void AmpStage::clearAudioState() noexcept
+{
+    lowCut.reset();
+    highCut.reset();
+    tone.reset();
+    cab.reset();
+    dcPrevX = {};
+    dcPrevY = {};
+    for (auto& r : resamplers)
+        if (r != nullptr)
+            r->reset();
+    if (userActive != nullptr)
+        for (auto& r : userActive->resamplers)
+            if (r != nullptr)
+                r->reset();
 }
 
 const AmpCurve& AmpStage::activeCurve() const noexcept
@@ -280,17 +295,22 @@ void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams&
             auto& callback = user ? userActive->callbacks[(size_t) ch] : captureCallbacks[(size_t) ch];
 
             if (r != nullptr)
-            {
-                r->ProcessBlock (&data, &out, n, callback);
-            }
+                r->process (data, out, n, callback);
             else
-            {
-                float* in = data;
-                callback (&in, &out, n);
-            }
+                callback (data, out, n);
 
+            auto px = dcPrevX[(size_t) ch];
+            auto py = dcPrevY[(size_t) ch];
             for (int i = 0; i < n; ++i)
-                data[i] = out[i] * activeTrim;
+            {
+                const auto x = out[i] * activeTrim;
+                const auto y = x - px + dcR * py;
+                px = x;
+                py = y;
+                data[i] = y;
+            }
+            dcPrevX[(size_t) ch] = px;
+            dcPrevY[(size_t) ch] = py;
         }
     }
     else if (activeSource == Source::plugin && external != nullptr)

@@ -42,6 +42,13 @@ public:
     void prepare (double sampleRate, int numInputChannels, int numOutputChannels, const EngineParams& params);
     void release();
 
+    // Schedules an audio-thread clear of delay lines, filters, and convolution tails on the
+    // next block (safe to call from any thread). Keeps Level match's memory intact.
+    void requestReset() noexcept { resetPending.store (true, std::memory_order_release); }
+
+    // Current shaped room tail length in seconds (for DAW tail reporting).
+    float getRoomTailSeconds() const noexcept { return roomStage.getTailSeconds(); }
+
     // in: numInputChannels pointers. out: numOutputChannels pointers. extra[k]: two pointers
     // for layer k's extra output, or nullptr when that output is off. In place is allowed.
     void process (const float* const* in, float* const* out,
@@ -164,6 +171,8 @@ private:
     int alignAmp = 0, alignRoom = 0, activePadAmp = 0, activePadRoom = 0, maxSlotDelay = 0;
     juce::SmoothedValue<float> alignGain;
     std::atomic<int> latencyNow { 0 };
+    std::atomic<bool> resetPending { false };
+    bool wasAmpRunning = false, wasRoomRunning = false;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inputGain, outputGain;
     juce::SmoothedValue<float> matchOn, driveDb, bypassMix, ampPanel, roomPanel, feedAmp, feedClean;

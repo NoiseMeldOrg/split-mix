@@ -24,6 +24,12 @@ public:
     // Audio thread. `io` has two channels. `offset`: where this chunk starts in the DAW's block.
     void process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept;
 
+    // Clears running audio buffers and filters (called on audio thread on transport reset or panel off).
+    void clearAudioState() noexcept;
+
+    // Current active room IR duration in seconds (for DAW tail reporting).
+    float getTailSeconds() const noexcept { return tailSeconds.load (std::memory_order_relaxed); }
+
     void setExternal (ExternalProcessor* plugin) noexcept { external = plugin; }
 
     // Goes up each time the room's sound is swapped for another: a new response (another room,
@@ -56,5 +62,6 @@ private:
     juce::SmoothedValue<float> switchGain;
     bool activePlugin = false;
     int swaps = 0;
+    std::atomic<float> tailSeconds { 0.7f };
 };
 } // namespace splitmix

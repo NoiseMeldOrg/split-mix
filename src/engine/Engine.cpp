@@ -14,7 +14,7 @@ class Engine::IrWorker final : public juce::Thread
 {
 public:
     IrWorker (Engine& e) : juce::Thread ("Split Mix IR worker"), engine (e) {}
-    ~IrWorker() override { stopThread (2000); }
+    ~IrWorker() override { stopThread (-1); }
 
     void request (const EngineParams& p) noexcept
     {
@@ -67,6 +67,7 @@ public:
                 const auto& ir = fromFile ? data.room->ir : sounds.room (rv);
                 roomBox.buffer = RoomStage::shapeRoom (ir, rs, rst);
                 roomBox.sampleRate = ir.sampleRate / (double) rst;
+                roomBox.tailSeconds = (float) ((double) roomBox.buffer.getNumSamples() / roomBox.sampleRate);
                 roomBox.state.store (dsp::IrMailbox::ready, std::memory_order_release);
                 builtRoomVoice = rv;
                 builtRoomFile = fileKey;
@@ -162,12 +163,12 @@ Engine::Engine() : worker (std::make_unique<IrWorker> (*this)), scope (std::make
 
 Engine::~Engine()
 {
-    worker->stopThread (2000);
+    worker->stopThread (-1);
 }
 
 void Engine::release()
 {
-    worker->stopThread (2000);
+    worker->stopThread (-1);
     prepared = false;
 }
 
@@ -209,7 +210,10 @@ void Engine::setPluginCurve (AmpCurve curve)
 
 void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChannels, const EngineParams& params)
 {
-    worker->stopThread (2000);
+    worker->stopThread (-1);
+    resetPending.store (false, std::memory_order_relaxed);
+    wasAmpRunning = params.ampOn;
+    wasRoomRunning = params.roomOn;
 
     rate = sampleRate;
     numIn = juce::jlimit (1, 2, numInputChannels);
@@ -413,6 +417,18 @@ void Engine::processChunk (const float* const* in, float* const* out,
                            const std::array<float* const*, numLayers>& extra,
                            int offset, int n, const EngineParams& params) noexcept
 {
+    // Host transport reset: clear audio state without wiping Level match's loudness memory.
+    if (resetPending.exchange (false, std::memory_order_acq_rel))
+    {
+        cleanDelay.reset();
+        dryDelay.reset();
+        ampWait.reset();
+        ampPad.reset();
+        roomPad.reset();
+        amp.clearAudioState();
+        roomStage.clearAudioState();
+    }
+
     // 0. The delays to line up to: what the amp and the room add now, padded up to the larger
     //    delay of A and B. A change (including a pad-only change) dips the output to zero,
     //    switches, and comes back, so the jump in time is never heard as a click.
@@ -439,8 +455,18 @@ void Engine::processChunk (const float* const* in, float* const* out,
     const auto total = alignAmp + alignRoom;
 
     // 1. Input, as two channels, with the Input trim.
+    // Guard against NaN, Inf, and extreme spikes before anything enters delay lines or filters.
     input.copyFrom (0, 0, in[0] + offset, n);
     input.copyFrom (1, 0, in[numIn > 1 ? 1 : 0] + offset, n);
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        auto* d = input.getWritePointer (ch);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto v = d[i];
+            d[i] = std::isfinite (v) ? juce::jlimit (-16.0f, 16.0f, v) : 0.0f;
+        }
+    }
 
     // The untouched input, delayed like the processed sound, for bypass.
     for (int i = 0; i < n; ++i)
@@ -486,8 +512,11 @@ void Engine::processChunk (const float* const* in, float* const* out,
     }
     else
     {
+        if (wasAmpRunning)
+            amp.clearAudioState();
         ampBuf.clear (0, n);
     }
+    wasAmpRunning = ampRunning;
 
     // Pad the amp output so a shorter side lines up with the other side's delay (before the room hears it).
     // Always pushed and advanced so stale audio never freezes when the amp is off.
@@ -521,10 +550,13 @@ void Engine::processChunk (const float* const* in, float* const* out,
     }
     else
     {
+        if (wasRoomRunning)
+            roomStage.clearAudioState();
         feedAmp.skip (n);
         feedClean.skip (n);
         roomBuf.clear (0, n);
     }
+    wasRoomRunning = roomRunning;
 
     // Pad the room output so a shorter side lines up with the other side's delay.
     for (int i = 0; i < n; ++i)

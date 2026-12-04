@@ -5,6 +5,7 @@
 #include "DspHelpers.h"
 #include "EngineParams.h"
 #include "External.h"
+#include "SincResampler.h"
 #include "UserSounds.h"
 
 #include <juce_dsp/juce_dsp.h>
@@ -15,7 +16,6 @@
 #include <vector>
 
 namespace nam { class DSP; }
-namespace dsp { template <typename T, int NCHANS, size_t A> class ResamplingContainer; }
 
 namespace splitmix
 {
@@ -30,7 +30,7 @@ public:
     ~AmpStage();
 
 private:
-    using Resampler = ::dsp::ResamplingContainer<float, 1, 12>;
+    using Resampler = splitmix::dsp::RateConverter;
 
 public:
     // A capture file made ready for one DAW rate: a copy per side and its rate converters.
@@ -43,7 +43,7 @@ public:
         std::shared_ptr<const UserCapture> capture;
         std::array<std::unique_ptr<nam::DSP>, 2> models;
         std::array<std::unique_ptr<Resampler>, 2> resamplers;
-        std::array<std::function<void (float**, float**, int)>, 2> callbacks;
+        std::array<Resampler::Callback, 2> callbacks;
         int latency = 0;
     };
 
@@ -57,6 +57,9 @@ public:
     // Audio thread. `io` has two channels; on return both hold the amp sound. `offset`: where
     // this chunk starts in the DAW's block (for the user's plugin).
     void process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept;
+
+    // Audio thread: clears filters, cab convolution, resampler buffers and DC blocker state.
+    void clearAudioState() noexcept;
 
     void setExternal (ExternalProcessor* plugin) noexcept { external = plugin; }
 
@@ -106,8 +109,12 @@ private:
     // [channel][voice]: every built-in voice is ready on both channels, so a switch never loads.
     std::array<std::vector<std::unique_ptr<nam::DSP>>, 2> captures;
     std::array<std::unique_ptr<Resampler>, 2> resamplers;
-    std::array<std::function<void (float**, float**, int)>, 2> captureCallbacks;
+    std::array<Resampler::Callback, 2> captureCallbacks;
     std::vector<float> scratch;
+
+    // 5 Hz 1st-order DC blocker after the amp capture stage (Cab Off otherwise passes amp DC).
+    float dcR = 0.99934f;
+    std::array<float, 2> dcPrevX {}, dcPrevY {};
 
     std::unique_ptr<UserVoice> userActive;
     dsp::SwapBox<std::unique_ptr<UserVoice>> userBox;

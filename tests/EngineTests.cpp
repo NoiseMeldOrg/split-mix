@@ -1218,6 +1218,143 @@ void testPadAlignment()
     check (peakClean == 2256 && std::abs (peakAmp - 2256) <= 4,
            "padded Clean (" + juce::String (peakClean) + ") and Amp (" + juce::String (peakAmp) + ") land together at 2256");
 }
+
+// Review regressions (2026-12-04): NaN/Inf/spike recovery, DC blocker, 96 kHz anti-aliasing,
+// 44.1 & 96 kHz Clean+Amp parallel alignment, 96 kHz room level parity, and requestReset() tail clear.
+void testReviewDspFixes()
+{
+    // 1. NaN, +Inf, and 1e30 spike recovery
+    for (float bad : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), 1.0e30f })
+    {
+        Engine e;
+        EngineParams p;
+        e.prepare (48000.0, 2, 2, p);
+        auto in = pinkNoise (48000 * 3, -18.0f, 11);
+        const auto clean = run (e, in, p);
+
+        e.prepare (48000.0, 2, 2, p);
+        in.l[24000] = bad;
+        in.r[24000] = bad;
+        const auto out = run (e, in, p);
+
+        int nonFinite = 0;
+        for (int i = 0; i < out.main.size(); ++i)
+            if (! std::isfinite (out.main.l[(size_t) i]) || ! std::isfinite (out.main.r[(size_t) i]))
+                ++nonFinite;
+        const auto dbDiff = std::abs (rmsDb (out.main, 96000, 144000) - rmsDb (clean.main, 96000, 144000));
+        check (nonFinite == 0 && dbDiff < 0.5,
+               "bad input sample stays finite (" + juce::String (nonFinite) + " bad) and recovers (" + juce::String (dbDiff, 2) + " dB diff)");
+    }
+
+    // 2. 5 Hz DC blocker after amp capture (Cab Off, Drive +24, and silence)
+    {
+        Engine e;
+        EngineParams p;
+        p.level = { 0.0f, 1.0f, 0.0f };
+        p.roomOn = false;
+        p.levelMatch = false;
+        p.cab = 0;
+        p.driveDb = 24.0f;
+        e.prepare (48000.0, 2, 2, p);
+        Signal silence (48000);
+        const auto out = run (e, silence, p);
+        double mean = 0.0;
+        for (int i = 24000; i < 48000; ++i)
+            mean += out.main.l[(size_t) i];
+        mean /= 24000.0;
+        const auto dcDb = 20.0 * std::log10 (std::abs (mean) + 1.0e-12);
+        check (dcDb < -80.0, "amp DC offset on silence with Cab Off is blocked (" + juce::String (dcDb, 1) + " dBFS)");
+    }
+
+    // 3. 96 kHz ultrasonic anti-aliasing: a 40 kHz sine must not fold into the audible band
+    {
+        Engine e;
+        EngineParams p;
+        p.level = { 0.0f, 1.0f, 0.0f };
+        p.roomOn = false;
+        p.levelMatch = false;
+        p.cab = 0;
+        e.prepare (96000.0, 2, 2, p);
+        Signal in (96000);   // 1 second so the 5 Hz DC blocker settles past the model's startup bias
+        for (int i = 0; i < in.size(); ++i)
+            in.l[(size_t) i] = in.r[(size_t) i] = (float) (0.5 * std::sin (2.0 * juce::MathConstants<double>::pi * 40000.0 * (double) i / 96000.0));
+        const auto out = run (e, in, p);
+        const auto levelDb = rmsDb (out.main, 48000, 96000);
+        check (levelDb < -85.0, "96 kHz 40 kHz ultrasonic tone is rejected before 48 kHz amp (" + juce::String (levelDb, 1) + " dBFS)");
+    }
+
+    // 4. Clean + Amp exact peak alignment at 44.1 kHz and 96 kHz (amp capture itself has ~1 sample @ 48 kHz = 2 @ 96 kHz)
+    for (double rate : { 44100.0, 96000.0 })
+    {
+        Engine e;
+        EngineParams p;
+        p.level = { 1.0f, 1.0f, 0.0f };
+        p.roomOn = false;
+        p.levelMatch = false;
+        p.cab = 0;
+        e.prepare (rate, 2, 2, p);
+        Signal in (8192);
+        in.l[2000] = in.r[2000] = 0.5f;
+        const auto out = run (e, in, p, 512, true);
+        int peakC = 0, peakA = 0;
+        float bestC = 0.0f, bestA = 0.0f;
+        for (int i = 0; i < in.size(); ++i)
+        {
+            if (std::abs (out.extra[0].l[(size_t) i]) > bestC) { bestC = std::abs (out.extra[0].l[(size_t) i]); peakC = i; }
+            if (std::abs (out.extra[1].l[(size_t) i]) > bestA) { bestA = std::abs (out.extra[1].l[(size_t) i]); peakA = i; }
+        }
+        const int maxOffset = rate > 50000.0 ? 2 : 1;
+        check (std::abs (peakC - peakA) <= maxOffset,
+               "Clean (" + juce::String (peakC) + ") and Amp (" + juce::String (peakA) + ") peaks align at " + juce::String ((int) rate) + " Hz");
+    }
+
+    // 5. Room level parity at 48 kHz vs 96 kHz
+    {
+        const auto roomLevel = [] (double rate)
+        {
+            Engine e;
+            EngineParams p;
+            p.level = { 0.0f, 0.0f, 1.0f };
+            p.ampOn = false;
+            p.levelMatch = false;
+            p.roomSize = 1.0f;
+            e.prepare (rate, 2, 2, p);
+            Signal in ((int) rate * 2);
+            for (int i = 0; i < in.size(); ++i)
+                in.l[(size_t) i] = in.r[(size_t) i] = 0.25f * std::sin (2.0f * juce::MathConstants<float>::pi * 440.0f * (float) i / (float) rate);
+            const auto out = run (e, in, p);
+            return rmsDb (out.main, (int) rate, (int) rate * 2);
+        };
+        const auto l48 = roomLevel (48000.0);
+        const auto l96 = roomLevel (96000.0);
+        check (std::abs (l96 - l48) < 0.5,
+               "room level matches at 48 kHz (" + juce::String (l48, 2) + " dB) and 96 kHz (" + juce::String (l96, 2) + " dB)");
+    }
+
+    // 6. requestReset() clears room tail immediately without wiping Level match memory
+    {
+        Engine e;
+        EngineParams p;
+        p.level = { 0.0f, 0.0f, 1.0f };
+        p.ampOn = false;
+        p.roomVoice = 1;
+        p.roomSize = 1.0f;
+        p.levelMatch = false;
+        e.prepare (48000.0, 2, 2, p);
+        check (e.getRoomTailSeconds() > 1.0f, "hall room reports real tail duration (" + juce::String (e.getRoomTailSeconds(), 2) + " s)");
+
+        const auto burst = pinkNoise (24000, -12.0f, 19);
+        run (e, burst, p);
+        e.requestReset();
+        Signal silence (4096);
+        const auto after = run (e, silence, p);
+        float peak = 0.0f;
+        for (int i = 0; i < after.main.size(); ++i)
+            peak = std::max ({ peak, std::abs (after.main.l[(size_t) i]), std::abs (after.main.r[(size_t) i]) });
+        const auto peakDb = 20.0 * std::log10 (peak + 1.0e-12);
+        check (peakDb < -100.0, "requestReset() clears room tail completely (" + juce::String (peakDb, 1) + " dBFS)");
+    }
+}
 } // namespace
 
 int main (int argc, char* argv[])
@@ -1257,6 +1394,7 @@ int main (int argc, char* argv[])
     testLayerPeaksAndScope();
     testRoomStretch();
     testPadAlignment();
+    testReviewDspFixes();
     testNoAllocationWhilePlaying();
 
     std::cout << "\nSUMMARY engine: " << checks << " checks, " << failures << " FAIL\n";

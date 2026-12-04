@@ -22,7 +22,8 @@ public:
     static constexpr double ampRate = 48000.0;
 
     // The largest block the amp captures are ever asked to process (at ampRate).
-    static constexpr int maxAmpBlock = 8192;
+    // Matches Engine::maxChunk (1024), keeping NAM's per-voice buffer footprint small.
+    static constexpr int maxAmpBlock = 1024;
 
     // A 0 dBFS synth with Drive at +24 dB reaches the capture at 1.0, the hottest level the
     // captures are trained for. So Drive 0 puts a 0 dBFS synth at -24 dBFS into the capture.
