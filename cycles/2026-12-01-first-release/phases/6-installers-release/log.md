@@ -44,6 +44,13 @@ Built the full cross-platform packaging, signing, verification, and release work
 - `packaging/macos/package.sh --build-dir build --out-dir dist --version 1.0.0 --sign-app "Developer ID Application: Bensolutions LLC (P8PLTH44DF)"`: signed all 4 bundles, 4 `SplitMixScanner` helpers, and `splitmix-ctl`, verified `TeamIdentifier`, `choices.plist` (all 5 choices), `xar` resources, and all component `.pkg` payloads cleanly (`dist/Split-Mix-1.0.0-macOS.pkg`, 61 MB).
 - Static checks: `shellcheck`, `bash -n`, `python3 -m py_compile`, `ruby -ryaml`, and em/en dash scan all passed cleanly.
 
+## CI rehearsal (Windows + Linux, run 47579283305, 2026-12-05)
+
+- **Windows x64:** cold Release build (populated `sccache-windows-2025-release` with 517 compiled objects, 272.6 MiB), 4/4 `ctest`, `verify-artifacts.py` (all 6 PE x64 binaries + VST3 `moduleinfo.json`), Inno Setup 6 (`Split-Mix-1.0.0-Windows-x64-Setup.exe`), silent install + reinstall + preset sentinel + `splitmix-ctl.exe --help`, and `pluginval.exe` strictness 5 on installed VST3 (`SUCCESS`) all passed.
+  - **Caught & fixed:** `pluginval.exe` is a Windows GUI-subsystem binary, so PowerShell started `unins000.exe` 3 s before `pluginval.exe` exited while `Split Mix.vst3` was still locked. Fixed in `.github/workflows/release.yml` by piping `pluginval.exe` to `Out-Default` and waiting for the `pluginval` process to exit before uninstalling.
+- **Linux x86_64:** Ubuntu 22.04 Release build, 4/4 `ctest`, `verify-artifacts.py` (`glibc <= 2.35`, all ELF x86_64 + LV2 `manifest.ttl` + `moduleinfo.json`), `split-mix_1.0.0_amd64.deb`, and `Split-Mix-1.0.0-Linux-x86_64.tar.gz` all passed.
+  - **Caught & fixed:** `container: ubuntu:22.04` defaults to `sh` (`dash`) instead of `bash`, rejecting `set -o pipefail` at the start of the qualification step. Fixed by adding `defaults: { run: { shell: bash } }` to `linux`, `macos`, and `assemble`, plus `ccache` caching (`ubuntu-22.04-release`) to speed up future Linux runs.
+
 ## Still pending Michael's go
 
 1. Run a Windows + Linux unsigned rehearsal of `.github/workflows/release.yml` (~76 billed minutes out of 277 remaining while private).

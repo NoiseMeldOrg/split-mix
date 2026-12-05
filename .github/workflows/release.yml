@@ -260,7 +260,11 @@ jobs:
 
           curl.exe -sSfL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSION/pluginval_Windows.zip"
           Expand-Archive -Path pluginval.zip -DestinationPath pluginval -Force
-          & .\pluginval\pluginval.exe --strictness-level 5 --validate-in-process $vst3
+          # pluginval.exe is a Windows GUI-subsystem binary; piping forces pwsh to wait for exit and stream logs.
+          & .\pluginval\pluginval.exe --strictness-level 5 --validate-in-process $vst3 | Out-Default
+          $pvCode = $LASTEXITCODE
+          Get-Process -Name pluginval -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
+          if ($pvCode -ne 0) { throw "pluginval failed with exit code $pvCode" }
 
           $uninst = "$appDir\unins000.exe"
           $uproc = Start-Process -FilePath $uninst -ArgumentList "/VERYSILENT","/NORESTART" -Wait -PassThru
@@ -292,6 +296,9 @@ jobs:
     runs-on: ubuntu-24.04
     container: ubuntu:22.04
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Validate version input
         run: |
@@ -325,9 +332,16 @@ jobs:
             exit 1
           fi
 
+      - name: Cache compiled objects (ccache)
+        uses: hendrikmuhs/ccache-action@dbeefd73e8e2ffc1bbc412570072735eb4db3607 # v1.2.25
+        with:
+          key: ubuntu-22.04-release
+          max-size: 1G
+
       - name: Configure and build
         run: |
-          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build "$BUILD_DIR" --config Release --parallel 4
 
       - name: Run unit and integration tests
@@ -461,6 +475,9 @@ jobs:
       (inputs.platforms == 'all' || inputs.platforms == 'macos')
     runs-on: macos-15
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Validate inputs and signing secrets
         env:
@@ -667,6 +684,9 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: write
     steps:
