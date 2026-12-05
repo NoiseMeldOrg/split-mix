@@ -178,7 +178,7 @@ public:
         if (auto* t = screen.helpTarget)
         {
             g.setColour (screen.pal().roomLine);
-            g.drawRoundedRectangle (t->getShape().expanded (4.0f), t->radius + 4.0f, 2.0f);
+            g.drawRoundedRectangle (t->getFocusShape().expanded (4.0f), t->focusRadius() + 4.0f, 2.0f);
         }
     }
 
@@ -439,7 +439,6 @@ void Screen::build()
         const auto& info = control (paramId);
         b.radius = 12.0f;
         b.helpKey = "lab_io";
-        b.setSlop (0.0f, 3.0f);
         b.setTitle (juce::String (info.label) + ": steps, reset and MIDI learn");
         b.onClick = [this, paramId] { openSheet (Sheet::tile, paramId); };
         b.onPaint = [this, &f, paramId, layer] (juce::Graphics& g, const Button& self)
@@ -504,7 +503,7 @@ void Screen::build()
 
     morphValue.radius = 10.0f;
     morphValue.helpKey = "abm";
-    morphValue.setSlop (8.0f, 10.0f);
+    morphValue.setSlop (8.0f, 13.0f, 8.0f, 7.0f);
     morphValue.setTitle ("A/B morph: exact steps and MIDI learn");
     morphValue.onPaint = [this] (juce::Graphics& g, const Button& self)
     {
@@ -520,7 +519,7 @@ void Screen::build()
         }
         else
         {
-            drawText (g, fontSet.text (12.0f, 500), p.muted, text, b.withTrimmedRight (4.0f), juce::Justification::centredRight);
+            drawText (g, fontSet.text (12.0f, 500), p.muted, text, b.withTrimmedRight (9.0f), juce::Justification::centredRight);
         }
     };
     morphValue.onClick = [this] { openSheet (Sheet::tile, id::abMorph); };
@@ -545,7 +544,7 @@ void Screen::build()
 
         unit.flip.radius = 14.0f;
         unit.flip.helpKey = "flip_" + what;
-        unit.flip.setSlop (3.0f, 8.0f);
+        unit.flip.setSlop (3.0f, 11.0f, 3.0f, 5.0f);
         unit.flip.setTitle ("Flip the " + what + " sound upside down");
         unit.flip.onPaint = [this, flipped] (juce::Graphics& g, const Button& self)
         {
@@ -560,7 +559,7 @@ void Screen::build()
 
         unit.power.radius = 15.0f;
         unit.power.helpKey = "pwr_" + what;
-        unit.power.setSlop (6.0f, 7.0f);
+        unit.power.setSlop (6.0f, 10.0f, 6.0f, 4.0f);
         unit.power.setTitle ("Turn the " + what + " on or off");
         unit.power.onPaint = [this, layer] (juce::Graphics& g, const Button& self)
         {
@@ -657,11 +656,13 @@ void Screen::build()
                 const auto& info = control (paramId);
                 b.radius = 10.0f;
                 b.helpKey = info.help;
+                b.helpUsesFocusBox = true;
+                b.setSlop (8.0f, 25.0f, 8.0f, 0.0f);
                 b.setTitle (juce::String (info.longLabel) + ": exact steps and MIDI learn");
                 b.onPaint = [this, &f, paramId, sendLayer] (juce::Graphics& g, const Button& self)
                 {
                     const auto& p = self.pal();
-                    const auto pillBox = self.box().removeFromBottom (19.0f);
+                    const auto pillBox = self.box();
                     const auto text = valueText (control (paramId), f.shownReal());
                     const bool dim = f.isQuiet();
                     if (p.valueWindows)
@@ -673,7 +674,7 @@ void Screen::build()
                     }
                     else
                     {
-                        drawText (g, fontSet.text (12.0f, 500), dim ? p.dim : p.muted, text, pillBox.withTrimmedRight (2.0f), juce::Justification::centredRight);
+                        drawText (g, fontSet.text (12.0f, 500), dim ? p.dim : p.muted, text, pillBox.withTrimmedRight (8.0f), juce::Justification::centredRight);
                     }
                 };
                 b.onClick = [this, &f, paramId]
@@ -811,12 +812,12 @@ void Screen::layout()
     for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &stretchTile })
         t->place ({ tileLeft[i++], unitTop[1] + tileTop, 68.0f, 68.0f });
 
-    // Room send panel (phase 5c): non-overlapping 44 pt touch zones (value pills y=415..459, throws y=459..503).
+    // Room send panel (phase 5c): non-overlapping 44 pt touch zones (value pills y=415..459 via top slop, throws y=459..503).
     // A throw's track is 26 tall, as the A/B Morph slider's, at y=463..489.
     cleanSendFader.place ({ 153.0f, 459.0f, 150.0f, 44.0f });
     ampSendFader.place ({ 315.0f, 459.0f, 150.0f, 44.0f });
-    cleanSendValue.place ({ 247.0f, 415.0f, 56.0f, 44.0f });
-    ampSendValue.place ({ 409.0f, 415.0f, 56.0f, 44.0f });
+    cleanSendValue.place ({ 247.0f, 440.0f, 56.0f, 19.0f });
+    ampSendValue.place ({ 409.0f, 440.0f, 56.0f, 19.0f });
     // Level match: a 32 tall key with its middle on the middle of "Mix" (the mockup's is 24 tall
     // with 10 of touch above and below; this one is 32 with 6, the same 44).
     matchButton.place ({ 600.0f, panelTop + headTop + headHeight * 0.5f - 16.0f, 207.0f, 32.0f });

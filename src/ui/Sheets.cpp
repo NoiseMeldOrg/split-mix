@@ -493,7 +493,8 @@ std::unique_ptr<SheetPage> tilePage (Ui& ui, const juce::String& paramId)
             ui.host().session().setEditSide (0, false);
     };
 
-    auto& learn = page->button (inner, "Learn", inBody (654.0f, 356.0f, 96.0f, 44.0f), 22.0f);
+    auto& learn = page->button (inner, "Learn", inBody (654.0f, 356.0f + rowKeyInset, 96.0f, rowKeyHeight), rowKeyRadius);
+    learn.setSlop (0.0f, rowKeyInset);
     learn.onPaint = [&ui, paramId] (juce::Graphics& g, const Button& self)
     {
         auto& s = ui.host().session();

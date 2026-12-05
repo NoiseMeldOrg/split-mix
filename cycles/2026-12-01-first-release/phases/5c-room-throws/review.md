@@ -45,3 +45,26 @@ All 5 items above were addressed before final validation:
 3. Updated the stale comments in `src/engine/Engine.h` and `src/ui/Sheets.cpp`.
 4. Removed unused `roomHears` plumbing from `PluginProcessor.h/.cpp`, `Ui.h/.cpp`, and `Screen.cpp` while keeping `room_hears` in `Parameters.h/.cpp`, golden files, and v1..v5 migration.
 5. Hardened `ThrowFader::mouseDown` to end any active drag gesture before opening the popup sheet and ignore non-left mouse buttons.
+
+---
+
+# Post-5c Layout Changes Review (`00ad69e..c6fed0a`)
+
+**Reviewed:** 2026-12-05 (separate reviewer agent with `juce-review`)
+**Scope:** One head for every panel, Room send throws matching A/B Morph height, and the 4-look layout review (`src/ui/`, `design/mockup/`, `design/README.md`, `tests/UiTests.cpp`).
+**Verdict:** Must-fix (3 UI/layout findings + 4 nice-to-have warnings; JUCE thread safety, APVTS gestures, lifetimes, HiDPI scaling, and core 4-look visual parity passed).
+
+## Findings and resolution
+
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| 1 | `tilePage` `Learn` button (`src/ui/Sheets.cpp:496`) missed the 36 pt row-key height update (still 44 pt / radius 22 vs mockup's 36 pt / radius 18). | must-fix | Fixed (`rowKeyInset`, `rowKeyHeight`, `rowKeyRadius`, 4 pt slop). |
+| 2 | 3 pt vertical touch-target overlap between panel-head controls (`morphValue`, `amp.flip`, `amp.power`, `room.flip`, `room.power`) and the 36 pt rows below them, shrinking reachable hit height to 41 pt. | must-fix | Fixed via asymmetric `Widget::setSlop(l, t, r, b)` in `Widgets.h/.cpp` + matching CSS `::before` insets in `design/mockup/kit.css` (rebuilt `built/*.html`). Added pairwise sibling touch-overlap audit to `tests/UiTests.cpp`. |
+| 3 | Oversized keyboard focus rings and Help highlight boxes on `cleanSendValue`, `ampSendValue`, `ThrowFader`, and `MorphFader`; hovering `"pre-fader"` in Help mode hit `cleanSendValue`. | must-fix | Fixed via `Widget::focusBox()` / `focusRadius()` / `helpUsesFocusBox`, tight `19` pt visual bounds on `cleanSendValue`/`ampSendValue` with `25` pt top touch slop, and Help test on `"pre-fader"`. |
+| 4 | Soft mode right padding on `morphValue` and send pills was 4/2 pt in C++ vs 9/8 pt in CSS. | nice-to-have | Fixed (`9.0f` / `8.0f` in `Screen.cpp`). |
+| 5 | Pre-existing 1 pt overlap between `inputFader`/`outputFader` and `inputName`/`outputName`. | nice-to-have | Fixed (removed unnecessary 3 pt slop on 44 pt `inputName`/`outputName` in C++ and CSS). |
+| 6 | Stale `.pl.demo .unit { height: 216px; }` and `Now 9.5.` comment in `design/mockup/kit.css`. | nice-to-have | Fixed (`214px` and `Now 8.5.`). |
+| 7 | `testRules()` explicit checklist did not list the four Phase 5c Room send controls. | nice-to-have | Fixed in `tests/UiTests.cpp`. |
+
+**Post-fix checks:** `python3 design/mockup/build.py` clean; `ctest --test-dir build` 4/4 passed (including pairwise touch-overlap checks across main screen and all 9 sheets); `scripts/install-local.sh` and `scripts/check-local.sh` passed (`pluginval` strictness 10 VST3 and AU SUCCESS, `auval` exited 0).
+**Round 2 recheck (2026-12-05):** **Pass** (separate reviewer verified all 3 must-fix and 4 nice-to-have fixes with zero open findings).

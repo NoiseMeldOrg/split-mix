@@ -37,10 +37,19 @@ public:
     bool hitTest (int x, int y) override;
 
     // Where Help mode counts a touch as "on this part".
-    virtual bool helpContains (juce::Point<float> local) const { return touchArea().contains (local); }
+    virtual bool helpContains (juce::Point<float> local) const
+    {
+        return (helpUsesFocusBox ? focusBox().expanded (4.0f) : touchArea()).contains (local);
+    }
+
+    // The visible shape that keyboard focus and Help mode outline. Defaults to box() and radius.
+    virtual juce::Rectangle<float> focusBox() const { return box(); }
+    virtual float focusRadius() const { return radius; }
+    juce::Rectangle<float> getFocusShape() const { return focusBox() + getPosition().toFloat(); }
 
     juce::String helpKey;
     float radius = 0.0f;
+    bool helpUsesFocusBox = false;
 
     // The colors for this part. In the Screen style the Mix panel is a dark screen, and the
     // parts on it (the bars, their names, M and S, Level match) use its colors.
@@ -48,8 +57,9 @@ public:
     bool onMixScreen = false;
 
     // The invisible area around a small control that still takes a touch.
-    void setSlop (float x, float y) { slopX = x; slopY = y; }
-    juce::Rectangle<float> touchArea() const { return box().expanded (slopX, slopY); }
+    void setSlop (float x, float y);
+    void setSlop (float left, float top, float right, float bottom);
+    juce::Rectangle<float> touchArea() const;
 
 protected:
     // A part can sit in a list that scrolls. On a touch screen a finger drags the list, and the
@@ -68,7 +78,7 @@ protected:
 
 private:
     juce::Rectangle<float> shape;
-    float slopX = 0.0f, slopY = 0.0f;
+    float slopL = 0.0f, slopT = 0.0f, slopR = 0.0f, slopB = 0.0f;
     juce::Point<int> listPlaceAtTouch;
     bool glidingAtTouch = false;
 };
@@ -259,6 +269,8 @@ public:
     explicit MorphFader (Ui&);
 
     juce::Rectangle<float> track() const;   // 26 pt inset groove centred inside the 44 pt hit box
+    juce::Rectangle<float> focusBox() const override { return track(); }
+    float focusRadius() const override;
     void refresh();
 
     void paint (juce::Graphics&) override;
@@ -297,6 +309,8 @@ public:
     ThrowFader (Ui&, const juce::String& paramId, int colourLayer);
 
     juce::Rectangle<float> track() const;   // 26 pt inset groove (as the A/B Morph slider) at box().getY() + 4 inside the 44 pt hit box
+    juce::Rectangle<float> focusBox() const override { return track(); }
+    float focusRadius() const override;
     bool helpContains (juce::Point<float> local) const override { return track().expanded (0.0f, 6.0f).contains (local); }
 
     void setQuiet (bool shouldBeQuiet);

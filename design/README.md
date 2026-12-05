@@ -1,6 +1,8 @@
 # Design
 
-The look and the behavior of Split Mix, locked on 2026-12-01. Phase 3b changed it on 2026-12-02: the Filter, green, the meters, the live bars, the In and Out faders, the display across the top, and the Screen style. Build the plugin to match these pages.
+The authoritative UI specification is **`ui-bible.md`** in this folder. Read `ui-bible.md` first for current layout, color tokens, control states, touch rules, and verification steps.
+
+The notes below keep the folder map and the historical record of how the look evolved from 2026-12-01 onward. Build the plugin to match `ui-bible.md` and the interactive pages in `mockup/built/`.
 
 An independent reviewer checked the mockup on the same day. The review and what was done about it are in `reviews/`.
 

@@ -17,10 +17,35 @@ Widget::Widget (Ui& u) : ui (u)
 void Widget::place (juce::Rectangle<float> newShape)
 {
     shape = newShape;
-    auto outer = shape.expanded (margin);
-    outer.setBottom (shape.getBottom() + juce::jmax (margin, below));
+    const float padL = juce::jmax (margin, slopL);
+    const float padT = juce::jmax (margin, slopT);
+    const float padR = juce::jmax (margin, slopR);
+    const float padB = juce::jmax (margin, juce::jmax (below, slopB));
+    const juce::Rectangle<float> outer (shape.getX() - padL, shape.getY() - padT,
+                                        shape.getWidth() + padL + padR, shape.getHeight() + padT + padB);
     setBounds (outer.getSmallestIntegerContainer());
     repaint();
+}
+
+void Widget::setSlop (float x, float y)
+{
+    setSlop (x, y, x, y);
+}
+
+void Widget::setSlop (float left, float top, float right, float bottom)
+{
+    slopL = left;
+    slopT = top;
+    slopR = right;
+    slopB = bottom;
+    if (! shape.isEmpty())
+        place (shape);
+}
+
+juce::Rectangle<float> Widget::touchArea() const
+{
+    const auto b = box();
+    return { b.getX() - slopL, b.getY() - slopT, b.getWidth() + slopL + slopR, b.getHeight() + slopT + slopB };
 }
 
 bool Widget::hitTest (int x, int y)
@@ -58,7 +83,7 @@ void Widget::paintFocusRing (juce::Graphics& g) const
     if (! hasKeyboardFocus (false))
         return;
     g.setColour (pal().roomLine);
-    g.drawRoundedRectangle (box().expanded (4.0f), radius + 4.0f, 2.0f);
+    g.drawRoundedRectangle (focusBox().expanded (4.0f), focusRadius() + 4.0f, 2.0f);
 }
 
 //==============================================================================
@@ -867,6 +892,11 @@ juce::Rectangle<float> MorphFader::track() const
     return { b.getX(), b.getCentreY() - sliderTrackHeight * 0.5f, b.getWidth(), sliderTrackHeight };
 }
 
+float MorphFader::focusRadius() const
+{
+    return sliderTrackRadius (pal());
+}
+
 void MorphFader::refresh()
 {
     const auto v = param.norm();
@@ -1090,7 +1120,7 @@ ThrowFader::ThrowFader (Ui& u, const juce::String& paramId, int layer)
     : Widget (u), info (control (paramId)), param (u.state(), paramId), colourLayer (layer)
 {
     margin = 16.0f;
-    radius = 9.0f;
+    radius = 8.0f;
     helpKey = info.help;
     setTitle (info.longLabel);
     setWantsKeyboardFocus (true);
@@ -1100,6 +1130,11 @@ juce::Rectangle<float> ThrowFader::track() const
 {
     const auto b = box();
     return { b.getX(), b.getY() + 4.0f, b.getWidth(), sliderTrackHeight };
+}
+
+float ThrowFader::focusRadius() const
+{
+    return sliderTrackRadius (pal());
 }
 
 void ThrowFader::setQuiet (bool shouldBeQuiet)
@@ -1185,11 +1220,7 @@ void ThrowFader::paint (juce::Graphics& g)
     // The same handle as the A/B Morph slider (12 x 26).
     paintSliderHandle (g, p, t, handleX, quiet ? p.dim : p.ink);
 
-    if (hasKeyboardFocus (true))
-    {
-        g.setColour (p.roomLine);
-        g.drawRoundedRectangle (t.expanded (3.0f), trackRadius + 3.0f, 2.0f);
-    }
+    paintFocusRing (g);
 }
 
 void ThrowFader::mouseDown (const juce::MouseEvent& e)

@@ -1232,6 +1232,8 @@ void testHelp()
 
     r.tap (nothing);
     check (r.screen.getMessage() == helpIntro(), "a tap on nothing shows how Help works again");
+    r.tap ({ 288.0f, 417.0f });
+    check (r.screen.getMessage() == helpIntro(), "hovering or tapping 'pre-fader' in Help mode does not hit the Clean send pill");
 
     r.tap (help);
     check (! r.screen.isHelpOn() && r.screen.getMessage().isEmpty(), "a second tap on ? leaves Help");
@@ -1249,10 +1251,11 @@ void testRules()
     // around a small control. And no control takes keyboard focus from a click.
     const auto audit = [&r] (const juce::String& where)
     {
-        juce::String tooSmall, grabbers;
+        juce::String tooSmall, grabbers, overlaps;
         int count = 0;
         const std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
         {
+            std::vector<std::pair<Widget*, juce::Rectangle<float>>> siblings;
             for (auto* child : c.getChildren())
             {
                 if (auto* w = dynamic_cast<Widget*> (child))
@@ -1266,6 +1269,24 @@ void testRules()
                         tooSmall << (w->getTitle().isNotEmpty() ? w->getTitle() : w->helpKey) << " (" << juce::String (w->touchArea().getHeight(), 1) << "), ";
                     if (w->getMouseClickGrabsKeyboardFocus())
                         grabbers << w->getTitle() << ", ";
+                    if (dynamic_cast<MixBars*> (w) == nullptr)
+                    {
+                        auto rTouch = w->touchArea() + w->getPosition().toFloat();
+                        // Fader's real hitTest only covers the track (y+50..bottom+4), not the icon area above it.
+                        if (auto* f = dynamic_cast<Fader*> (w))
+                        {
+                            const auto b = f->box();
+                            rTouch = juce::Rectangle<float> (b.getX() - 4.0f, b.getY() + 50.0f, b.getWidth() + 8.0f, b.getHeight() - 46.0f) + f->getPosition().toFloat();
+                        }
+                        for (const auto& [other, otherRect] : siblings)
+                        {
+                            const auto hit = rTouch.getIntersection (otherRect);
+                            if (hit.getWidth() > 0.5f && hit.getHeight() > 0.5f)
+                                overlaps << other->getTitle() << " vs " << w->getTitle()
+                                         << " (" << juce::String (hit.getWidth(), 1) << "x" << juce::String (hit.getHeight(), 1) << "), ";
+                        }
+                        siblings.push_back ({ w, rTouch });
+                    }
                 }
                 walk (*child);
             }
@@ -1273,13 +1294,16 @@ void testRules()
         walk (r.screen);
         check (tooSmall.isEmpty(), where + ": all " + juce::String (count) + " controls are at least 44 points tall" + (tooSmall.isEmpty() ? juce::String() : ". Too small: " + tooSmall));
         check (grabbers.isEmpty(), where + ": no control takes keyboard focus from a click" + (grabbers.isEmpty() ? juce::String() : ": " + grabbers));
+        check (overlaps.isEmpty(), where + ": no sibling touch areas overlap" + (overlaps.isEmpty() ? juce::String() : ": " + overlaps));
     };
 
     audit ("main screen");
-    // The parts phase 3b added are among them.
+    // The parts phases 3b, 5b and 5c added are among them.
     const juce::StringArray added { "Input", "Output", "Input: steps, reset and MIDI learn", "Output: steps, reset and MIDI learn",
                                     "Amp filter", "Room filter", "The display. Tap to switch between the scope and the blend.",
                                     "Select A", "Select B", "A/B morph", "A/B morph: exact steps and MIDI learn",
+                                    "Room send clean", "Room send amp",
+                                    "Room send clean: exact steps and MIDI learn", "Room send amp: exact steps and MIDI learn",
                                     "Mute Clean", "Solo Room" };
     juce::String absent;
     for (const auto& title : added)
