@@ -167,6 +167,7 @@ private:
     std::atomic<int> sideBProcessCount { 0 };
     std::atomic<float> smoothedMorphAtomic { 0.0f };
     std::array<bool, 2> wasAmpRunning { false, false }, wasRoomRunning { false, false };
+    std::array<int, 2> roomDrainRemaining { 0, 0 }, roomSilentSamples { 0, 0 };
 
     // Phase 5b: smoothed morph trajectory (30 ms ramp) and single-side handoff dip when B diverges at m=1.
     juce::SmoothedValue<float> morphSmooth;

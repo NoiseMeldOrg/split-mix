@@ -1667,6 +1667,79 @@ void testAbMorph()
                "idle Side B voice swap (0 -> 5) loads and updates trim accurately ("
                + juce::String (bDb, 1) + " vs " + juce::String (refDb, 1) + " dBFS)");
     }
+
+    // 8. Room tail drain across 100% A/B transitions (A = built-in Stairwell, B = hosted reverb):
+    //    (a) Visiting 100% B briefly does NOT wipe A's ringing Stairwell convolution tail; returning to A hears it fade back in.
+    //    (b) Visiting 0% A drains B's hosted reverb tail to silence and parks B (no frozen burst on later return, zero idle CPU).
+    {
+        struct DecayReverbStub final : splitmix::ExternalProcessor
+        {
+            explicit DecayReverbStub (double sr, float rt60) : decay (std::exp (-6.907755f / (float) (sr * rt60))) {}
+            bool process (juce::AudioBuffer<float>& io, int n, bool, int) noexcept override
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        state[ch] = io.getSample (ch, i) + state[ch] * decay;
+                        io.setSample (ch, i, state[ch]);
+                    }
+                }
+                return true;
+            }
+            float decay = 0.0f;
+            float state[2] { 0.0f, 0.0f };
+        };
+
+        Engine e;
+        DecayReverbStub extRoom (rate, 0.4f);   // 400 ms RT60 hosted reverb on Side B
+        e.setExternal (1, splitmix::room, &extRoom);
+
+        EngineParams p;
+        p.hasSideB = true;
+        p.morph = 0.0f;
+        p.level = { 0.0f, 0.0f, 1.0f };   // Room layer only
+        p.ampOn = false;
+        p.roomOn = true;
+        p.roomSendClean = 1.0f;
+        p.roomSendAmp = 0.0f;
+        p.roomVoice = 5;   // Stairwell (long built-in room) on Side A
+        p.roomSize = 1.0f;
+        p.levelMatch = false;
+        p.sideB = static_cast<const SideEngineParams&> (p);
+        p.sideB.roomSource = splitmix::Source::plugin;
+        e.prepare (rate, 2, 2, p);
+
+        // (a) Feed a 50 ms burst on A (0%), visit 100% B for 120 ms, then return to A (0%).
+        auto burst = pinkNoise ((int) (0.05 * rate), -6.0f, 71);
+        run (e, burst, p);
+        p.morph = 1.0f;
+        run (e, Signal ((int) (0.12 * rate)), p);   // settles fully to 100% B (needA == false)
+        p.morph = 0.0f;
+        const auto backToA = run (e, Signal ((int) (0.25 * rate)), p);
+        const auto tailADb = rmsDb (backToA.main, 2048, (int) (0.25 * rate));
+        check (tailADb > -55.0,
+               "visiting 100% B does not wipe A's ringing Stairwell tail (" + juce::String (tailADb, 1) + " dBFS on return)");
+
+        // (b) Feed a burst on B (100%), switch to A (0%) and wait 1.2 s so B's 400 ms reverb drains and parks.
+        p.morph = 1.0f;
+        run (e, Signal ((int) (0.05 * rate)), p);
+        run (e, burst, p);
+        p.morph = 0.0f;
+        run (e, Signal ((int) (1.2 * rate)), p);
+        const auto countAfterDrain = e.getSideBProcessCount();
+        run (e, Signal ((int) (0.2 * rate)), p);
+        const auto countAtRest = e.getSideBProcessCount();
+        check (countAtRest == countAfterDrain,
+               "hosted room on B parks at 0% CPU after tail drains (" + juce::String (countAfterDrain) + " -> " + juce::String (countAtRest) + ")");
+
+        // Returning to B after B drained must NOT burst a stale frozen reverb tail (measured after 30 ms morph ramp).
+        p.morph = 1.0f;
+        const auto returnB = run (e, Signal ((int) (0.2 * rate)), p);
+        const auto staleBDb = rmsDb (returnB.main, 2048, (int) (0.2 * rate));
+        check (staleBDb < -75.0,
+               "returning to B after drain has no frozen reverb burst (" + juce::String (staleBDb, 1) + " dBFS)");
+    }
 }
 
 //==============================================================================

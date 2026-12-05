@@ -359,6 +359,8 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
 
     wasAmpRunning = { initEff.ampOn && initMorph < 1.0f, initEff.ampOn && params.hasSideB && initMorph > 0.0f };
     wasRoomRunning = { initEff.roomOn && initMorph < 1.0f, initEff.roomOn && params.hasSideB && initMorph > 0.0f };
+    roomDrainRemaining = { 0, 0 };
+    roomSilentSamples = { 0, 0 };
 
     levelMatch.prepare (rate);
     lastUnpredicted = Unpredicted (initEff, params, getSwapCount(), ! amp[0].activeCurve().isEmpty(), 0);
@@ -577,6 +579,8 @@ void Engine::processChunk (const float* const* in, float* const* out,
         cleanDelay.reset();
         dryDelay.reset();
         ampWait.reset();
+        roomDrainRemaining = { 0, 0 };
+        roomSilentSamples = { 0, 0 };
         for (int s = 0; s < 2; ++s)
         {
             ampPad[(size_t) s].reset();
@@ -858,8 +862,38 @@ void Engine::processChunk (const float* const* in, float* const* out,
         roomHandGain.setTargetValue (1.0f);
     }
 
-    const bool runRoom0 = roomRunning && (roomDual || activeSingleRoom == 0);
-    const bool runRoom1 = roomRunning && (roomDual || activeSingleRoom == 1);
+    const bool heardRoom0 = roomRunning && (roomDual || activeSingleRoom == 0);
+    const bool heardRoom1 = roomRunning && (roomDual || activeSingleRoom == 1);
+    const int silentStopSamples = juce::jmax (1, (int) std::ceil (0.1 * rate));
+    const auto drainBudgetSamples = [this] (int side) noexcept
+    {
+        const float sec = roomStage[(size_t) side].isPluginActive()
+                        ? 6.0f
+                        : juce::jlimit (0.5f, 8.0f, roomStage[(size_t) side].getTailSeconds() + 0.1f);
+        return (int) std::ceil (rate * (double) sec);
+    };
+    if (! roomRunning)
+    {
+        roomDrainRemaining = { 0, 0 };
+        roomSilentSamples = { 0, 0 };
+    }
+    else
+    {
+        if (heardRoom0)
+        {
+            roomDrainRemaining[0] = drainBudgetSamples (0);
+            roomSilentSamples[0] = 0;
+        }
+        if (heardRoom1)
+        {
+            roomDrainRemaining[1] = drainBudgetSamples (1);
+            roomSilentSamples[1] = 0;
+        }
+    }
+    const bool drainRoom0 = roomRunning && ! heardRoom0 && roomDrainRemaining[0] > 0;
+    const bool drainRoom1 = roomRunning && ! heardRoom1 && roomDrainRemaining[1] > 0;
+    const bool runRoom0 = heardRoom0 || drainRoom0;
+    const bool runRoom1 = heardRoom1 || drainRoom1;
     if (runRoom1)
         sideBProcessCount.fetch_add (1, std::memory_order_relaxed);
 
@@ -882,9 +916,11 @@ void Engine::processChunk (const float* const* in, float* const* out,
             for (int ch = 0; ch < 2; ++ch)
             {
                 const float sample = a * ampBuf.getSample (ch, i) + c * cleanForRoom.getSample (ch, i);
-                roomBuf.getWritePointer (ch)[i] = sample;
-                if (runRoom1)
+                roomBuf.getWritePointer (ch)[i] = heardRoom0 ? sample : 0.0f;
+                if (heardRoom1)
                     roomBufB.getWritePointer (ch)[i] = sample;
+                else if (drainRoom1)
+                    roomBufB.getWritePointer (ch)[i] = 0.0f;
             }
         }
     }
@@ -896,9 +932,24 @@ void Engine::processChunk (const float* const* in, float* const* out,
         roomBufB.clear (0, n);
     }
 
+    constexpr float drainSilenceThreshold = 1.0e-4f;   // -80 dBFS
+
     if (runRoom0)
     {
         roomStage[0].process (roomBuf, n, roomParamsA, offset);
+        if (drainRoom0)
+        {
+            const float peak = juce::jmax (roomBuf.getMagnitude (0, 0, n), roomBuf.getMagnitude (1, 0, n));
+            roomSilentSamples[0] = peak < drainSilenceThreshold ? roomSilentSamples[0] + n : 0;
+            roomDrainRemaining[0] -= n;
+            if (roomSilentSamples[0] >= silentStopSamples || roomDrainRemaining[0] <= 0)
+            {
+                roomDrainRemaining[0] = 0;
+                roomSilentSamples[0] = 0;
+                roomStage[0].clearAudioState();
+            }
+        }
+        wasRoomRunning[0] = ! drainRoom0 || roomDrainRemaining[0] > 0;
     }
     else
     {
@@ -906,12 +957,25 @@ void Engine::processChunk (const float* const* in, float* const* out,
             roomStage[0].clearAudioState();
         roomStage[0].pollMailbox (roomParamsA);
         roomBuf.clear (0, n);
+        wasRoomRunning[0] = false;
     }
-    wasRoomRunning[0] = runRoom0;
 
     if (runRoom1)
     {
         roomStage[1].process (roomBufB, n, roomParamsB, offset);
+        if (drainRoom1)
+        {
+            const float peak = juce::jmax (roomBufB.getMagnitude (0, 0, n), roomBufB.getMagnitude (1, 0, n));
+            roomSilentSamples[1] = peak < drainSilenceThreshold ? roomSilentSamples[1] + n : 0;
+            roomDrainRemaining[1] -= n;
+            if (roomSilentSamples[1] >= silentStopSamples || roomDrainRemaining[1] <= 0)
+            {
+                roomDrainRemaining[1] = 0;
+                roomSilentSamples[1] = 0;
+                roomStage[1].clearAudioState();
+            }
+        }
+        wasRoomRunning[1] = ! drainRoom1 || roomDrainRemaining[1] > 0;
     }
     else
     {
@@ -920,8 +984,8 @@ void Engine::processChunk (const float* const* in, float* const* out,
         if (params.hasSideB)
             roomStage[1].pollMailbox (roomParamsB);
         roomBufB.clear (0, n);
+        wasRoomRunning[1] = false;
     }
-    wasRoomRunning[1] = runRoom1;
 
     // Pad EACH room stage individually to alignRoom BEFORE crossfading.
     for (int i = 0; i < n; ++i)
