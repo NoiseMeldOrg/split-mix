@@ -1,0 +1,33 @@
+# Phase 6: Installers and release - Independent review
+
+**Reviewer:** Separate subagent (`Phase 6 Packaging & Release Reviewer`)
+**Date:** 2026-12-05
+**Final verdict:** **PASS** (Round 2)
+
+## Round 1 findings (all fixed)
+
+1. **Must-fix #1 (Windows `pwsh` exit-code handling):** PowerShell steps in `release.yml` did not enable `$PSNativeCommandUseErrorActionPreference = $true` and did not check `Start-Process` exit codes for installer/uninstaller runs.
+   - **Fix:** Added `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true` to Windows `pwsh` steps and used `-Wait -PassThru` with explicit `$ExitCode -ne 0` checks on both installer and uninstaller.
+2. **Must-fix #2 (Cross-platform install qualification gaps):** Qualification needed reinstall checks, preset sentinel survival, installed-binary signature checks when `sign=true`, all 5 macOS `pkgutil` receipts, full uninstall path checks, and Linux `.tar.gz` qualification.
+   - **Fix:** Added complete fresh-install, reinstall, preset-sentinel, installed-binary signature (when signed), validator (`pluginval`, `auval` + Rosetta `auval`, `clap-validator`), and full uninstall checks on Windows, macOS, and Linux (both `.deb` and `.tar.gz` with isolated `HOME` and `--typo` rejection).
+3. **Must-fix #3 (Linux tarball `install.sh`/`uninstall.sh` arg parsing):** Unknown flags silently fell through to user install/uninstall.
+   - **Fix:** Strictly accept only no args, `--system`, or `-h`/`--help`; exit 1 on unknown or extra arguments.
+4. **Must-fix #4 (macOS `package.sh` verification hardening):** Replaced deprecated `codesign --verify --deep` with explicit verification of every inner `SplitMixScanner`, `splitmix-ctl`, and outer bundle plus `TeamIdentifier`; asserted non-empty `pkgbuild --analyze` items; rejected partial `--notary-*` flags; checked `status: Accepted` on notarytool output; eliminated `xar -tf | grep -q` `pipefail` SIGPIPE hazard; parsed recursive `choices.plist` via `plistlib` confirming all 5 choices; stripped extended attributes (`xattr -cr`, `COPYFILE_DISABLE=1`); verified all component `.pkg` payloads.
+5. **Must-fix #5 (macOS CI temporary keychain cleanup):** `SIGN_KEYCHAIN` was written to `$GITHUB_ENV` only at the end of the import step, risking a leaked temporary keychain on mid-step failure.
+   - **Fix:** Write `SIGN_KEYCHAIN=$kc` immediately after `security create-keychain` and fall back to `${SIGN_KEYCHAIN:-$RUNNER_TEMP/signing.keychain-db}` in the `if: always()` cleanup step.
+6. **Must-fix #6 (Version input safety and upfront `VERSION` match):** Raw `${{ inputs.version }}` was interpolated inside `run:` scripts and `linux`/`macos` did not validate `inputs.version` against `VERSION` before compiling.
+   - **Fix:** Passed `VERSION_INPUT` and `SIGN_INPUT` via `env:` everywhere in `run:` scripts and validated semver + `VERSION` file match up front in all 4 jobs (`windows`, `linux`, `macos`, `assemble`).
+7. **Must-fix #7 (Debian `.deb` icons, `Depends`, and file permissions):** 1024px icon was placed under `256x256/apps`, `Depends:` used `libasound2` only and missed `libxrender1`, and explicit permissions were missing.
+   - **Fix:** Installed 1024px and 32px icons into matching `hicolor/1024x1024/apps` and `hicolor/32x32/apps` dirs, updated `Depends:` to `libasound2t64 | libasound2` + `libxrender1`, and set explicit `chmod 755 DEBIAN` / `644` file modes.
+8. **Warnings #1 to #6:** Switched `azure/artifact-signing-action` `files:` to `|-`; added `xargs -d '\n' -r sha256sum` + `test -s SHA256SUMS.txt`; set `UninstallDisplayIcon={app}\split-mix.ico` in `split-mix.iss`; fixed JSON5 trailing-comma parsing, 3-part `GLIBC_` regex, and LV2 checks in `verify-artifacts.py`; added Windows/Mac CLI path notes in `docs/user-guide.md`.
+
+## Round 2 verification
+
+- All 7 Must-Fix items and all addressed warnings verified cleanly across `.github/workflows/release.yml`, `packaging/macos/package.sh`, `packaging/linux/build-deb.sh`, `packaging/linux/build-tarball.sh`, `packaging/windows/split-mix.iss`, `packaging/verify-artifacts.py`, `src/ui/Links.h`, `README.md`, `docs/user-guide.md`, and `release-notes.md`.
+- Static checks passed with zero errors or warnings: `shellcheck` (including extracted tarball `install.sh` and `uninstall.sh`), `bash -n`, `ruby -ryaml`, `python3 -m py_compile`, and em/en dash scan.
+
+## Non-blocking notes for live release runs
+
+- Watch the first signed Windows run in case `azure/artifact-signing-action` rejects `.vst3` or `.clap` extensions directly (temporary `.dll` rename workaround is documented in the signing notes), and confirm all 6 `AZURE_*` secrets are set before `sign=true`.
+- `packaging/macos/logo.png` and `logo-dark.png` share the dark-squircle icon (visible in both Light and Dark Mode; optional visual polish later).
+- Remember to update the `notes_file` path in `.github/workflows/release.yml` for releases after 1.0.0.

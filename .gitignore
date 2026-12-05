@@ -2,6 +2,7 @@
 build/
 build-*/
 cmake-build-*/
+dist/
 out/
 Builds/
 *.o
@@ -43,6 +44,7 @@ desktop.ini
 .env
 .env.*
 *.p12
+*.p8
 *.pfx
 *.cer
 *.key

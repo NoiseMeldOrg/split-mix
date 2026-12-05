@@ -1,0 +1,724 @@
+# Builds, verifies, signs (when sign=true), packages, and install-qualifies Split Mix releases.
+# Manual dispatch only, restricted to main. All actions pinned to full commit SHAs.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (must match VERSION file, e.g. 1.0.0)"
+        type: string
+        required: true
+        default: "1.0.0"
+      platforms:
+        description: "Platforms to build (default skips 10x private macOS runner; build Mac locally while private)"
+        type: choice
+        default: windows-linux
+        options:
+          - windows-linux
+          - all
+          - windows
+          - linux
+          - macos
+      sign:
+        description: "Sign (and notarize on macOS) with release credentials"
+        type: boolean
+        default: false
+      create_draft_release:
+        description: "Create a GitHub Draft Release with all built installers and SHA256SUMS.txt"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  PLUGINVAL_VERSION: v1.0.4
+  BUILD_DIR: build
+  VERSION_INPUT: ${{ inputs.version }}
+  SIGN_INPUT: ${{ inputs.sign }}
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # Windows x64 (Inno Setup .exe, Azure Artifact Signing via passwordless OIDC)
+  # No `environment:` key and no job-level AZURE_* env vars (required for OIDC).
+  # ----------------------------------------------------------------------------
+  windows:
+    name: Windows x64
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.platforms == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Validate inputs and signing secrets
+        shell: pwsh
+        env:
+          CHECK_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          CHECK_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          CHECK_AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          CHECK_AZURE_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          CHECK_AZURE_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          CHECK_AZURE_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:VERSION_INPUT -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Invalid semver version: $env:VERSION_INPUT"
+          }
+          if ($env:SIGN_INPUT -eq "true") {
+            foreach ($name in @("CHECK_AZURE_CLIENT_ID","CHECK_AZURE_TENANT_ID","CHECK_AZURE_SUBSCRIPTION_ID","CHECK_AZURE_ENDPOINT","CHECK_AZURE_ACCOUNT","CHECK_AZURE_PROFILE")) {
+              if ([string]::IsNullOrWhiteSpace((Get-Item "env:$name").Value)) {
+                throw "Missing required signing secret: $name"
+              }
+            }
+          }
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+
+      - name: Check version matches VERSION file
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repoVersion = (Get-Content -Raw -Path VERSION).Trim()
+          if ($env:VERSION_INPUT -ne $repoVersion) {
+            throw "Input version '$env:VERSION_INPUT' does not match VERSION file '$repoVersion'"
+          }
+
+      - name: Install Ninja
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          choco install ninja -y --no-progress
+
+      - name: Set up Visual C++ tools
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Cache compiled objects (sccache)
+        uses: hendrikmuhs/ccache-action@dbeefd73e8e2ffc1bbc412570072735eb4db3607 # v1.2.25
+        with:
+          variant: sccache
+          key: windows-2025-release
+          max-size: 2G
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S . -B "$env:BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake --build "$env:BUILD_DIR" --config Release --parallel 4
+
+      - name: Run unit and integration tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          ctest --test-dir "$env:BUILD_DIR" -C Release --output-on-failure
+
+      - name: Verify built artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python packaging/verify-artifacts.py --platform windows --build-dir "$env:BUILD_DIR" --version "$env:VERSION_INPUT"
+
+      - name: Azure login (OIDC)
+        if: inputs.sign == true
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign Windows PE binaries (VST3, CLAP, Standalone, Scanner, CLI)
+        if: inputs.sign == true
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files: |-
+            ${{ github.workspace }}\build\SplitMix_artefacts\Release\VST3\Split Mix.vst3\Contents\x86_64-win\Split Mix.vst3
+            ${{ github.workspace }}\build\SplitMix_artefacts\Release\VST3\Split Mix.vst3\Contents\x86_64-win\SplitMixScanner.exe
+            ${{ github.workspace }}\build\SplitMix_artefacts\Release\CLAP\Split Mix.clap
+            ${{ github.workspace }}\build\SplitMix_artefacts\Release\Standalone\Split Mix.exe
+            ${{ github.workspace }}\build\SplitMixScanner_artefacts\Release\SplitMixScanner.exe
+            ${{ github.workspace }}\build\SplitMixCtl_artefacts\Release\splitmix-ctl.exe
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify Authenticode signatures on binaries
+        if: inputs.sign == true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $targets = @(
+            "build\SplitMix_artefacts\Release\VST3\Split Mix.vst3\Contents\x86_64-win\Split Mix.vst3",
+            "build\SplitMix_artefacts\Release\VST3\Split Mix.vst3\Contents\x86_64-win\SplitMixScanner.exe",
+            "build\SplitMix_artefacts\Release\CLAP\Split Mix.clap",
+            "build\SplitMix_artefacts\Release\Standalone\Split Mix.exe",
+            "build\SplitMixScanner_artefacts\Release\SplitMixScanner.exe",
+            "build\SplitMixCtl_artefacts\Release\splitmix-ctl.exe"
+          )
+          foreach ($t in $targets) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $t
+            if ($sig.Status -ne 'Valid') { throw "Invalid signature on $t : $($sig.Status)" }
+            if ($null -eq $sig.TimeStamperCertificate) { throw "Missing timestamp on $t" }
+          }
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DMyAppVersion=$env:VERSION_INPUT" "/DBuildDir=..\..\build" "/DOutDir=..\..\dist" "packaging\windows\split-mix.iss"
+
+      - name: Sign Windows installer
+        if: inputs.sign == true
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\dist\Split-Mix-${{ inputs.version }}-Windows-x64-Setup.exe
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify Authenticode signature on installer
+        if: inputs.sign == true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "dist\Split-Mix-$env:VERSION_INPUT-Windows-x64-Setup.exe"
+          $sig = Get-AuthenticodeSignature -LiteralPath $exe
+          if ($sig.Status -ne 'Valid') { throw "Invalid installer signature: $($sig.Status)" }
+          if ($null -eq $sig.TimeStamperCertificate) { throw "Missing installer timestamp" }
+
+      - name: Qualify silent install, reinstall, pluginval, and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $presetDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Noise Meld\Split Mix\Presets"
+          New-Item -ItemType Directory -Force -Path $presetDir | Out-Null
+          $sentinel = Join-Path $presetDir "sentinel.splitmix"
+          Set-Content -Path $sentinel -Value "keep-me" -NoNewline
+
+          $setup = "dist\Split-Mix-$env:VERSION_INPUT-Windows-x64-Setup.exe"
+          foreach ($pass in @("fresh install", "reinstall")) {
+            $proc = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/NORESTART" -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Installer failed during $pass with exit code $($proc.ExitCode)" }
+          }
+
+          if (-not (Test-Path $sentinel) -or (Get-Content -Raw $sentinel) -ne "keep-me") {
+            throw "Preset sentinel was lost or modified during install/reinstall"
+          }
+
+          $vst3        = "C:\Program Files\Common Files\VST3\Split Mix.vst3"
+          $vst3Bin     = "$vst3\Contents\x86_64-win\Split Mix.vst3"
+          $vst3Scanner = "$vst3\Contents\x86_64-win\SplitMixScanner.exe"
+          $clap        = "C:\Program Files\Common Files\CLAP\Split Mix.clap"
+          $appDir      = "C:\Program Files\Noise Meld\Split Mix"
+          $app         = "$appDir\Split Mix.exe"
+          $appScanner  = "$appDir\SplitMixScanner.exe"
+          $ctl         = "$appDir\splitmix-ctl.exe"
+
+          $installedBins = @($vst3Bin, $vst3Scanner, $clap, $app, $appScanner, $ctl)
+          foreach ($p in $installedBins) {
+            if (-not (Test-Path $p)) { throw "Installed file missing: $p" }
+          }
+
+          if ($env:SIGN_INPUT -eq "true") {
+            foreach ($p in $installedBins) {
+              $sig = Get-AuthenticodeSignature -LiteralPath $p
+              if ($sig.Status -ne 'Valid') { throw "Invalid installed signature on $p : $($sig.Status)" }
+              if ($null -eq $sig.TimeStamperCertificate) { throw "Missing timestamp on installed binary $p" }
+            }
+          }
+
+          & $ctl --help | Out-Null
+
+          curl.exe -sSfL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSION/pluginval_Windows.zip"
+          Expand-Archive -Path pluginval.zip -DestinationPath pluginval -Force
+          & .\pluginval\pluginval.exe --strictness-level 5 --validate-in-process $vst3
+
+          $uninst = "$appDir\unins000.exe"
+          $uproc = Start-Process -FilePath $uninst -ArgumentList "/VERYSILENT","/NORESTART" -Wait -PassThru
+          if ($uproc.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($uproc.ExitCode)" }
+          Start-Sleep -Seconds 2
+
+          foreach ($p in @($vst3, $clap, $app, $appScanner, $ctl)) {
+            if (Test-Path $p) { throw "Uninstall left behind: $p" }
+          }
+          if (-not (Test-Path $sentinel) -or (Get-Content -Raw $sentinel) -ne "keep-me") {
+            throw "Uninstall removed or altered user preset sentinel"
+          }
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-windows
+          path: dist/Split-Mix-${{ inputs.version }}-Windows-x64-Setup.exe
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------------------
+  # Linux x86_64 (.deb and portable .tar.gz, Ubuntu 22.04 / glibc 2.35 baseline)
+  # ----------------------------------------------------------------------------
+  linux:
+    name: Linux x86_64
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.platforms == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'linux')
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    timeout-minutes: 60
+    steps:
+      - name: Validate version input
+        run: |
+          if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid semver version: $VERSION_INPUT" >&2
+            exit 1
+          fi
+
+      - name: Install build dependencies (Ubuntu 22.04 / glibc 2.35)
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git unzip xz-utils python3 binutils dpkg-dev \
+            build-essential cmake ninja-build ccache pkg-config xvfb \
+            libasound2-dev libjack-jackd2-dev \
+            libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
+            libglu1-mesa-dev mesa-common-dev
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+
+      - name: Check version matches VERSION file
+        run: |
+          repo_version="$(tr -d '[:space:]' < VERSION)"
+          if [[ "$VERSION_INPUT" != "$repo_version" ]]; then
+            echo "Input version '$VERSION_INPUT' does not match VERSION file '$repo_version'" >&2
+            exit 1
+          fi
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$BUILD_DIR" --config Release --parallel 4
+
+      - name: Run unit and integration tests
+        run: xvfb-run -a ctest --test-dir "$BUILD_DIR" -C Release --output-on-failure
+
+      - name: Verify built artifacts and glibc <= 2.35 ceiling
+        run: python3 packaging/verify-artifacts.py --platform linux --build-dir "$BUILD_DIR" --version "$VERSION_INPUT"
+
+      - name: Build .deb and .tar.gz
+        run: |
+          packaging/linux/build-deb.sh --build-dir "$BUILD_DIR" --out-dir dist --version "$VERSION_INPUT"
+          packaging/linux/build-tarball.sh --build-dir "$BUILD_DIR" --out-dir dist --version "$VERSION_INPUT"
+
+      - name: Qualify .deb and .tar.gz install, reinstall, validators, and uninstall
+        run: |
+          set -euo pipefail
+
+          # 1. Qualify .deb (fresh install, reinstall, validators, uninstall, preset survival)
+          preset_dir="$HOME/Documents/Noise Meld/Split Mix/Presets"
+          mkdir -p "$preset_dir"
+          sentinel="$preset_dir/sentinel.splitmix"
+          printf 'keep-me' > "$sentinel"
+
+          deb_pkg="dist/split-mix_${VERSION_INPUT}_amd64.deb"
+          dpkg -i "$deb_pkg"
+          dpkg -i "$deb_pkg"
+          test "$(cat "$sentinel")" = "keep-me"
+
+          for f in \
+            "/usr/lib/vst3/Split Mix.vst3" \
+            "/usr/lib/clap/Split Mix.clap" \
+            "/usr/lib/lv2/Split Mix.lv2" \
+            "/usr/bin/split-mix" \
+            "/usr/bin/splitmix-ctl" \
+            "/usr/lib/split-mix/SplitMixScanner"; do
+            test -e "$f"
+          done
+          splitmix-ctl --help >/dev/null
+
+          curl -sSfL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/pluginval_Linux.zip"
+          unzip -q pluginval.zip -d pluginval
+          xvfb-run -a ./pluginval/pluginval --strictness-level 5 --validate-in-process --skip-gui-tests "/usr/lib/vst3/Split Mix.vst3"
+
+          curl -sSfL -o clap-validator.zip "https://github.com/free-audio/clap-validator/releases/download/0.4.1/clap-validator-0.4.1-127-g152b982-ubuntu-22.04.zip"
+          unzip -q clap-validator.zip -d clap-validator
+          for archive in clap-validator/*.tar.gz; do [ -e "$archive" ] && tar xzf "$archive" -C clap-validator; done
+          validator="$(find clap-validator -type f -name clap-validator | head -n 1)"
+          chmod +x "$validator"
+          xvfb-run -a "$validator" validate "/usr/lib/clap/Split Mix.clap"
+
+          dpkg -r split-mix
+          for f in \
+            "/usr/lib/vst3/Split Mix.vst3" \
+            "/usr/lib/clap/Split Mix.clap" \
+            "/usr/lib/lv2/Split Mix.lv2" \
+            "/usr/bin/split-mix" \
+            "/usr/bin/splitmix-ctl" \
+            "/usr/lib/split-mix/SplitMixScanner"; do
+            test ! -e "$f"
+          done
+          test "$(cat "$sentinel")" = "keep-me"
+
+          # 2. Qualify portable .tar.gz (bad arg rejection, install, reinstall, uninstall, preset survival)
+          tmp_tar="$(mktemp -d)"
+          tmp_home="$(mktemp -d)"
+          trap 'rm -rf "$tmp_tar" "$tmp_home"' EXIT
+
+          tar xzf "dist/Split-Mix-${VERSION_INPUT}-Linux-x86_64.tar.gz" -C "$tmp_tar"
+          bundle_dir="$tmp_tar/Split-Mix-${VERSION_INPUT}-Linux-x86_64"
+
+          tar_preset_dir="$tmp_home/Documents/Noise Meld/Split Mix/Presets"
+          mkdir -p "$tar_preset_dir"
+          tar_sentinel="$tar_preset_dir/sentinel.splitmix"
+          printf 'keep-me' > "$tar_sentinel"
+
+          if HOME="$tmp_home" "$bundle_dir/install.sh" --typo >/dev/null 2>&1; then
+            echo "ERROR: tarball install.sh accepted unknown flag --typo" >&2
+            exit 1
+          fi
+          test ! -e "$tmp_home/.local/bin/splitmix-ctl"
+
+          HOME="$tmp_home" "$bundle_dir/install.sh"
+          HOME="$tmp_home" "$bundle_dir/install.sh"
+          test "$(cat "$tar_sentinel")" = "keep-me"
+
+          for f in \
+            "$tmp_home/.vst3/Split Mix.vst3" \
+            "$tmp_home/.clap/Split Mix.clap" \
+            "$tmp_home/.lv2/Split Mix.lv2" \
+            "$tmp_home/.local/bin/split-mix" \
+            "$tmp_home/.local/bin/splitmix-ctl" \
+            "$tmp_home/.local/lib/split-mix/SplitMixScanner"; do
+            test -e "$f"
+          done
+          HOME="$tmp_home" "$tmp_home/.local/bin/splitmix-ctl" --help >/dev/null
+
+          if HOME="$tmp_home" "$bundle_dir/uninstall.sh" --typo >/dev/null 2>&1; then
+            echo "ERROR: tarball uninstall.sh accepted unknown flag --typo" >&2
+            exit 1
+          fi
+          test -e "$tmp_home/.local/bin/splitmix-ctl"
+
+          HOME="$tmp_home" "$bundle_dir/uninstall.sh"
+          for f in \
+            "$tmp_home/.vst3/Split Mix.vst3" \
+            "$tmp_home/.clap/Split Mix.clap" \
+            "$tmp_home/.lv2/Split Mix.lv2" \
+            "$tmp_home/.local/bin/split-mix" \
+            "$tmp_home/.local/bin/splitmix-ctl" \
+            "$tmp_home/.local/lib/split-mix/SplitMixScanner"; do
+            test ! -e "$f"
+          done
+          test "$(cat "$tar_sentinel")" = "keep-me"
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-linux
+          path: |
+            dist/split-mix_${{ inputs.version }}_amd64.deb
+            dist/Split-Mix-${{ inputs.version }}-Linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------------------
+  # macOS Universal (arm64 + x86_64 .pkg, Developer ID signing + notarization)
+  # ----------------------------------------------------------------------------
+  macos:
+    name: macOS Universal
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.platforms == 'all' || inputs.platforms == 'macos')
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Validate inputs and signing secrets
+        env:
+          APP_CERT: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_CERT_BASE64 }}
+          APP_PASS: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_CERT_PASSWORD }}
+          INST_CERT: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER_CERT_BASE64 }}
+          INST_PASS: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER_CERT_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid semver version: $VERSION_INPUT" >&2
+            exit 1
+          fi
+          if [[ "$SIGN_INPUT" == "true" ]]; then
+            for name in APP_CERT APP_PASS INST_CERT INST_PASS NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
+              if [[ -z "${!name}" ]]; then
+                echo "Missing required macOS signing secret: $name" >&2
+                exit 1
+              fi
+            done
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+
+      - name: Check version matches VERSION file
+        run: |
+          repo_version="$(tr -d '[:space:]' < VERSION)"
+          if [[ "$VERSION_INPUT" != "$repo_version" ]]; then
+            echo "Input version '$VERSION_INPUT' does not match VERSION file '$repo_version'" >&2
+            exit 1
+          fi
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Cache compiled objects (ccache)
+        uses: hendrikmuhs/ccache-action@dbeefd73e8e2ffc1bbc412570072735eb4db3607 # v1.2.25
+        with:
+          key: macos-15-release
+          max-size: 1G
+
+      - name: Configure and build universal binary
+        run: |
+          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build "$BUILD_DIR" --config Release --parallel 4
+
+      - name: Run unit and integration tests
+        run: ctest --test-dir "$BUILD_DIR" -C Release --output-on-failure
+
+      - name: Verify built artifacts
+        run: python3 packaging/verify-artifacts.py --platform macos --build-dir "$BUILD_DIR" --version "$VERSION_INPUT"
+
+      - name: Import temporary signing keychain
+        if: inputs.sign == true
+        env:
+          APP_CERT: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_CERT_BASE64 }}
+          APP_PASS: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_CERT_PASSWORD }}
+          INST_CERT: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER_CERT_BASE64 }}
+          INST_PASS: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER_CERT_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+        run: |
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kc_pw="$(openssl rand -hex 24)"
+          security create-keychain -p "$kc_pw" "$kc"
+          echo "SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kc_pw" "$kc"
+
+          printf '%s' "$APP_CERT" | base64 --decode > "$RUNNER_TEMP/app.p12"
+          printf '%s' "$INST_CERT" | base64 --decode > "$RUNNER_TEMP/inst.p12"
+          printf '%s' "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          chmod 600 "$RUNNER_TEMP/app.p12" "$RUNNER_TEMP/inst.p12" "$RUNNER_TEMP/notary.p8"
+
+          tools=()
+          for app in codesign security pkgbuild productbuild productsign; do
+            tools+=(-T "/usr/bin/$app")
+          done
+          security import "$RUNNER_TEMP/app.p12" -k "$kc" -f pkcs12 -P "$APP_PASS" "${tools[@]}"
+          security import "$RUNNER_TEMP/inst.p12" -k "$kc" -f pkcs12 -P "$INST_PASS" "${tools[@]}"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kc_pw" "$kc"
+          security list-keychains -d user | xargs security list-keychains -d user -s "$kc"
+
+          app_id="$(security find-identity -v "$kc" | grep -m1 'Developer ID Application:' | sed -E 's/.*"([^"]+)".*/\1/')"
+          inst_id="$(security find-identity -v "$kc" | grep -m1 'Developer ID Installer:' | sed -E 's/.*"([^"]+)".*/\1/')"
+          test -n "$app_id"
+          test -n "$inst_id"
+          echo "SIGN_APP_ID=$app_id" >> "$GITHUB_ENV"
+          echo "SIGN_INST_ID=$inst_id" >> "$GITHUB_ENV"
+
+      - name: Build, sign, and notarize .pkg
+        env:
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          args=(--build-dir "$BUILD_DIR" --out-dir dist --version "$VERSION_INPUT")
+          if [[ "$SIGN_INPUT" == "true" ]]; then
+            args+=(
+              --sign-app "$SIGN_APP_ID"
+              --sign-installer "$SIGN_INST_ID"
+              --keychain "$SIGN_KEYCHAIN"
+              --notary-key "$RUNNER_TEMP/notary.p8"
+              --notary-key-id "$NOTARY_KEY_ID"
+              --notary-issuer "$NOTARY_ISSUER"
+            )
+          fi
+          packaging/macos/package.sh "${args[@]}"
+
+      - name: Qualify macOS .pkg install, reinstall, auval, pluginval, and uninstall
+        run: |
+          set -euo pipefail
+
+          preset_dir="$HOME/Library/Audio/Presets/Noise Meld/Split Mix"
+          mkdir -p "$preset_dir"
+          sentinel="$preset_dir/sentinel.splitmix"
+          printf 'keep-me' > "$sentinel"
+
+          pkg="dist/Split-Mix-${VERSION_INPUT}-macOS.pkg"
+          sudo installer -pkg "$pkg" -target /
+          sudo installer -pkg "$pkg" -target /
+          test "$(cat "$sentinel")" = "keep-me"
+
+          pkgs="$(pkgutil --pkgs)"
+          for id in \
+            com.noisemeld.splitmix.vst3.pkg \
+            com.noisemeld.splitmix.au.pkg \
+            com.noisemeld.splitmix.clap.pkg \
+            com.noisemeld.splitmix.standalone.pkg \
+            com.noisemeld.splitmix.support.pkg; do
+            grep -Fxq "$id" <<< "$pkgs"
+          done
+
+          vst3="/Library/Audio/Plug-Ins/VST3/Split Mix.vst3"
+          au="/Library/Audio/Plug-Ins/Components/Split Mix.component"
+          clap="/Library/Audio/Plug-Ins/CLAP/Split Mix.clap"
+          app="/Applications/Split Mix.app"
+          ctl="/usr/local/bin/splitmix-ctl"
+          support="/Library/Application Support/Noise Meld/Split Mix"
+
+          for p in "$vst3" "$au" "$clap" "$app" "$ctl" "$support/Uninstall Split Mix.command"; do
+            test -e "$p"
+          done
+
+          if [[ "$SIGN_INPUT" == "true" ]]; then
+            for b in "$vst3" "$au" "$clap" "$app"; do
+              codesign --verify --strict "$b/Contents/Helpers/SplitMixScanner"
+              codesign --verify --strict "$b"
+            done
+            codesign --verify --strict "$ctl"
+          fi
+
+          "$ctl" --help >/dev/null
+          sudo rm -rf ~/Library/Caches/AudioUnitCache /Library/Caches/AudioUnitCache || true
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -v aumf Spmx Nmld
+          if /usr/bin/arch -x86_64 true 2>/dev/null; then
+            arch -x86_64 auval -v aumf Spmx Nmld
+          fi
+
+          curl -sSfL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/pluginval_macOS.zip"
+          unzip -q pluginval.zip -d pluginval
+          ./pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process "$vst3"
+          ./pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process "$au"
+
+          sudo "$support/Uninstall Split Mix.command" --yes
+          for p in "$vst3" "$au" "$clap" "$app" "$ctl" "$support"; do
+            test ! -e "$p"
+          done
+          test "$(cat "$sentinel")" = "keep-me"
+
+      - name: Clean up temporary keychain
+        if: always()
+        run: |
+          kc="${SIGN_KEYCHAIN:-$RUNNER_TEMP/signing.keychain-db}"
+          if [[ -e "$kc" ]]; then
+            security delete-keychain "$kc" 2>/dev/null || true
+          fi
+          rm -f "$RUNNER_TEMP/app.p12" "$RUNNER_TEMP/inst.p12" "$RUNNER_TEMP/notary.p8"
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-macos
+          path: |
+            dist/Split-Mix-${{ inputs.version }}-macOS.pkg
+            dist/Split-Mix-${{ inputs.version }}-macOS-choices.plist
+            dist/Split-Mix-${{ inputs.version }}-macOS-payload.txt
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------------------
+  # Assemble checksums and optional GitHub Draft Release
+  # ----------------------------------------------------------------------------
+  assemble:
+    name: Checksums and Draft Release
+    needs: [windows, linux, macos]
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Validate version matches VERSION file
+        run: |
+          if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid semver version: $VERSION_INPUT" >&2
+            exit 1
+          fi
+          repo_version="$(tr -d '[:space:]' < VERSION)"
+          if [[ "$VERSION_INPUT" != "$repo_version" ]]; then
+            echo "Input version '$VERSION_INPUT' does not match VERSION file '$repo_version'" >&2
+            exit 1
+          fi
+
+      - name: Download built release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt (LF endings)
+        run: |
+          cd release-assets
+          find . -maxdepth 1 -type f \( -name '*.pkg' -o -name '*.exe' -o -name '*.deb' -o -name '*.tar.gz' \) \
+            -printf '%f\n' | sort | xargs -d '\n' -r sha256sum > SHA256SUMS.txt
+          test -s SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload combined release bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: split-mix-${{ inputs.version }}-release-bundle
+          path: release-assets/
+          if-no-files-found: error
+
+      - name: Create GitHub Draft Release (opt-in)
+        if: inputs.create_draft_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes_file="cycles/2026-12-01-first-release/phases/6-installers-release/release-notes.md"
+          files=(release-assets/*.pkg release-assets/*.exe release-assets/*.deb release-assets/*.tar.gz release-assets/SHA256SUMS.txt)
+          existing=()
+          for f in "${files[@]}"; do
+            [[ -f "$f" ]] && existing+=("$f")
+          done
+          gh release create "v${VERSION_INPUT}" "${existing[@]}" \
+            --draft \
+            --title "Split Mix ${VERSION_INPUT}" \
+            --notes-file "$notes_file"

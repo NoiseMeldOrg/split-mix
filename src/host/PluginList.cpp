@@ -730,16 +730,28 @@ juce::File PluginList::findHelper()
    #endif
     places.add (self.getSiblingFile (helperName));
 
-    // A single-file CLAP (Windows, Linux): the VST3 bundle's copy in the usual folders.
+    // A single-file CLAP (Windows, Linux) or Standalone install: check VST3 bundle and shared install paths.
     const juce::String bundle ("Split Mix.vst3");
    #if JUCE_MAC
     for (auto root : { juce::File ("~/Library/Audio/Plug-Ins/VST3"), juce::File ("/Library/Audio/Plug-Ins/VST3") })
         places.add (root.getChildFile (bundle).getChildFile ("Contents/Helpers").getChildFile (helperName));
+    for (auto app : { juce::File ("/Applications/Split Mix.app"), juce::File ("~/Applications/Split Mix.app") })
+        places.add (app.getChildFile ("Contents/Helpers").getChildFile (helperName));
    #elif JUCE_WINDOWS
-    const auto common = juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getChildFile ("Common Files").getChildFile ("VST3");
+    const auto progFiles = juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory);
+    places.add (progFiles.getChildFile ("Noise Meld").getChildFile ("Split Mix").getChildFile (helperName));
+    const auto common = progFiles.getChildFile ("Common Files").getChildFile ("VST3");
     for (auto arch : { "x86_64-win", "arm64x-win", "arm64-win" })
         places.add (common.getChildFile (bundle).getChildFile ("Contents").getChildFile (arch).getChildFile (helperName));
+    if (const auto localApp = juce::SystemStats::getEnvironmentVariable ("LOCALAPPDATA", {}); localApp.isNotEmpty())
+    {
+        const auto userVst3 = juce::File (localApp).getChildFile ("Programs").getChildFile ("Common").getChildFile ("VST3");
+        for (auto arch : { "x86_64-win", "arm64x-win", "arm64-win" })
+            places.add (userVst3.getChildFile (bundle).getChildFile ("Contents").getChildFile (arch).getChildFile (helperName));
+    }
    #else
+    places.add (juce::File ("/usr/lib/split-mix").getChildFile (helperName));
+    places.add (juce::File ("~/.local/lib/split-mix").getChildFile (helperName));
     for (auto root : { juce::File ("~/.vst3"), juce::File ("/usr/lib/vst3"), juce::File ("/usr/local/lib/vst3") })
         places.add (root.getChildFile (bundle).getChildFile ("Contents/x86_64-linux").getChildFile (helperName));
    #endif

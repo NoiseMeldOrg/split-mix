@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Split Mix @VERSION@</title>
+    <options customize="allow" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <background file="logo.png" alignment="bottomleft" scaling="none" mime-type="image/png"/>
+    <background-darkAqua file="logo-dark.png" alignment="bottomleft" scaling="none" mime-type="image/png"/>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <license file="LICENSE.txt" mime-type="text/plain"/>
+    <choices-outline>
+        <line choice="vst3"/>
+        <line choice="au"/>
+        <line choice="clap"/>
+        <line choice="standalone"/>
+        <line choice="support"/>
+    </choices-outline>
+    <choice id="vst3" title="VST3 Plugin" description="Installs Split Mix.vst3 into /Library/Audio/Plug-Ins/VST3." start_selected="true">
+        <pkg-ref id="com.noisemeld.splitmix.vst3.pkg"/>
+    </choice>
+    <choice id="au" title="Audio Unit (AU) Plugin" description="Installs Split Mix.component into /Library/Audio/Plug-Ins/Components." start_selected="true">
+        <pkg-ref id="com.noisemeld.splitmix.au.pkg"/>
+    </choice>
+    <choice id="clap" title="CLAP Plugin" description="Installs Split Mix.clap into /Library/Audio/Plug-Ins/CLAP." start_selected="true">
+        <pkg-ref id="com.noisemeld.splitmix.clap.pkg"/>
+    </choice>
+    <choice id="standalone" title="Standalone App" description="Installs Split Mix.app into /Applications." start_selected="true">
+        <pkg-ref id="com.noisemeld.splitmix.standalone.pkg"/>
+    </choice>
+    <choice id="support" title="User Guide, CLI Tool and Uninstaller" description="Installs the user guide, licenses, uninstaller, and splitmix-ctl CLI/MCP tool." start_selected="true" enabled="false">
+        <pkg-ref id="com.noisemeld.splitmix.support.pkg"/>
+    </choice>
+    <pkg-ref id="com.noisemeld.splitmix.vst3.pkg" version="@VERSION@">SplitMix-VST3.pkg</pkg-ref>
+    <pkg-ref id="com.noisemeld.splitmix.au.pkg" version="@VERSION@">SplitMix-AU.pkg</pkg-ref>
+    <pkg-ref id="com.noisemeld.splitmix.clap.pkg" version="@VERSION@">SplitMix-CLAP.pkg</pkg-ref>
+    <pkg-ref id="com.noisemeld.splitmix.standalone.pkg" version="@VERSION@">SplitMix-Standalone.pkg</pkg-ref>
+    <pkg-ref id="com.noisemeld.splitmix.support.pkg" version="@VERSION@">SplitMix-Support.pkg</pkg-ref>
+</installer-gui-script>

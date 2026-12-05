@@ -6,7 +6,15 @@ It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's 
 
 ## Status
 
-Phases 1 to 5 of 6 are built: Split Mix has its sound engine, its screen, hosting for your own VST3 and AU plugins and files, presets, per-side undo and redo, A and B comparison, MIDI learn, Room Stretch, custom plugin folders, and the About and Licenses sheets. Phase 5b (the A/B crossfader), final real sounds and phase 6 (installers and release) come next. See `cycles/2026-12-01-first-release/summary.md` for where things stand.
+Version 1.0.0 is ready for release: Split Mix ships with its sound engine (6 built-in amps, 3 cabinets, 6 rooms, Stretch, DJ filters, alignment, and Level match), touch-first screen in Screen and Soft styles (light and dark), crash-isolated hosting for your own VST3 and AU plugins plus NAM/IR files, presets, per-side undo/redo, A/B crossfader with true reverb spillover, independent pre-fader Clean and Amp room sends, MIDI learn, and opt-in local CLI and MCP control (`splitmix-ctl`). See `docs/user-guide.md` for how to use it.
+
+## Download and install
+
+Installers for **macOS** (universal `.pkg`, Apple silicon and Intel, macOS 11+), **Windows** (x64 Setup `.exe`), and **Linux** (`.deb` for Debian/Ubuntu and portable `.tar.gz`) are on the [GitHub Releases](https://github.com/NoiseMeldOrg/split-mix/releases) page.
+
+- **Formats:** VST3, AU (Mac), CLAP, LV2 (Linux), and Standalone app, plus the `splitmix-ctl` CLI and MCP tool.
+- **User guide:** `docs/user-guide.md`
+- **Support:** Split Mix is free and open source. You can support Noise Meld on [Gumroad](https://noisemeld.gumroad.com/l/split-mix).
 
 ## Where things are
 
@@ -23,7 +31,8 @@ Phases 1 to 5 of 6 are built: Split Mix has its sound engine, its screen, hostin
 | `libs/` | JUCE, the CLAP add-on and the amp engine, as git submodules. |
 | `design/mockup/built/` | The design as web pages you can open and use. Start with `1-plugin.html`. |
 | `design/` | The UI bible (`ui-bible.md`), mockup source, logo file, and sound permissions. |
-| `docs/` | The audio DSP bible (`dsp-bible.md`) and system architecture (`architecture.md`). |
+| `packaging/` | Mac `.pkg`, Windows Inno Setup, Linux `.deb`/`.tar.gz` scripts, and release verification. |
+| `docs/` | The user guide (`user-guide.md`), audio DSP bible (`dsp-bible.md`), and system architecture (`architecture.md`). |
 | `cycles/` | One dated folder per job, with the plan, the phase briefs, the logs and the reviews. |
 | `agent-os/product/` | The mission, the roadmap, the tech stack, and the story behind the plugin. |
 | `AGENTS.md` | The rules for any agent working here. |
@@ -59,11 +68,11 @@ open design/mockup/built/1-plugin.html
 
 To change the design, edit the files in `design/mockup/`, then run `python3 design/mockup/build.py`.
 
-## What it will run on
+## What it runs on
 
-Mac, Windows and Linux, as VST3, AU (Mac), CLAP and LV2 (Linux), and as a standalone app.
+Mac (macOS 11+, Apple silicon and Intel), Windows (x64), and Linux (x86_64, glibc 2.35+), as VST3, AU (Mac), CLAP, LV2 (Linux), and a standalone app. Split Mix never goes online.
 
-Split Mix is free. A support link comes with the first release.
+Split Mix is free. You can support Noise Meld on [Gumroad](https://noisemeld.gumroad.com/l/split-mix).
 
 ## License
 
