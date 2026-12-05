@@ -120,6 +120,17 @@ public:
     // Audio thread: the DAW's position for this block, passed on to the plugin.
     void setBlockPosition (const juce::Optional<juce::AudioPlayHead::PositionInfo>&) noexcept;
 
+    // Audio thread (phase 5b): while A/B morph runs between identical plugins, drive matching
+    // linked knobs smoothly without echoing back to DAW knobs or dirtying unlinked plugin state.
+    void setMorphKnobs (const std::array<float, numKnobs>& values, uint8_t driveMask,
+                        const std::array<float, numKnobs>& restoreValues) noexcept;
+    void clearMorphKnobs (const std::array<float, numKnobs>& restoreValues) noexcept;
+
+    // Increments whenever a non-linked control or whole-state change occurs in this plugin
+    // (message or audio thread; used to detect whether A and B still share identical unlinked state).
+    unsigned int getUnlinkedChangeCount() const noexcept { return unlinkedChanges.load (std::memory_order_relaxed); }
+    std::function<void()> onUnlinkedChange;      // an unlinked parameter or program changed (message thread)
+
     // ExternalProcessor (audio thread).
     bool process (juce::AudioBuffer<float>& io, int n, bool mono, int offset) noexcept override;
 
@@ -142,8 +153,10 @@ private:
     void endKnobGestures();
     void syncKnobsFromPlugin (juce::uint32 now);
     void sweepRetired();
-    void resolveLinks (Live&);
-    void resolveLink (Live&, int knob);
+    void resolveLinks (Live&, bool preferHostKnobs = false);
+    void resolveLink (Live&, int knob, bool preferHostKnobs = false);
+    void resetMorphState() noexcept;
+    bool isMorphActiveOrQuiet() const noexcept;
     void refreshCache();
     void setStatus (Status, const juce::String& message = {});
     void startMeasure();
@@ -216,6 +229,20 @@ private:
     std::array<std::atomic<bool>, numKnobs> pluginGestureBegan, pluginGestureEnded;
     std::array<bool, numKnobs> knobInGesture {}, gestureFromPlugin {};   // message thread
     std::array<juce::uint32, numKnobs> knobMovedAt {};
+    // Phase 5b: morph-driven linked knobs (audio thread -> listener/timer via atomics).
+    std::array<float, numKnobs> morphTargetValues {};
+    std::array<float, numKnobs> morphRestoreValues {};
+    std::atomic<uint8_t> morphDriveMask { 0 };
+    std::atomic<uint8_t> morphWasDrivenMask { 0 };
+    std::array<std::atomic<bool>, numKnobs> morphDriving {};
+    std::array<std::atomic<bool>, numKnobs> morphJustEnded {};
+    std::array<std::atomic<bool>, numKnobs> morphQuietActive {};
+    std::array<std::atomic<float>, numKnobs> lastMorphSent {};
+    std::array<std::atomic<float>, numKnobs> morphPendingRestoreVal {};
+    std::atomic<uint8_t> morphRestorePendingMask { 0 };
+    std::array<juce::uint32, numKnobs> morphQuietUntil {};
+    std::atomic<unsigned int> unlinkedChanges { 0 };
+    unsigned int lastReportedUnlinked = 0;
     std::atomic<int> linking { -1 }, touchedByGesture { -1 }, touchedByValue { -1 };
     std::atomic<juce::uint32> lastPluginChange { 0 };
     std::atomic<unsigned int> soundChanges { 0 };

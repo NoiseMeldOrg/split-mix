@@ -307,8 +307,15 @@ void addSteps (SheetPage& page, juce::Component& parent, Ui& ui, const juce::Str
         b.onPaint = [&ui, sign] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, sign, ui.fonts().text (20.0f), ui.pal().ink); };
         b.onClick = [&ui, paramId, direction]
         {
+            if (paramId == id::abMorph && direction > 0)
+                ui.host().session().ensureSideB();
             Param p (ui.state(), paramId);
             nudge (p, control (paramId), direction);
+            if (paramId == id::abMorph)
+            {
+                if (p.norm() <= 0.004f)      ui.host().session().setEditSide (0, false);
+                else if (p.norm() >= 0.996f) ui.host().session().setEditSide (1, false);
+            }
         };
     }
 
@@ -452,8 +459,15 @@ std::unique_ptr<SheetPage> tilePage (Ui& ui, const juce::String& paramId)
         b.onPaint = [&ui, sign] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, sign, ui.fonts().text (26.0f), ui.pal().ink); };
         b.onClick = [&ui, paramId, direction]
         {
+            if (paramId == id::abMorph && direction > 0)
+                ui.host().session().ensureSideB();
             Param p (ui.state(), paramId);
             nudge (p, control (paramId), direction);
+            if (paramId == id::abMorph)
+            {
+                if (p.norm() <= 0.004f)      ui.host().session().setEditSide (0, false);
+                else if (p.norm() >= 0.996f) ui.host().session().setEditSide (1, false);
+            }
         };
     }
 
@@ -469,6 +483,8 @@ std::unique_ptr<SheetPage> tilePage (Ui& ui, const juce::String& paramId)
     {
         Param p (ui.state(), paramId);
         p.set (p.defaultNorm());
+        if (paramId == id::abMorph)
+            ui.host().session().setEditSide (0, false);
     };
 
     auto& learn = page->button (inner, "Learn", inBody (654.0f, 356.0f, 96.0f, 44.0f), 22.0f);

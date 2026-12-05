@@ -16,6 +16,8 @@ constexpr float messageWidth = 480.0f;
 
 const char* const unitTitles[] { "Amp", "Room" };
 const float unitTop[] { 176.0f, 478.0f };   // the top of the Amp panel and of the Room panel
+constexpr float topBandY = 68.0f, topBandHeight = 96.0f;
+constexpr float ioPanelHeight = 656.0f;
 constexpr float panelTop = 176.0f, panelHeight = 548.0f, unitHeight = 246.0f;
 
 int layerOfUnit (int unit) { return unit == 0 ? ampLayer : roomLayer; }
@@ -67,7 +69,7 @@ class Screen::Toast final : public juce::Component,
 public:
     explicit Toast (Ui& u) : ui (u) { setInterceptsMouseClicks (false, false); }
 
-    static constexpr float presetCentre = 342.7f;   // the middle of the preset bar
+    static constexpr float presetCentre = 397.7f;   // the middle of the expanded preset bar (phase 5b)
 
     void show (const juce::String& newText, bool stay, float maxWidth, std::function<void()> tapAction = {})
     {
@@ -167,8 +169,9 @@ Screen::Screen (juce::AudioProcessorValueTreeState& s, Host& h)
     : apvts (s), hostRef (h), paramSet (s),
       noiseMeldLogo (juce::ImageCache::getFromMemory (SplitMixAssets::noisemeldlogo_png, SplitMixAssets::noisemeldlogo_pngSize)),
       logoButton (*this), nameButton (*this), presetPrev (*this), presetName (*this), presetNext (*this),
-      undoButton (*this), redoButton (*this), compare (*this),
+      undoButton (*this), redoButton (*this),
       helpButton (*this), settingsButton (*this), bypassButton (*this),
+      morphA (*this), morphB (*this), morphValue (*this), morphFader (*this),
       display (*this),
       inputFader (*this, id::input, cleanLayer), outputFader (*this, id::output, -1),
       inputName (*this), outputName (*this),
@@ -351,32 +354,6 @@ void Screen::build()
     };
     addAndMakeVisible (redoButton);
 
-    compare.radius = 22.0f;
-    compare.helpKey = "ab";
-    compare.setTitle ("Compare A and B");
-    compare.onPaint = [this] (juce::Graphics& g, const Button& self)
-    {
-        const auto b = self.box();
-        const int heard = hostRef.session().getHeardSide();
-        box::inset (g, shadowCache, pal(), b, self.radius);
-        const juce::Rectangle<float> a (b.getX() + 3.0f, b.getY() + 3.0f, 44.0f, 38.0f);
-        const auto bRect = a.translated (46.0f, 0.0f);
-        box::chip (g, shadowCache, pal(), heard == 1 ? bRect : a, 19.0f);
-        drawText (g, fontSet.text (14.0f, 600), heard == 0 ? pal().ink : pal().muted, "A", a);
-        drawText (g, fontSet.text (14.0f, 600), heard == 1 ? pal().ink : pal().muted, "B", bRect);
-    };
-    compare.onClick = [this]
-    {
-        // Clicking the inactive side selects it; clicking the active side (or pressing keyboard)
-        // flips to the other side for blind A/B comparison.
-        const int heard = hostRef.session().getHeardSide();
-        const int clicked = compare.wasKeyClick() ? (1 - heard)
-                                                  : (compare.getLastClick().x < compare.box().getCentreX() ? 0 : 1);
-        hostRef.session().hearSide (clicked == heard ? 1 - heard : clicked);
-        tick();
-    };
-    addAndMakeVisible (compare);
-
     helpButton.radius = 22.0f;
     helpButton.helpKey = "help";
     helpButton.setTitle ("Help");
@@ -429,10 +406,7 @@ void Screen::build()
     };
     addAndMakeVisible (logoButton);
 
-    // The display across the top -----------------------------------------------------
-    addAndMakeVisible (display);
-
-    // In and Out: one bar each, with the meter in it (2026-12-04), and the name under it ----
+    // In and Out: full-height bars (phase 5b), with the meter in them and the name under them ----
     const auto faderName = [this] (Button& b, Fader& f, const char* paramId, int layer)
     {
         const auto& info = control (paramId);
@@ -441,7 +415,7 @@ void Screen::build()
         b.setSlop (0.0f, 3.0f);
         b.setTitle (juce::String (info.label) + ": steps, reset and MIDI learn");
         b.onClick = [this, paramId] { openSheet (Sheet::tile, paramId); };
-        b.onPaint = [this, paramId, layer] (juce::Graphics& g, const Button& self)
+        b.onPaint = [this, &f, paramId, layer] (juce::Graphics& g, const Button& self)
         {
             const auto& p = self.pal();
             const auto& c = control (paramId);
@@ -452,7 +426,7 @@ void Screen::build()
             const auto left = area.getCentreX() - (w + 4.0f + 10.0f) * 0.5f;
             drawText (g, font, p.ink, name, { left, area.getY() + 1.5f, w + 1.0f, 18.0f }, juce::Justification::centredLeft);
             icons::line (g, { left + w + 4.0f, area.getY() + 5.5f, 10.0f, 10.0f }, icons::Line::down, p.muted);
-            const auto value = valueText (c, apvts.getParameter (paramId)->convertFrom0to1 (apvts.getParameter (paramId)->getValue()));
+            const auto value = valueText (c, f.shownReal());
             drawValue (g, p, fontSet, value, { area.getX() - 10.0f, area.getY() + 25.5f, area.getWidth() + 20.0f, 15.0f }, layer);
         };
         addAndMakeVisible (f);
@@ -465,6 +439,72 @@ void Screen::build()
     inMeter.setTitle ("Input level: the loudest moment.");
     inputFader.setMeter (&inMeter);
     addAndMakeVisible (inMeter);
+
+    // A/B Morph panel (above Amp, phase 5b) ------------------------------------------
+    const auto sideButton = [this] (Button& b, int side, const char* label)
+    {
+        b.radius = 18.0f;
+        b.helpKey = "ab";
+        b.setSlop (0.0f, 4.0f);
+        b.setTitle (juce::String ("Select ") + label);
+        b.onPaint = [this, side, label] (juce::Graphics& g, const Button& self)
+        {
+            const auto font = fontSet.text (14.0f, 600);
+            if (hostRef.session().getHeardSide() == side)
+                look::filledText (g, *this, self, label, font, pal().ink, pal().bg);
+            else
+                look::raisedText (g, *this, self, label, font, pal().muted);
+        };
+        b.onClick = [this, side]
+        {
+            const int cur = hostRef.session().getHeardSide();
+            const float targetM = side == 1 ? 1.0f : 0.0f;
+            if (side == cur)
+            {
+                if (std::abs (paramSet.abMorph.norm() - targetM) > 0.004f)
+                    hostRef.session().setEditSide (side, true);
+                else
+                    hostRef.session().setEditSide (1 - side, true);
+            }
+            else
+            {
+                hostRef.session().setEditSide (side, true);
+            }
+            tick();
+        };
+        addAndMakeVisible (b);
+    };
+
+    morphValue.radius = 10.0f;
+    morphValue.helpKey = "abm";
+    morphValue.setSlop (8.0f, 10.0f);
+    morphValue.setTitle ("A/B morph: exact steps and MIDI learn");
+    morphValue.onPaint = [this] (juce::Graphics& g, const Button& self)
+    {
+        const auto& p = self.pal();
+        const auto b = self.box();
+        const auto text = valueText (control (id::abMorph), paramSet.abMorph.real());
+        if (p.valueWindows)
+        {
+            const auto font = fontSet.text (12.0f, 600);
+            const auto w = textWidth (font, text) + 18.0f;
+            const juce::Rectangle<float> line (b.getRight() - w, b.getCentreY() - 7.5f, w, 15.0f);
+            drawValue (g, p, fontSet, text, line, -1);
+        }
+        else
+        {
+            drawText (g, fontSet.text (12.0f, 500), p.muted, text, b.withTrimmedRight (4.0f), juce::Justification::centredRight);
+        }
+    };
+    morphValue.onClick = [this] { openSheet (Sheet::tile, id::abMorph); };
+    addAndMakeVisible (morphValue);
+
+    sideButton (morphA, 0, "A");
+    addAndMakeVisible (morphFader);
+    sideButton (morphB, 1, "B");
+
+    // The display above Mix (phase 5b) -----------------------------------------------
+    addAndMakeVisible (display);
 
     // The Amp and Room panels -------------------------------------------------------
     for (int u = 0; u < 2; ++u)
@@ -691,29 +731,32 @@ void Screen::build()
 
 void Screen::layout()
 {
-    // The header (2026-12-04): the Split Mix logo and name lead, then the preset, then the keys in
-    // groups (14 between groups, 6 inside a pair), and the Noise Meld logo at the far right.
+    // The header (phase 5b Candidate D, measured in design/mockup/built/1-plugin.html):
+    // Split Mix logo and name lead, then the expanded preset bar (344 wide), then Undo/Redo,
+    // Help/Settings, Bypass, and the Noise Meld logo at the far right.
     nameButton.place ({ 24.0f, 12.0f, 153.4f, 44.0f });
-    presetPrev.place ({ 192.7f, 12.0f, 44.0f, 44.0f });
-    presetName.place ({ 236.7f, 12.0f, 212.0f, 44.0f });
-    presetNext.place ({ 448.7f, 12.0f, 44.0f, 44.0f });
-    undoButton.place ({ 508.0f, 12.0f, 44.0f, 44.0f });
-    redoButton.place ({ 558.0f, 12.0f, 44.0f, 44.0f });
-    compare.place ({ 616.0f, 12.0f, 96.0f, 44.0f });
+    presetPrev.place ({ 227.7f, 12.0f, 44.0f, 44.0f });
+    presetName.place ({ 271.7f, 12.0f, 252.0f, 44.0f });
+    presetNext.place ({ 523.7f, 12.0f, 44.0f, 44.0f });
+    undoButton.place ({ 618.0f, 12.0f, 44.0f, 44.0f });
+    redoButton.place ({ 668.0f, 12.0f, 44.0f, 44.0f });
     helpButton.place ({ 726.0f, 12.0f, 44.0f, 44.0f });
     settingsButton.place ({ 776.0f, 12.0f, 44.0f, 44.0f });
     bypassButton.place ({ 834.0f, 12.0f, 44.0f, 44.0f });
     logoButton.place ({ 892.0f, 12.0f, 44.0f, 44.0f });
 
-    display.place ({ 24.0f, 68.0f, 912.0f, 96.0f });
+    // A/B Morph panel (above Amp) and Scope/Blend display (above Mix).
+    morphValue.place ({ 409.0f, 77.0f, 56.0f, 24.0f });
+    morphA.place ({ 153.0f, 115.0f, 44.0f, 36.0f });
+    morphFader.place ({ 205.0f, 111.0f, 208.0f, 44.0f });
+    morphB.place ({ 421.0f, 115.0f, 44.0f, 36.0f });
+    display.place ({ 490.0f, 68.0f, 330.0f, 96.0f });
 
-    // In and Out, measured in design/mockup/built/1-plugin.html.
-    // One bar each, 83 wide. The meter's part is only the number under the name (its 15 point
-    // line is at 694).
-    inputFader.place ({ 34.5f, 225.0f, 83.0f, 411.0f });
+    // Full-height In and Out rails (y = 68..724), measured in design/mockup/built/1-plugin.html.
+    inputFader.place ({ 34.5f, 117.0f, 83.0f, 519.0f });
     inMeter.place ({ 36.0f, 691.0f, 80.0f, 21.0f });
     inputName.place ({ 37.0f, 642.0f, 78.0f, 44.0f });
-    outputFader.place ({ 842.5f, 225.0f, 83.0f, 411.0f });
+    outputFader.place ({ 842.5f, 117.0f, 83.0f, 519.0f });
     outMeter.place ({ 844.0f, 691.0f, 80.0f, 21.0f });
     outputName.place ({ 845.0f, 642.0f, 78.0f, 44.0f });
 
@@ -797,6 +840,14 @@ juce::String Screen::unitName (int layer) const
 
 juce::String Screen::unitNote (int layer) const
 {
+    const auto m = paramSet.abMorph.norm();
+    if (hostRef.session().hasSideB() && m > 0.004f && m < 0.996f)
+    {
+        const auto other = hostRef.session().getOtherSlotName (layer);
+        if (other.isNotEmpty() && other != unitName (layer))
+            return "with " + other;
+    }
+
     using Status = host::Slots::Status;
     const auto info = hostRef.slots().getSlotInfo (layer);
     const auto stereo = layer == ampLayer && paramSet.ampStereo.on() ? juce::String (", stereo") : juce::String();
@@ -831,26 +882,28 @@ void Screen::paint (juce::Graphics& g)
     g.fillAll (p.bg);
 
     // The preset bar's shared groove sits behind its three buttons (prev, name, next).
-    box::inset (g, shadowCache, p, { 190.7f, 12.0f, 304.0f, 44.0f }, 22.0f);
+    box::inset (g, shadowCache, p, { 225.7f, 12.0f, 344.0f, 44.0f }, 22.0f);
 
     // The panels: pressed into the surface (Soft), or flat plates with hard edges (Screen).
-    // In the Screen style the Mix panel is a dark screen. 12 points stay free at the bottom.
+    // Four uninterrupted columns from y = 68 to y = 724: IN | A/B Morph + AMP/ROOM | Scope + MIX | OUT.
     const auto radius = p.screen() ? 18.0f : 22.0f;
-    box::panel (g, shadowCache, p, { 24.0f, panelTop, 104.0f, panelHeight }, radius);
+    box::panel (g, shadowCache, p, { 24.0f, topBandY, 104.0f, ioPanelHeight }, radius);
+    box::panel (g, shadowCache, p, { 140.0f, topBandY, 338.0f, topBandHeight }, radius);
     box::panel (g, shadowCache, p, { 140.0f, unitTop[0], 338.0f, unitHeight }, radius);
     box::panel (g, shadowCache, p, { 140.0f, unitTop[1], 338.0f, unitHeight }, radius);
     if (p.screen())
         box::darkScreen (g, shadowCache, p, mixScreenPalette (p.dark).bg, mixScreenPalette (p.dark).edge, { 490.0f, panelTop, 330.0f, panelHeight }, radius);
     else
         box::panel (g, shadowCache, p, { 490.0f, panelTop, 330.0f, panelHeight }, radius);
-    box::panel (g, shadowCache, p, { 832.0f, panelTop, 104.0f, panelHeight }, radius);
+    box::panel (g, shadowCache, p, { 832.0f, topBandY, 104.0f, ioPanelHeight }, radius);
 
     // The panel names: Unbounded in capitals (Screen), or quiet text (Soft).
     const auto titleFont = p.screen() ? fontSet.title (12.0f) : fontSet.text (14.0f, 500);
     const auto titleText = [&] (const char* name) { return p.screen() ? juce::String (name).toUpperCase() : juce::String (name); };
     const auto titleColour = p.screen() ? p.ink : p.muted;
-    drawText (g, titleFont, titleColour, titleText ("In"),  { 41.0f, 187.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
-    drawText (g, titleFont, titleColour, titleText ("Out"), { 849.0f, 187.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
+    drawText (g, titleFont, titleColour, titleText ("In"),        { 41.0f, 79.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
+    drawText (g, titleFont, titleColour, titleText ("A/B Morph"), { 155.0f, 77.0f, 160.0f, 24.0f }, juce::Justification::centredLeft);
+    drawText (g, titleFont, titleColour, titleText ("Out"),       { 849.0f, 79.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
     drawText (g, titleFont, p.screen() ? mixScreenPalette (p.dark).ink : p.muted, titleText ("Mix"), { 507.0f, 192.0f, 60.0f, 22.0f }, juce::Justification::centredLeft);
 
     // Each panel's top row: a dot in the panel's color, its name, and what is loaded.
@@ -892,7 +945,7 @@ juce::String Screen::stateSignature() const
     juce::String s;
     s << (int) p.bypass.on() << (int) p.ampOn.on() << (int) p.roomOn.on() << (int) p.ampFlip.on() << (int) p.roomFlip.on()
       << (int) p.ampStereo.on() << p.ampModel.index() << p.roomModel.index() << p.roomHears.index() << (int) p.levelMatch.on()
-      << (int) helpOn << "|" << ses.getSessionChangeCount() << "|" << ses.getHeardSide()
+      << (int) helpOn << "|" << ses.getSessionChangeCount() << "|" << ses.getHeardSide() << "|" << (int) ses.hasSideB()
       << "|" << (int) ses.canUndo() << (int) ses.canRedo() << "|" << (int) ses.isCurrentPresetEdited();
     return s;
 }
@@ -904,10 +957,83 @@ void Screen::tick()
     inMeter.push (in[0], in[1], hostRef.numChannels (false));
     outMeter.push (out[0], out[1], hostRef.numChannels (true));
 
+    // Live morphed display values (phase 5b): continuous bars, faders and tiles glide smoothly
+    // between A and B while morph is away from the active editing side.
+    morphFader.refresh();
+    auto& ses = hostRef.session();
+    const float m = paramSet.abMorph.norm();
+    const bool hasB = ses.hasSideB();
+    const int editSide = ses.getHeardSide();
+    const bool showMorphed = hasB && ((editSide == 0 && m > 0.004f) || (editSide == 1 && m < 0.996f));
+    if (showMorphed)
+    {
+        const auto morphReal = [&ses, m] (const char* pid, bool log2Interp = false) -> float
+        {
+            const float a = ses.getSideParamValue (0, pid);
+            const float b = ses.getSideParamValue (1, pid);
+            if (log2Interp)
+            {
+                const float la = std::log2 (juce::jlimit (0.5f, 2.0f, a / 100.0f));
+                const float lb = std::log2 (juce::jlimit (0.5f, 2.0f, b / 100.0f));
+                return 100.0f * std::pow (2.0f, la + (lb - la) * m);
+            }
+            return a + (b - a) * m;
+        };
+        inputFader.setDisplayReal (morphReal (id::input));
+        outputFader.setDisplayReal (morphReal (id::output));
+        ampFilterTile.setDisplayReal (morphReal (id::ampFilter));
+        driveTile.setDisplayReal (morphReal (id::ampDrive));
+        ampToneTile.setDisplayReal (morphReal (id::ampTone));
+        roomFilterTile.setDisplayReal (morphReal (id::roomFilter));
+        sizeTile.setDisplayReal (morphReal (id::roomSize));
+        distanceTile.setDisplayReal (morphReal (id::roomDistance));
+        stretchTile.setDisplayReal (morphReal (id::roomStretch, true));
+        bars.setDisplayLevels (
+            std::array<float, 3> {
+                morphReal (id::cleanLevel) / 100.0f,
+                morphReal (id::ampLevel) / 100.0f,
+                morphReal (id::roomLevel) / 100.0f
+            },
+            std::array<float, 3> {
+                morphReal (id::cleanPan),
+                morphReal (id::ampPan),
+                morphReal (id::roomPan)
+            });
+    }
+    else
+    {
+        inputFader.setDisplayReal (std::nullopt);
+        outputFader.setDisplayReal (std::nullopt);
+        ampFilterTile.setDisplayReal (std::nullopt);
+        driveTile.setDisplayReal (std::nullopt);
+        ampToneTile.setDisplayReal (std::nullopt);
+        roomFilterTile.setDisplayReal (std::nullopt);
+        sizeTile.setDisplayReal (std::nullopt);
+        distanceTile.setDisplayReal (std::nullopt);
+        stretchTile.setDisplayReal (std::nullopt);
+        bars.setDisplayLevels (std::nullopt);
+    }
+
+    // Incrementally repaint only the morph readout pill (and panel header notes on boundary cross)
+    // instead of repainting the entire 960x736 screen on every 0.1% step of DAW automation.
+    const auto morphText = valueText (control (id::abMorph), paramSet.abMorph.real());
+    if (morphText != shownMorphText)
+    {
+        shownMorphText = morphText;
+        morphValue.repaint();
+    }
+    const auto morphNotes = unitNote (ampLayer) + "|" + unitNote (roomLayer);
+    if (morphNotes != shownMorphNotes)
+    {
+        shownMorphNotes = morphNotes;
+        repaint (juce::Rectangle<float> (140.0f, unitTop[0], 338.0f, 44.0f).getSmallestIntegerContainer());
+        repaint (juce::Rectangle<float> (140.0f, unitTop[1], 338.0f, 44.0f).getSmallestIntegerContainer());
+    }
+
     inputFader.refresh();
     outputFader.refresh();
     // The names under the faders show the gain: redraw them when it changes.
-    const auto gains = juce::String (paramSet.input.norm()) + "|" + juce::String (paramSet.output.norm());
+    const auto gains = juce::String (inputFader.shownReal(), 2) + "|" + juce::String (outputFader.shownReal(), 2);
     if (gains != shownGains)
     {
         shownGains = gains;
@@ -938,8 +1064,8 @@ void Screen::tick()
         repaint();
     }
     // A message from the slots: a file refused, a plugin that did not load, Cab turned off.
-    if (const auto m = slots.takeSlotMessage(); m.isNotEmpty())
-        toast (m);
+    if (const auto msg = slots.takeSlotMessage(); msg.isNotEmpty())
+        toast (msg);
 
     bars.refresh();
     bars.setLevels (hostRef.takeLayerPeaks(), hostRef.numChannels (true));

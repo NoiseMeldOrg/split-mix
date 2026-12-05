@@ -23,10 +23,10 @@ namespace splitmix
 //                       -> Distance -> room -> Tone -> Filter ---------------------------- Room
 //   each layer -> Flip -> Width -> Pan -> bar, Mute, Solo -> sum -> Level match -> Output
 //
-// The amp is a built-in capture, the user's capture file or the user's plugin; the room is a
-// recording (built in or the user's file) or the user's plugin (phase 4). Whatever delay the amp
-// and the room add, the layers stay in time: Clean waits for both, the Amp layer for the room,
-// and the DAW is told the total. A change of delay dips the output to zero for a moment.
+// Phase 5b (A/B crossfader): holds two AmpStages and two RoomStages (Side A = 0, Side B = 1) with
+// per-side alignment pads (ampPad[0..1], roomPad[0..1]). When morph sits between 0 and 1 and A and B
+// differ in a slot, both sides run in parallel, sample-aligned, and crossfade at equal power. At full A
+// or full B (or when both sides share the exact same non-plugin sound), only one stage runs.
 //
 // prepare() runs on the message thread with audio stopped. process() runs on the audio
 // thread and never allocates, locks, or touches files.
@@ -47,7 +47,9 @@ public:
     void requestReset() noexcept { resetPending.store (true, std::memory_order_release); }
 
     // Current shaped room tail length in seconds (for DAW tail reporting).
-    float getRoomTailSeconds() const noexcept { return roomStage.getTailSeconds(); }
+    float getRoomTailSeconds() const noexcept;
+    float getRoomTailSeconds (int side) const noexcept;
+    float getSmoothedMorph() const noexcept { return smoothedMorphAtomic.load (std::memory_order_relaxed); }
 
     // in: numInputChannels pointers. out: numOutputChannels pointers. extra[k]: two pointers
     // for layer k's extra output, or nullptr when that output is off. In place is allowed.
@@ -58,51 +60,46 @@ public:
     // The total delay the layers are lined up to now: the amp's plus the room's. Changes on the
     // audio thread when a loaded plugin changes its delay; the plugin side tells the DAW.
     int getLatencySamples() const noexcept { return latencyNow.load (std::memory_order_relaxed); }
-    int getBuiltInAmpLatency() const noexcept { return amp.getBuiltInLatency(); }
-    int getCaptureLatencyForRate (double captureRate) const { return amp.getCaptureLatencyForRate (captureRate); }
+    int getBuiltInAmpLatency() const noexcept { return amp[0].getBuiltInLatency(); }
+    int getCaptureLatencyForRate (double captureRate) const { return amp[0].getCaptureLatencyForRate (captureRate); }
 
     // The longest delay one slot may add and still be kept in time.
     static constexpr double maxSlotDelaySeconds = 1.0;
 
-    // The user's own plugin in a slot (Layer::amp or Layer::room), or nullptr. Set once, before
-    // prepare. The engine calls it on the audio thread while that slot's source is a plugin.
-    void setExternal (int layer, ExternalProcessor*) noexcept;
+    // The user's own plugin in a slot (Layer::amp or Layer::room), per A/B side (0 = A, 1 = B).
+    void setExternal (int side, int layer, ExternalProcessor*) noexcept;
+    void setExternal (int layer, ExternalProcessor* plugin) noexcept { setExternal (0, layer, plugin); }
 
-    // The user's files and the measured curve of the user's amp plugin. Message thread. The
-    // engine's worker makes them ready and hands them to the audio thread. A null file clears it.
-    void setUserRoom (std::shared_ptr<const UserImpulse>);
-    void setUserCab (std::shared_ptr<const UserImpulse>);
-    void setUserCapture (std::shared_ptr<const UserCapture>);
-    void setPluginCurve (AmpCurve);
+    // The user's files and the measured curve of the user's amp plugin, per A/B side. Message thread.
+    void setUserRoom (int side, std::shared_ptr<const UserImpulse>);
+    void setUserCab (int side, std::shared_ptr<const UserImpulse>);
+    void setUserCapture (int side, std::shared_ptr<const UserCapture>);
+    void setPluginCurve (int side, AmpCurve);
+
+    void setUserRoom (std::shared_ptr<const UserImpulse> f) { setUserRoom (0, std::move (f)); }
+    void setUserCab (std::shared_ptr<const UserImpulse> f) { setUserCab (0, std::move (f)); }
+    void setUserCapture (std::shared_ptr<const UserCapture> f) { setUserCapture (0, std::move (f)); }
+    void setPluginCurve (AmpCurve c) { setPluginCurve (0, std::move (c)); }
+
     float getLevelMatchDb() const noexcept { return levelMatch.getLastGainDb(); }
-    // For the tests only (it reads the audio thread's own number): how many seconds of sound Level
-    // match's measurements hold now. 3 when settled, less after a change it has to catch up with.
     float getLevelMatchMeasuredSeconds() const noexcept { return levelMatch.measuredSeconds(); }
-    // For the tests only: goes up when a new response, capture or level curve from the background
-    // worker is taken into the sound, or a slot's source switches.
-    int getSwapCount() const noexcept { return amp.getSwapCount() + roomStage.getSwapCount(); }
+    int getSwapCount() const noexcept
+    {
+        return amp[0].getSwapCount() + amp[1].getSwapCount()
+             + roomStage[0].getSwapCount() + roomStage[1].getSwapCount();
+    }
 
-    // For the meters: the loudest sample of each channel since the last call, as plain gain.
-    // The input is measured after the Input trim, the output after everything.
-    // Called from the screen's timer. The audio thread only writes four atomics per block.
+    // For the tests: how many blocks processed Side B's amp or room stage (verifies zero extra CPU at ends).
+    int getSideBProcessCount() const noexcept { return sideBProcessCount.load (std::memory_order_relaxed); }
+
+    static SideEngineParams blendParams (const SideEngineParams& a, const SideEngineParams& b, float m) noexcept;
+
     std::array<float, 2> takePeaks (bool output) noexcept;
-
-    // For the meter of each mix bar (2026-12-04): the loudest sample of each layer since the last
-    // call, left and right, as the layer is heard in the mix: after its bar, Mute, Solo, Level
-    // match and Output, and silent while bypassed. With a stereo output it is what the layer's
-    // extra output carries. With a mono output it is the layer's share of the mono sum, and both
-    // values are the same. The audio thread writes six atomics per block.
     std::array<std::array<float, 2>, numLayers> takeLayerPeaks() noexcept;
 
-    // For the display across the top. The audio thread writes the newest samples of four lines
-    // into a ring, with no lock: Clean, Amp and Room as each is heard in the mix (after its bar,
-    // Mute, Solo, Level match and Output; silent while bypassed), and the output, all in mono.
     static constexpr int scopeLines = 4;
     static constexpr int scopeSize = 8192;    // a power of two; 170 ms at 48 kHz
 
-    // Copies the newest `count` samples of each line into dest[line][0 .. count). Returns how many
-    // samples were ever written, so the reader can tell how many are new since its last call.
-    // The screen may catch a sample while it is written; on a scope that is at most one pixel.
     juce::uint32 readScope (const std::array<float*, scopeLines>& dest, int count) const noexcept;
     double getSampleRate() const noexcept { return rate; }
 
@@ -112,16 +109,16 @@ private:
     void processChunk (const float* const* in, float* const* out,
                        const std::array<float* const*, numLayers>& extra,
                        int offset, int n, const EngineParams& params) noexcept;
-    void shapeLayer (juce::AudioBuffer<float>& buf, int layer, int n, const EngineParams& params) noexcept;
-    static std::array<float, numLayers> barTargets (const EngineParams&) noexcept;
-    static std::array<float, numLayers> heardTargets (const EngineParams&) noexcept;
+    void shapeLayer (juce::AudioBuffer<float>& buf, int layer, int n, const SideEngineParams& params) noexcept;
+    static std::array<float, numLayers> barTargets (const SideEngineParams&) noexcept;
+    static std::array<float, numLayers> heardTargets (const SideEngineParams&) noexcept;
     static void notePeak (std::atomic<float>& slot, float value) noexcept;
 
     double rate = 48000.0;
     int numIn = 2, numOut = 2;
     bool prepared = false;
 
-    // The user's files, set on the message thread and read by the worker (never by the audio thread).
+    // The user's files, per A/B side. Set on the message thread and read by the worker.
     struct UserData
     {
         std::shared_ptr<const UserImpulse> room, cab;
@@ -130,29 +127,22 @@ private:
         int roomVersion = 0, cabVersion = 0, captureVersion = 0, curveVersion = 0;
     };
     juce::CriticalSection userLock;
-    UserData user;
+    std::array<UserData, 2> user;
 
-    AmpStage amp;
-    RoomStage roomStage;
+    std::array<AmpStage, 2> amp;
+    std::array<RoomStage, 2> roomStage;
     LevelMatch levelMatch;
 
-    // What Level match cannot calculate. When any of it differs from the last chunk, the sound of
-    // a layer changed (or is about to), and Level match catches up fast (LevelMatch::soundChanged).
-    // The bars and Drive are not here: Level match calculates those, at once. (Drive is here for
-    // an amp with no level curve, the user's plugin that could not be measured: `blindDrive`.)
-    // Input is not here: the output follows it dB for dB. Distance is not here either: it only
-    // moves the room in time.
     struct Unpredicted
     {
         Unpredicted() = default;
-        Unpredicted (const EngineParams&, int swaps, bool ampCurveKnown) noexcept;
+        Unpredicted (const SideEngineParams& eff, const EngineParams& full, int swaps, bool ampCurveKnown, int morphBucket) noexcept;
         bool operator== (const Unpredicted&) const noexcept;
 
         float blindDrive = 0;
-
         std::array<float, numLayers> pan {}, width {};
         float ampFilter = 0, ampTone = 0, roomSize = 0, roomTone = 0, roomFilter = 0, roomStretch = 0;
-        int cab = 0, ampVoice = 0, roomVoice = 0, swaps = 0;
+        int cab = 0, ampVoice = 0, roomVoice = 0, swaps = 0, morphBucket = 0;
         Source ampSource = Source::builtIn, roomSource = Source::builtIn;
         bool cabFileLoaded = false, ampFlip = false, ampStereo = false, roomFlip = false, roomHearsClean = false, ampOn = true, roomOn = true;
         unsigned int soundStamp = 0;
@@ -160,33 +150,39 @@ private:
     Unpredicted lastUnpredicted;
     std::unique_ptr<IrWorker> worker;
 
-    juce::AudioBuffer<float> input, dry, cleanBuf, cleanForRoom, ampBuf, roomBuf, mix;
+    juce::AudioBuffer<float> input, dry, cleanBuf, cleanForRoom, ampBuf, ampBufB, roomBuf, roomBufB, mix;
     juce::AudioBuffer<float> inputLate;   // the trimmed input, as late as the layers: Level match's reference
 
-    // Lining up: Clean has two taps (the amp's delay, for the room's feed; the amp's plus the
-    // room's, for the Clean layer). The Amp layer waits for the room. Bypass's dry sound and the
-    // Drive value Level match reads wait for the total. ampPad and roomPad delay a shorter A/B
-    // side so both sides share the larger delay and switching never shifts timing.
-    dsp::TapDelay cleanDelay, dryDelay, ampWait, driveWait, ampPad, roomPad;
-    int alignAmp = 0, alignRoom = 0, activePadAmp = 0, activePadRoom = 0, maxSlotDelay = 0;
+    // Lining up: per-side ampPad[0..1] and roomPad[0..1] pad each side to the larger delay of A and B
+    // BEFORE equal-power crossfading, so morphing never shifts timing or comb-filters.
+    dsp::TapDelay cleanDelay, dryDelay, ampWait, driveWait;
+    std::array<dsp::TapDelay, 2> ampPad, roomPad;
+    int alignAmp = 0, alignRoom = 0, maxSlotDelay = 0;
+    std::array<int, 2> activePadAmp { 0, 0 }, activePadRoom { 0, 0 };
     juce::SmoothedValue<float> alignGain;
     std::atomic<int> latencyNow { 0 };
     std::atomic<bool> resetPending { false };
-    bool wasAmpRunning = false, wasRoomRunning = false;
+    std::atomic<bool> hasSideBAtomic { false };
+    std::atomic<int> sideBProcessCount { 0 };
+    std::atomic<float> smoothedMorphAtomic { 0.0f };
+    std::array<bool, 2> wasAmpRunning { false, false }, wasRoomRunning { false, false };
+
+    // Phase 5b: smoothed morph trajectory (30 ms ramp) and single-side handoff dip when B diverges at m=1.
+    juce::SmoothedValue<float> morphSmooth;
+    std::vector<float> morphBuf;
+    int activeSingleAmp = 0, activeSingleRoom = 0;
+    juce::SmoothedValue<float> ampHandGain, roomHandGain;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inputGain, outputGain;
     juce::SmoothedValue<float> matchOn, driveDb, bypassMix, ampPanel, roomPanel, feedAmp, feedClean;
     std::array<juce::SmoothedValue<float>, numLayers> barGain, heardGain, flip, panL, panR, width;
-    // Per sample: the amp's expected gain and its inverse, its expected correlation with the
-    // clean sound and its inverse. Level match uses them so Drive is matched at once.
+
     std::vector<float> ampGain, ampUnscale, ampCorrelation, crossUnscale, roomGain, roomUnscale;
     float roomPower = -1.0f, roomEase = 0.0f;
 
     std::array<std::atomic<float>, 2> inputPeak { 0.0f, 0.0f }, outputPeak { 0.0f, 0.0f };
-    std::array<std::array<std::atomic<float>, 2>, numLayers> layerPeak {};   // [layer][left, right], all 0
+    std::array<std::array<std::atomic<float>, 2>, numLayers> layerPeak {};
 
-    // The display's ring: 128 KB, so it lives on the heap (an Engine may sit on a thread's stack).
-    // Made once in the constructor, never while sound plays.
     static_assert (std::atomic<float>::is_always_lock_free, "the scope ring must never lock");
     using ScopeRing = std::array<std::array<std::atomic<float>, scopeSize>, scopeLines>;
     std::unique_ptr<ScopeRing> scope;

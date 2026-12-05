@@ -3,6 +3,8 @@
 #include "Icons.h"
 #include "Ui.h"
 
+#include <optional>
+
 // The parts the screen is made of: buttons, control tiles, faders, meters, the display and
 // segmented choices.
 // Sizes and behavior follow `design/mockup/kit.css` and `design/mockup/kit.js`.
@@ -122,6 +124,7 @@ public:
     Tile (Ui&, const juce::String& paramId, float iconSize, int colourLayer);
 
     void refresh();            // called by the screen's timer: redraws when the value changed
+    void setDisplayReal (std::optional<float>);  // live morphed display value (phase 5b); empty shows active side
     void setQuiet (bool);      // its panel is off: drawn dim, and it takes no touch
     // A note in place of the value ("In plugin": Size with the user's own reverb plugin). The tile
     // is drawn dim and takes no touch while it has one.
@@ -146,10 +149,13 @@ private:
     void showBubble();
     juce::String text() const;
 
+    float shownReal() const;
+    float shownNorm() const;
     const Control& info;
     Param param;
     float iconSize;
     int colourLayer;
+    std::optional<float> displayOverride;
     float shown = -1.0f;
     bool pressed = false, moved = false, held = false, quiet = false;
     juce::String note;
@@ -217,6 +223,9 @@ public:
     bool helpContains (juce::Point<float> local) const override { return box().contains (local); }
 
     void refresh();
+    void setDisplayReal (std::optional<float>);  // live morphed display value (phase 5b); empty shows active side
+    float shownReal() const;
+    float shownNorm() const;
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -231,11 +240,50 @@ private:
     Param param;
     int colourLayer;
     Meter* meter = nullptr;
+    std::optional<float> displayOverride;
     float shown = -1.0f;
     bool pressed = false, moved = false;
     float startY = 0.0f, lastY = 0.0f, curValue = 0.0f;
     juce::Time lastTap;
     static constexpr float deadZone = 3.0f;   // points a finger may wobble before the fader moves
+};
+
+//==============================================================================
+// The horizontal A/B Morph crossfader (phase 5b). Slides smoothly from A (0%) to B (100%).
+// Direct drag across the track, Shift for fine steps, double-tap or Option-click resets to A,
+// right-click or touch press-and-hold opens its sheet for exact steps and MIDI learn.
+class MorphFader final : public Widget,
+                         private juce::Timer
+{
+public:
+    explicit MorphFader (Ui&);
+
+    juce::Rectangle<float> track() const;   // 26 pt inset groove centred inside the 44 pt hit box
+    void refresh();
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+    static constexpr int holdMs = 550;
+    static constexpr int doubleTapMs = 320;
+
+private:
+    void timerCallback() override;
+    float valueAtX (float x) const;
+    void showBubble();
+    void syncEndSide();
+
+    const Control& info;
+    Param param;
+    float shown = -1.0f;
+    bool pressed = false, dragged = false, held = false;
+    juce::Point<float> start;
+    float lastX = 0.0f, curValue = 0.0f;
+    juce::Time lastTap;
 };
 
 //==============================================================================

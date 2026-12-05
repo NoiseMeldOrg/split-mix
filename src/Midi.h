@@ -31,7 +31,7 @@ struct ControlSpec
     Kind kind;
 };
 
-static constexpr int numControls = 25;
+static constexpr int numControls = 26;
 const std::array<ControlSpec, numControls>& controls() noexcept;
 int indexForParam (const juce::String& paramId) noexcept;
 } // namespace midi

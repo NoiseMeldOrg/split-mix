@@ -206,8 +206,8 @@ MixBars::MixBars (Ui& u)
 
             const bool off = ! params.panelOn (k);
             const bool silent = params.bypass.on() || ! params.audible (k);
-            auto value = percentText (params.level[(size_t) k].norm());
-            const auto pan = params.pan[(size_t) k].real();
+            auto value = percentText (shownLevel (k));
+            const auto pan = shownPan (k);
             if (juce::roundToInt (pan) != 0)
                 value << ", " << valueText (control (id::cleanPan), pan);
             drawValue (g, p, ui.fonts(), off ? juce::String ("Off") : value, { area.getX() - 10.0f, area.getY() + 25.3f, area.getWidth() + 20.0f, 15.0f },
@@ -273,6 +273,29 @@ void MixBars::layout()
     }
 }
 
+void MixBars::setDisplayLevels (std::optional<std::array<float, 3>> levelsNorm,
+                                std::optional<std::array<float, 3>> pansReal)
+{
+    displayOverride = levelsNorm;
+    panOverride = pansReal;
+}
+
+float MixBars::shownLevel (int bar) const
+{
+    const auto i = (size_t) bar;
+    if (displayOverride.has_value() && ! bars[i]->pressed)
+        return juce::jlimit (0.0f, 1.0f, (*displayOverride)[i]);
+    return level[i].norm();
+}
+
+float MixBars::shownPan (int bar) const
+{
+    const auto i = (size_t) bar;
+    if (panOverride.has_value())
+        return (*panOverride)[i];
+    return ui.params().pan[i].real();
+}
+
 void MixBars::refresh()
 {
     auto& params = ui.params();
@@ -281,7 +304,7 @@ void MixBars::refresh()
     for (int k = 0; k < 3; ++k)
     {
         const auto i = (size_t) k;
-        const auto v = level[i].norm();
+        const auto v = shownLevel (k);
         const auto look = ! params.panelOn (k)                       ? MixBar::Look::off
                         : (bypassed || ! params.audible (k))         ? MixBar::Look::muted
                                                                      : MixBar::Look::playing;
@@ -297,7 +320,7 @@ void MixBars::refresh()
     // The names and the buttons are small. Redraw them when anything they show has changed.
     juce::String now;
     for (size_t k = 0; k < 3; ++k)
-        now << level[k].norm() << "|" << params.pan[k].real() << "|" << (int) params.mute[k].on() << (int) params.solo[k].on() << (int) params.panelOn ((int) k)
+        now << shownLevel ((int) k) << "|" << shownPan ((int) k) << "|" << (int) params.mute[k].on() << (int) params.solo[k].on() << (int) params.panelOn ((int) k)
             << (int) params.audible ((int) k);
     now << (int) bypassed << "|" << (params.slots != nullptr ? params.slots->getSlotChangeCount() : 0);
     static const juce::Identifier shownKey ("shown");

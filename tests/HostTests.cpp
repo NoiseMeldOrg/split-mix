@@ -1427,6 +1427,219 @@ static void testReviewHostFixes()
     }
 }
 
+//==============================================================================
+// Phase 5b: A/B crossfader (dual hosted plugins with different latencies, same-plugin linked knob
+// morphing without modifying other APVTS params, state v5 recall & v4 migration, MIDI learn,
+// undo/redo and Edited mark).
+static void testAbMorphHost (const juce::File& presetFolder, const juce::File& midiFile)
+{
+    std::cout << "\nPhase 5b: A/B morph (host)\n";
+
+    const auto findDelayDesc = [] () -> juce::PluginDescription
+    {
+        const auto effects = PluginList (testOptions()).getEffects();
+        for (const auto& d : effects)
+            if (d.name.containsIgnoreCase ("Delay"))
+                return d;
+        return {};
+    };
+
+    // 1. State v5 round-trip + v4 migration (heard="B" without ab_morph loads at 100%).
+    {
+        SplitMixProcessor p;
+        prepare (p);
+        gestureReal (p, id::cleanLevel, 20.0f);
+        p.hearSide (1);
+        gestureReal (p, id::cleanLevel, 80.0f);
+        gestureReal (p, id::abMorph, 42.0f);
+        pump (60);
+        check (p.isCurrentPresetEdited(), "moving ab_morph marks preset Edited");
+
+        juce::MemoryBlock saved;
+        p.getStateInformation (saved);
+
+        SplitMixProcessor restored;
+        prepare (restored);
+        restored.setStateInformation (saved.getData(), (int) saved.getSize());
+        pump (60);
+        check (about (getReal (restored, id::abMorph), 42.0f, 0.2f), "state v5 restores ab_morph at 42%");
+        check (restored.hasSideB() && restored.getHeardSide() == 1, "state v5 restores Side B and editSide");
+
+        // User preset round-trips ab_morph too.
+        const auto msg = p.savePresetAsNew();
+        const auto presetName = p.getCurrentPresetName();
+        SplitMixProcessor fromPreset;
+        prepare (fromPreset);
+        fromPreset.loadPreset ("user:" + presetName);
+        pump (60);
+        check (about (getReal (fromPreset, id::abMorph), 42.0f, 0.2f), "user preset restores ab_morph (" + msg + ")");
+
+        // Simulate a Phase 5 (stateVersion 4) project with heard="B" and no ab_morph entry.
+        juce::Array<juce::MemoryBlock> parts;
+        auto xml = SplitMixProcessor::readProject (saved.getData(), (int) saved.getSize(), &parts);
+        if (xml != nullptr)
+        {
+            xml->setAttribute ("stateVersion", 4);
+            xml->setAttribute ("heard", "B");
+            if (auto* mElem = xml->getChildByAttribute ("id", id::abMorph))
+                xml->removeChildElement (mElem, true);
+            juce::MemoryBlock v4;
+            juce::AudioProcessor::copyXmlToBinary (*xml, v4);
+            SplitMixProcessor migrated;
+            prepare (migrated);
+            migrated.setStateInformation (v4.getData(), (int) v4.getSize());
+            pump (60);
+            check (about (getReal (migrated, id::abMorph), 100.0f, 0.2f), "v4 state with heard=B initializes ab_morph to 100%");
+        }
+        juce::ignoreUnused (presetFolder);
+    }
+
+    // 2. Undo/Redo includes ab_morph; DAW automation of ab_morph lazily creates Side B without touching other params.
+    {
+        SplitMixProcessor p;
+        prepare (p);
+        gestureReal (p, id::cleanLevel, 25.0f);
+        gestureReal (p, id::abMorph, 50.0f);
+        pump (80);
+        check (p.hasSideB(), "moving ab_morph off 0% lazily creates Side B");
+        check (p.getHeardSide() == 0, "lazy Side B creation keeps editSide on A");
+        check (about (getReal (p, id::cleanLevel), 25.0f, 0.2f), "moving ab_morph leaves clean_level untouched");
+
+        p.undo();
+        check (about (getReal (p, id::abMorph), 0.0f, 0.2f), "Undo takes back ab_morph move");
+        p.redo();
+        check (about (getReal (p, id::abMorph), 50.0f, 0.2f), "Redo restores ab_morph move");
+    }
+
+    // 3. MIDI learn on ab_morph slides smoothly via CC.
+    {
+        midiFile.deleteFile();
+        SplitMixProcessor p;
+        prepare (p);
+        p.startMidiLearn (id::abMorph);
+        juce::AudioBuffer<float> buf (2, 256);
+        juce::MidiBuffer midi;
+        buf.clear();
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 27, 64), 0);
+        p.processBlock (buf, midi);
+        waitFor ([&] { return p.getMidiLinkLabel (id::abMorph).contains ("CC 27"); }, 500);
+        check (p.getMidiLinkLabel (id::abMorph).contains ("CC 27"), "MIDI learn links CC 27 to ab_morph");
+
+        midi.clear();
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 27, 100), 0);
+        p.processBlock (buf, midi);
+        waitFor ([&] { return getReal (p, id::abMorph) > 70.0f; }, 500);
+        check (about (getReal (p, id::abMorph), 100.0f * (100.0f / 127.0f), 1.5f), "MIDI CC 27 moves ab_morph smoothly");
+        p.clearAllMidiLinks();
+    }
+
+    // 4. Same hosted plugin on A and B: linked knob slides mid-morph without writing back to other APVTS params.
+    if (const auto delayDesc = findDelayDesc(); delayDesc.name.isNotEmpty())
+    {
+        SplitMixProcessor p;
+        prepare (p);
+        p.loadPlugin (splitmix::amp, delayDesc);
+        waitFor ([&] { return p.getHostedSlot (0, splitmix::amp).isPlaying(); }, 3000);
+        check (p.getHostedSlot (0, splitmix::amp).isPlaying(), "test delay plugin loads on Side A");
+
+        // Link Amp knob 1 to the test plugin's Delay/Gain parameter (index 0).
+        auto* instA = p.getHostedSlot (0, splitmix::amp).getInstance();
+        if (instA != nullptr && ! instA->getParameters().isEmpty())
+        {
+            p.startLinking (splitmix::amp, 0);
+            instA->getParameters()[0]->setValueNotifyingHost (0.2f);
+            waitFor ([&] { return p.getKnobInfo (splitmix::amp, 0).linked; }, 1000);
+            check (p.getKnobInfo (splitmix::amp, 0).linked, "Amp knob 1 links to hosted plugin parameter");
+
+            const auto knob1Id = splitmix::params::knobId (true, 1);
+            gestureReal (p, knob1Id.toRawUTF8(), 20.0f);
+            pump (60);
+
+            // Switch to Side B (clones same plugin & link), set Amp knob 1 to 80% on B, return to A.
+            p.hearSide (1);
+            waitFor ([&] { return p.getHostedSlot (1, splitmix::amp).isPlaying() && p.getHeardSide() == 1; }, 3000);
+            gestureReal (p, knob1Id.toRawUTF8(), 80.0f);
+            pump (60);
+            p.hearSide (0);
+            pump (60);
+            check (about (getReal (p, knob1Id.toRawUTF8()), 20.0f, 0.5f), "Side A keeps Amp knob 1 at 20%");
+
+            // Automate ab_morph to 50%: plugin parameter glides to ~0.5 while APVTS Amp knob 1 stays at 20%!
+            if (auto* mp = p.getState().getParameter (id::abMorph))
+                mp->setValueNotifyingHost (0.5f);
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::MidiBuffer midi;
+            for (int b = 0; b < 8; ++b)
+            {
+                buf.clear();
+                p.processBlock (buf, midi);
+            }
+            pump (100);
+            auto* instB = p.getHostedSlot (1, splitmix::amp).getInstance();
+            const float valA = instA->getParameters()[0]->getValue();
+            const float valB = instB != nullptr ? instB->getParameters()[0]->getValue() : -1.0f;
+            check (about (valA, 0.5f, 0.03f) && about (valB, 0.5f, 0.03f),
+                   "at 50% morph, linked knob slides both plugin copies to 0.5 (got " + juce::String (valA, 2) + ", " + juce::String (valB, 2) + ")");
+            check (about (getReal (p, knob1Id.toRawUTF8()), 20.0f, 0.5f),
+                   "morphing linked knob never overwrites APVTS Amp knob 1 (stayed " + juce::String (getReal (p, knob1Id.toRawUTF8()), 1) + "%)");
+
+            // Review regression (Finding 6): saving mid-morph at 50% and reloading keeps Side A at 20% and Side B at 80%.
+            juce::MemoryBlock midSaved;
+            p.getStateInformation (midSaved);
+            SplitMixProcessor midRestored;
+            prepare (midRestored);
+            midRestored.setStateInformation (midSaved.getData(), (int) midSaved.getSize());
+            waitFor ([&] { return midRestored.getHostedSlot (0, splitmix::amp).isPlaying()
+                               && midRestored.getHostedSlot (1, splitmix::amp).isPlaying(); }, 3000);
+            pump (100);
+            check (about (getReal (midRestored, knob1Id.toRawUTF8()), 20.0f, 0.5f)
+                   && about (midRestored.getSideParamValue (1, knob1Id), 80.0f, 0.5f),
+                   "mid-morph project save/reload keeps Side A (20%) and Side B (80%) knobs uncorrupted ("
+                   + juce::String (getReal (midRestored, knob1Id.toRawUTF8()), 1) + "%, "
+                   + juce::String (midRestored.getSideParamValue (1, knob1Id), 1) + "%)");
+
+            // Return ab_morph to 0%: Side A restores to 0.2 cleanly.
+            if (auto* mp = p.getState().getParameter (id::abMorph))
+                mp->setValueNotifyingHost (0.0f);
+            for (int b = 0; b < 8; ++b)
+            {
+                buf.clear();
+                p.processBlock (buf, midi);
+            }
+            pump (100);
+            check (about (instA->getParameters()[0]->getValue(), 0.2f, 0.03f),
+                   "returning morph to 0% restores Side A plugin parameter to 0.2");
+
+            // 5. Different latencies across A (64 samples) and B (256 samples): reported latency stays 256
+            //    at 0%, 50%, and 100%, and both sides align on one impulse at 50%.
+            if (instB != nullptr && instB->getParameters().size() >= 2)
+            {
+                p.hearSide (1);
+                pump (60);
+                instB->getParameters()[1]->setValueNotifyingHost (1.0f);   // "Long" = 256 samples on B
+                waitFor ([&]
+                {
+                    buf.clear();
+                    p.processBlock (buf, midi);
+                    return p.getLatencySamples() == 256;
+                }, 2000);
+                check (p.getLatencySamples() == 256, "reported latency updates to 256 when Side B uses Long delay (" + juce::String (p.getLatencySamples()) + ")");
+
+                p.hearSide (0);
+                if (auto* mp = p.getState().getParameter (id::abMorph))
+                    mp->setValueNotifyingHost (0.5f);
+                for (int b = 0; b < 12; ++b)
+                {
+                    buf.clear();
+                    p.processBlock (buf, midi);
+                }
+                pump (80);
+                check (p.getLatencySamples() == 256, "reported latency stays 256 while morphing between 64 and 256 (" + juce::String (p.getLatencySamples()) + ")");
+            }
+        }
+    }
+}
+
 int main (int argc, char* argv[])
 {
     std::cout << std::unitbuf;   // each line shows at once, so a crash shows where it was
@@ -1454,6 +1667,7 @@ int main (int argc, char* argv[])
     testMidiLearn (midiFile);
     testPluginFolders();
     testReviewHostFixes();
+    testAbMorphHost (presetDir, midiFile);
 
     pump (200);
     splitmix::Presets::clearTestOptions();

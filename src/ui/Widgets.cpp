@@ -189,11 +189,28 @@ Tile::Tile (Ui& u, const juce::String& paramId, float icon, int layer)
     setWantsKeyboardFocus (true);
 }
 
-juce::String Tile::text() const { return valueText (info, param.real()); }
+float Tile::shownReal() const
+{
+    return ! pressed && displayOverride.has_value() ? *displayOverride : param.real();
+}
+
+float Tile::shownNorm() const
+{
+    return ! pressed && displayOverride.has_value()
+         ? juce::jlimit (0.0f, 1.0f, param.toNorm (*displayOverride))
+         : param.norm();
+}
+
+void Tile::setDisplayReal (std::optional<float> realValue)
+{
+    displayOverride = realValue;
+}
+
+juce::String Tile::text() const { return valueText (info, shownReal()); }
 
 void Tile::refresh()
 {
-    const auto v = param.norm();
+    const auto v = shownNorm();
     if (! juce::exactlyEqual (v, shown))
     {
         shown = v;
@@ -228,11 +245,12 @@ void Tile::paint (juce::Graphics& g)
     // In the Screen style a pressed key sinks 2 points onto its lip, and its icon goes with it.
     const auto face = pressed && p.screen() ? b.translated (0.0f, 2.0f) : b;
     const auto colour = isOff() ? p.dim : colourLayer < 0 ? p.ink : p.layer (colourLayer);
-    drawControlIcon (g, face.withSizeKeepingCentre (iconSize, iconSize), info, param.norm(), param.real(), param.index(), colour);
+    const auto r = shownReal();
+    drawControlIcon (g, face.withSizeKeepingCentre (iconSize, iconSize), info, shownNorm(), r, juce::roundToInt (r), colour);
 
     // The name 6 points under the tile, then the value (in the Screen style, in a small dark window).
     const juce::Rectangle<float> name (b.getX() - margin, b.getBottom() + 6.0f, b.getWidth() + 2.0f * margin, 18.0f);
-    drawText (g, ui.fonts().text (14.0f, 500), isOff() ? p.dim : p.ink, controlName (info, param.real()), name);
+    drawText (g, ui.fonts().text (14.0f, 500), isOff() ? p.dim : p.ink, controlName (info, r), name);
     drawValue (g, p, ui.fonts(), note.isNotEmpty() ? note : text(), { b.getX() - margin, b.getBottom() + 30.5f, b.getWidth() + 2.0f * margin, 15.0f },
                colourLayer, quiet ? ValueTone::dim : ValueTone::normal);
 
@@ -259,7 +277,7 @@ void Tile::setDragValue (float v, bool asGesture)
 
 void Tile::showBubble()
 {
-    ui.bubble (*this, { box().getCentreX(), box().getY() - 26.0f }, text());
+    ui.bubble (*this, { box().getCentreX(), box().getY() - 26.0f }, valueText (info, param.real()));
 }
 
 void Tile::openSheet()
@@ -621,9 +639,26 @@ bool Fader::hitTest (int x, int y)
         .contains ((float) x, (float) y);
 }
 
+float Fader::shownReal() const
+{
+    return ! pressed && displayOverride.has_value() ? *displayOverride : param.real();
+}
+
+float Fader::shownNorm() const
+{
+    return ! pressed && displayOverride.has_value()
+         ? juce::jlimit (0.0f, 1.0f, param.toNorm (*displayOverride))
+         : param.norm();
+}
+
+void Fader::setDisplayReal (std::optional<float> realValue)
+{
+    displayOverride = realValue;
+}
+
 void Fader::refresh()
 {
-    const auto v = param.norm();
+    const auto v = shownNorm();
     if (! juce::exactlyEqual (v, shown))
     {
         shown = v;
@@ -635,14 +670,14 @@ void Fader::paint (juce::Graphics& g)
 {
     const auto& p = pal();
     const auto b = box();
-    const auto v = juce::jlimit (0.0f, 1.0f, param.norm());
+    const auto v = juce::jlimit (0.0f, 1.0f, shownNorm());
 
     // The key. In the Screen style a bar does not sink when pressed (the track stays under the finger).
     box::tile (g, ui.shadows(), p, b, p.screen() ? 16.0f : 20.0f, pressed && ! p.screen());
 
     // Its icon, at the top, as big as a tile's.
     const auto colour = colourLayer < 0 ? p.ink : p.layer (colourLayer);
-    drawControlIcon (g, { b.getCentreX() - 22.0f, b.getY() + 9.0f, 44.0f, 44.0f }, info, v, param.real(), 0, colour);
+    drawControlIcon (g, { b.getCentreX() - 22.0f, b.getY() + 9.0f, 44.0f, 44.0f }, info, v, shownReal(), 0, colour);
 
     // The clip light, in the top corner.
     const juce::Rectangle<float> lamp (b.getRight() - 19.0f, b.getY() + 9.0f, 10.0f, 10.0f);
@@ -793,6 +828,246 @@ bool Fader::keyPressed (const juce::KeyPress& key)
     else return false;
 
     param.set (juce::jlimit (0.0f, 1.0f, param.norm() + by));
+    refresh();
+    showBubble();
+    return true;
+}
+
+//==============================================================================
+MorphFader::MorphFader (Ui& u)
+    : Widget (u), info (control (id::abMorph)), param (u.state(), id::abMorph)
+{
+    margin = 16.0f;
+    radius = 13.0f;
+    helpKey = "abm";
+    setTitle ("A/B morph");
+    setWantsKeyboardFocus (true);
+}
+
+juce::Rectangle<float> MorphFader::track() const
+{
+    const auto b = box();
+    return { b.getX(), b.getCentreY() - 13.0f, b.getWidth(), 26.0f };
+}
+
+void MorphFader::refresh()
+{
+    const auto v = param.norm();
+    if (! juce::exactlyEqual (v, shown))
+    {
+        shown = v;
+        repaint();
+    }
+}
+
+float MorphFader::valueAtX (float x) const
+{
+    const auto t = track();
+    const float span = juce::jmax (1.0f, t.getWidth() - 12.0f);
+    return juce::jlimit (0.0f, 1.0f, (x - (t.getX() + 6.0f)) / span);
+}
+
+void MorphFader::showBubble()
+{
+    const auto t = track();
+    const float handleX = t.getX() + 6.0f + juce::jlimit (0.0f, 1.0f, param.norm()) * (t.getWidth() - 12.0f);
+    ui.bubble (*this, { handleX, t.getY() - 28.0f }, valueText (info, param.real()));
+}
+
+void MorphFader::syncEndSide()
+{
+    const auto v = param.norm();
+    if (v <= 0.004f)
+        ui.host().session().setEditSide (0, false);
+    else if (v >= 0.996f)
+        ui.host().session().setEditSide (1, false);
+}
+
+void MorphFader::paint (juce::Graphics& g)
+{
+    const auto& p = pal();
+    const auto t = track();
+    const auto v = juce::jlimit (0.0f, 1.0f, param.norm());
+
+    box::inset (g, ui.shadows(), p, t, 13.0f, 2.0f, 5.0f);
+
+    const float handleX = t.getX() + 6.0f + v * (t.getWidth() - 12.0f);
+    {
+        juce::Path clip;
+        clip.addRoundedRectangle (t, 13.0f);
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (clip);
+
+        if (v > 0.001f)
+        {
+            g.setColour (p.outFill);
+            g.fillRect (juce::Rectangle<float> (t.getX(), t.getY(), handleX - t.getX(), t.getHeight()));
+        }
+
+        // 50% center tick.
+        g.setColour (p.tick);
+        g.fillRect (t.getCentreX() - 1.0f, t.getY(), 2.0f, t.getHeight());
+    }
+
+    // Vertical handle (12 x 26) with subtle shadow and center notch.
+    const juce::Rectangle<float> handle (handleX - 6.0f, t.getY(), 12.0f, t.getHeight());
+    g.setColour (juce::Colours::black.withAlpha (0.3f));
+    g.fillRoundedRectangle (handle.translated (0.0f, 2.0f), 6.0f);
+    g.setColour (p.ink);
+    g.fillRoundedRectangle (handle, 6.0f);
+    g.setColour (p.bg.withAlpha (0.8f));
+    g.fillRect (handle.getCentreX() - 0.5f, handle.getY() + handle.getHeight() * 0.26f, 1.0f, handle.getHeight() * 0.48f);
+
+    paintFocusRing (g);
+}
+
+void MorphFader::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+    {
+        ui.openSheet (Sheet::tile, id::abMorph);
+        return;
+    }
+
+    if (e.mods.isAltDown() || e.mods.isCommandDown())
+    {
+        ui.host().session().setEditSide (0, true);
+        refresh();
+        showBubble();
+        return;
+    }
+
+    pressed = true;
+    dragged = false;
+    held = false;
+    start = e.position;
+    lastX = e.position.x;
+    curValue = param.norm();
+
+    if (e.source.isTouch() || e.source.isPen())
+    {
+        startTimer (holdMs);
+    }
+    else if (! e.mods.isShiftDown() && (e.eventTime - lastTap).inMilliseconds() >= doubleTapMs)
+    {
+        // Single-click on the track jumps directly to the clicked position without blocking double-click reset.
+        const auto clickedVal = valueAtX (e.position.x);
+        if (std::abs (clickedVal - curValue) > 0.005f)
+        {
+            ui.host().session().ensureSideB();
+            curValue = clickedVal;
+            param.drag (curValue);
+            refresh();
+        }
+    }
+    showBubble();
+    repaint();
+}
+
+void MorphFader::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! pressed)
+        return;
+
+    if (e.position.getDistanceFrom (start) > 6.0f)
+        stopTimer();
+
+    if (! dragged && std::abs (e.position.x - start.x) <= 3.0f)
+        return;
+
+    ui.host().session().ensureSideB();
+    if (! dragged)
+    {
+        dragged = true;
+        lastX = start.x;
+    }
+    const float span = juce::jmax (1.0f, track().getWidth() - 12.0f);
+    const float dx = e.position.x - lastX;
+    lastX = e.position.x;
+    curValue = juce::jlimit (0.0f, 1.0f, curValue + (dx / span) * (e.mods.isShiftDown() ? 0.25f : 1.0f));
+    param.drag (curValue);
+    refresh();
+    showBubble();
+}
+
+void MorphFader::mouseUp (const juce::MouseEvent& e)
+{
+    stopTimer();
+    if (! pressed)
+        return;
+
+    pressed = false;
+    param.end();
+    repaint();
+
+    if (held)
+        return;
+
+    if (dragged)
+    {
+        syncEndSide();
+        return;
+    }
+
+    if ((e.eventTime - lastTap).inMilliseconds() < doubleTapMs)
+    {
+        ui.host().session().setEditSide (0, true);
+        refresh();
+        showBubble();
+        lastTap = {};
+    }
+    else
+    {
+        syncEndSide();
+        lastTap = e.eventTime;
+    }
+}
+
+void MorphFader::timerCallback()
+{
+    stopTimer();
+    if (! pressed || dragged)
+        return;
+    held = true;
+    pressed = false;
+    param.end();
+    repaint();
+    ui.openSheet (Sheet::tile, id::abMorph);
+}
+
+void MorphFader::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    const float rawDelta = ! juce::approximatelyEqual (wheel.deltaX, 0.0f) ? -wheel.deltaX : wheel.deltaY;
+    if (juce::approximatelyEqual (rawDelta, 0.0f))
+        return;
+    const float d = wheel.isReversed ? -rawDelta : rawDelta;
+    if (d > 0.0f)
+        ui.host().session().ensureSideB();
+    param.set (juce::jlimit (0.0f, 1.0f, param.norm() + d * 0.15f * (e.mods.isShiftDown() ? 0.25f : 1.0f)));
+    syncEndSide();
+    refresh();
+    showBubble();
+}
+
+bool MorphFader::keyPressed (const juce::KeyPress& key)
+{
+    if (ui.keyGoesToHelp (*this, key))
+        return true;
+
+    float to = param.norm();
+    if (key == juce::KeyPress::rightKey || key == juce::KeyPress::upKey)         to += 0.02f;
+    else if (key == juce::KeyPress::leftKey || key == juce::KeyPress::downKey)   to -= 0.02f;
+    else if (key == juce::KeyPress::pageUpKey)                                   to += 0.10f;
+    else if (key == juce::KeyPress::pageDownKey)                                 to -= 0.10f;
+    else if (key == juce::KeyPress::homeKey)                                     to = 0.0f;
+    else if (key == juce::KeyPress::endKey)                                      to = 1.0f;
+    else return false;
+
+    to = juce::jlimit (0.0f, 1.0f, to);
+    if (to > 0.004f)
+        ui.host().session().ensureSideB();
+    param.set (to);
+    syncEndSide();
     refresh();
     showBubble();
     return true;

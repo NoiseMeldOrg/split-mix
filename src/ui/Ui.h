@@ -50,7 +50,7 @@ private:
 // The texts follow `design/mockup/kit.js`.
 struct Control
 {
-    enum class Kind { percent, decibels, tone, distance, filter, pan, width, cab };
+    enum class Kind { percent, decibels, tone, distance, filter, pan, width, cab, morph };
 
     const char* paramId;
     const char* label;      // on the screen, under a tile: "Tone"
@@ -82,6 +82,7 @@ struct Params
     Param input, output, levelMatch, bypass, ampOn, roomOn;
     Param ampFilter, drive, ampTone, cab, ampFlip, ampStereo, ampModel;
     Param roomFilter, roomSize, roomDistance, roomTone, roomStretch, roomFlip, roomModel, roomHears;
+    Param abMorph;
 
     bool anySolo() const { return solo[0].on() || solo[1].on() || solo[2].on(); }
     // Mute wins over Solo. With any Solo on, only soloed layers are heard.

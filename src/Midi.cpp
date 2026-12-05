@@ -44,6 +44,7 @@ const std::array<ControlSpec, numControls>& controls() noexcept
         { id::roomSize,     "Room size",     Kind::continuous },
         { id::roomDistance, "Room distance", Kind::continuous },
         { id::roomStretch,  "Room stretch",  Kind::continuous },
+        { id::abMorph,      "A/B morph",     Kind::continuous },
         { id::cleanMute,    "Clean mute",    Kind::toggle },
         { id::ampMute,      "Amp mute",      Kind::toggle },
         { id::roomMute,     "Room mute",     Kind::toggle },

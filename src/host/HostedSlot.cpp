@@ -187,7 +187,9 @@ HostedSlot::HostedSlot (const juce::String& t, int index, bool measure, PluginLi
         pushedToKnob[(size_t) k].store (-2.0f);
         pluginGestureBegan[(size_t) k].store (false);
         pluginGestureEnded[(size_t) k].store (false);
+        morphPendingRestoreVal[(size_t) k].store (0.0f);
     }
+    resetMorphState();
     startTimerHz (30);
 }
 
@@ -235,6 +237,8 @@ void HostedSlot::setActive (bool shouldBeActive)
 
     if (! shouldBeActive)
     {
+        if (stateDirty.load() && ! isMorphActiveOrQuiet())
+            refreshCache();
         closeWindow();
         linking.store (-1);
         endKnobGestures();
@@ -272,6 +276,14 @@ void HostedSlot::syncKnobsToHost()
         auto* knob = knobs[ki];
         if (p == nullptr || knob == nullptr)
             continue;
+
+        // If morph recently drove this knob on the inactive side, keep the restored side knob value
+        // rather than reading back a mid-morph parameter value from the plugin.
+        if (morphDriving[ki].load (std::memory_order_relaxed) || morphQuietActive[ki].load (std::memory_order_relaxed))
+        {
+            owned->lastSent[ki].store (-2.0f, std::memory_order_relaxed);
+            continue;
+        }
 
         const auto value = p->getValue();
         const auto snapped = knob->convertTo0to1 (knob->convertFrom0to1 (value));
@@ -589,6 +601,7 @@ void HostedSlot::load (const juce::PluginDescription& wanted, const juce::Memory
     closeWindow();
     linking.store (-1);
     endKnobGestures();
+    resetMorphState();
     clearPendingPedal();
     fadeOutWanted.store (false);
     relatchSince = 0;
@@ -712,7 +725,7 @@ void HostedSlot::finishLoad (std::unique_ptr<juce::AudioPluginInstance> p, const
     prepareLive (*live);
     if (quiet)
         quietKnobSync.store (true, std::memory_order_relaxed);
-    resolveLinks (*live);
+    resolveLinks (*live, fromProject);
     quietKnobSync.store (false, std::memory_order_relaxed);
     install (std::move (live));
 
@@ -758,6 +771,7 @@ void HostedSlot::unload()
     closeWindow();
     linking.store (-1);
     endKnobGestures();
+    resetMorphState();
     clearPendingPedal();
     fadeOutWanted.store (false);
     relatchSince = 0;
@@ -794,7 +808,7 @@ bool HostedSlot::applyState (const juce::PluginDescription& wanted, const juce::
     soundChanges.fetch_add (1, std::memory_order_relaxed);
     links = savedLinks;
     quietKnobSync.store (true, std::memory_order_relaxed);
-    resolveLinks (*owned);
+    resolveLinks (*owned, true);
     quietKnobSync.store (false, std::memory_order_relaxed);
     refreshCache();
     quietUntil = juce::Time::getMillisecondCounter() + quietAfterLoadMs;
@@ -811,7 +825,9 @@ bool HostedSlot::applyState (const juce::PluginDescription& wanted, const juce::
 
 juce::MemoryBlock HostedSlot::getStateForProject()
 {
-    if (status.load() == Status::playing && juce::MessageManager::existsAndIsCurrentThread())
+    // Never snapshot plugin state while A/B morph is driving linked knobs (or settling),
+    // so mid-morph project/preset saves keep the clean per-side plugin state.
+    if (status.load() == Status::playing && juce::MessageManager::existsAndIsCurrentThread() && ! isMorphActiveOrQuiet())
         refreshCache();
 
     const juce::ScopedLock sl (cacheLock);
@@ -821,7 +837,7 @@ juce::MemoryBlock HostedSlot::getStateForProject()
 
 void HostedSlot::refreshCache()
 {
-    if (owned == nullptr || owned->plugin == nullptr)
+    if (owned == nullptr || owned->plugin == nullptr || isMorphActiveOrQuiet())
         return;
     juce::MemoryBlock fresh;
     owned->plugin->getStateInformation (fresh);
@@ -830,14 +846,37 @@ void HostedSlot::refreshCache()
     stateDirty.store (false);
 }
 
-//==============================================================================
-void HostedSlot::resolveLinks (Live& l)
+void HostedSlot::resetMorphState() noexcept
 {
-    for (int k = 0; k < numKnobs; ++k)
-        resolveLink (l, k);
+    morphDriveMask.store (0, std::memory_order_release);
+    morphWasDrivenMask.store (0, std::memory_order_release);
+    morphRestorePendingMask.store (0, std::memory_order_release);
+    for (size_t k = 0; k < (size_t) numKnobs; ++k)
+    {
+        morphDriving[k].store (false, std::memory_order_release);
+        morphJustEnded[k].store (false, std::memory_order_release);
+        morphQuietActive[k].store (false, std::memory_order_release);
+        lastMorphSent[k].store (-2.0f, std::memory_order_relaxed);
+        morphQuietUntil[k] = 0;
+    }
 }
 
-void HostedSlot::resolveLink (Live& l, int k)
+bool HostedSlot::isMorphActiveOrQuiet() const noexcept
+{
+    for (size_t k = 0; k < (size_t) numKnobs; ++k)
+        if (morphDriving[k].load (std::memory_order_acquire) || morphQuietActive[k].load (std::memory_order_acquire))
+            return true;
+    return false;
+}
+
+//==============================================================================
+void HostedSlot::resolveLinks (Live& l, bool preferHostKnobs)
+{
+    for (int k = 0; k < numKnobs; ++k)
+        resolveLink (l, k, preferHostKnobs);
+}
+
+void HostedSlot::resolveLink (Live& l, int k, bool preferHostKnobs)
 {
     const auto ki = (size_t) k;
     l.targets[ki].store (nullptr);
@@ -870,14 +909,26 @@ void HostedSlot::resolveLink (Live& l, int k)
         const auto value = p->getValue();
         if (active.load())
         {
-            const juce::ScopedValueSetter<bool> guard (syncingFromPlugin, true);
-            if (auto* knob = knobs[ki]; knob != nullptr && std::abs (knob->getValue() - value) > linkTolerance)
+            if (preferHostKnobs && knobs[ki] != nullptr)
             {
-                knob->beginChangeGesture();
-                knob->setValueNotifyingHost (value);
-                knob->endChangeGesture();
+                // Project/preset load: keep the restored DAW knob authoritative so a mid-morph
+                // plugin state can never overwrite the saved DAW knob value.
+                const auto hostVal = knobs[ki]->getValue();
+                if (std::abs (hostVal - value) > linkTolerance)
+                    p->setValue (hostVal);
+                l.lastSent[ki].store (hostVal);
             }
-            l.lastSent[ki].store (knobs[ki] != nullptr ? knobs[ki]->getValue() : value);
+            else
+            {
+                const juce::ScopedValueSetter<bool> guard (syncingFromPlugin, true);
+                if (auto* knob = knobs[ki]; knob != nullptr && std::abs (knob->getValue() - value) > linkTolerance)
+                {
+                    knob->beginChangeGesture();
+                    knob->setValueNotifyingHost (value);
+                    knob->endChangeGesture();
+                }
+                l.lastSent[ki].store (knobs[ki] != nullptr ? knobs[ki]->getValue() : value);
+            }
         }
         else
         {
@@ -1050,9 +1101,26 @@ void HostedSlot::audioProcessorParameterChanged (juce::AudioProcessor* proc, int
         if (juce::isPositiveAndBelow (index, params.size()) && ! params[index]->isAutomatable())
             return;
     }
+    bool matchedLink = false;
+    for (int k = 0; k < numKnobs; ++k)
+    {
+        if (linkIndex[(size_t) k].load (std::memory_order_relaxed) == index)
+        {
+            matchedLink = true;
+            // While morph is driving this linked knob (or during the 200 ms post-morph quiet window
+            // when the user has not started a manual gesture in the plugin window), drop queued
+            // morph/AU notifications so stale values never overwrite DAW knobs or dirty state.
+            if (morphDriving[(size_t) k].load (std::memory_order_acquire)
+                || (morphQuietActive[(size_t) k].load (std::memory_order_acquire)
+                    && ! pluginGestureBegan[(size_t) k].load (std::memory_order_relaxed)))
+                return;
+        }
+    }
     lastPluginChange.store (juce::Time::getMillisecondCounter());
     soundChanges.fetch_add (1, std::memory_order_relaxed);
     stateDirty.store (true);
+    if (! matchedLink)
+        unlinkedChanges.fetch_add (1, std::memory_order_relaxed);
     for (int k = 0; k < numKnobs; ++k)
         if (linkIndex[(size_t) k].load() == index)
         {
@@ -1139,6 +1207,7 @@ void HostedSlot::audioProcessorChanged (juce::AudioProcessor*, const ChangeDetai
     lastPluginChange.store (juce::Time::getMillisecondCounter());
     soundChanges.fetch_add (1, std::memory_order_relaxed);
     stateDirty.store (true);
+    unlinkedChanges.fetch_add (1, std::memory_order_relaxed);
 }
 
 void HostedSlot::timerCallback()
@@ -1199,6 +1268,58 @@ void HostedSlot::timerCallback()
     }
     tailSeconds.store (juce::jmax (0.0, live->plugin->getTailLengthSeconds()));
 
+    // If clearMorphKnobs ran while this slot was idle (e.g. panel switched off or transport stopped),
+    // restore the side's own knob values on the message thread so morphDriving never gets stuck.
+    if (const auto pendingMask = morphRestorePendingMask.exchange (0, std::memory_order_acq_rel); pendingMask != 0)
+    {
+        for (int k = 0; k < numKnobs; ++k)
+        {
+            if ((pendingMask & (1u << k)) == 0)
+                continue;
+            const auto ki = (size_t) k;
+            if (! morphDriving[ki].load (std::memory_order_acquire))
+                continue;
+            const float restoreVal = isNowActive && knobs[ki] != nullptr
+                                   ? knobs[ki]->getValue()
+                                   : morphPendingRestoreVal[ki].load (std::memory_order_relaxed);
+            morphQuietActive[ki].store (true, std::memory_order_release);
+            morphQuietUntil[ki] = now + 200;
+            lastMorphSent[ki].store (restoreVal, std::memory_order_relaxed);
+            if (auto* target = live->targets[ki].load())
+            {
+                if (std::abs (restoreVal - live->lastSent[ki].load (std::memory_order_relaxed)) > 1.0e-5f)
+                {
+                    live->lastSent[ki].store (restoreVal, std::memory_order_relaxed);
+                    target->setValue (restoreVal);
+                }
+            }
+            morphDriving[ki].store (false, std::memory_order_release);
+            morphWasDrivenMask.fetch_and ((uint8_t) ~(1u << k), std::memory_order_acq_rel);
+        }
+    }
+
+    for (int k = 0; k < numKnobs; ++k)
+    {
+        const auto ki = (size_t) k;
+        if (morphJustEnded[ki].exchange (false, std::memory_order_acq_rel))
+            morphQuietUntil[ki] = now + 200;
+        if (morphQuietUntil[ki] != 0 && (int) (morphQuietUntil[ki] - now) <= 0)
+        {
+            morphQuietUntil[ki] = 0;
+            morphQuietActive[ki].store (false, std::memory_order_release);
+        }
+    }
+
+    const auto curUnlinked = unlinkedChanges.load (std::memory_order_relaxed);
+    if (curUnlinked != lastReportedUnlinked)
+    {
+        lastReportedUnlinked = curUnlinked;
+        const auto lastChange = lastPluginChange.load();
+        const bool loadsOwn = quietUntil != 0 && (int) (quietUntil - lastChange) > 0;
+        if (! loadsOwn && onUnlinkedChange)
+            onUnlinkedChange();
+    }
+
     if (! isNowActive)
         return;
 
@@ -1254,6 +1375,29 @@ void HostedSlot::setBlockPosition (const juce::Optional<juce::AudioPlayHead::Pos
     playHead->block = position;
 }
 
+void HostedSlot::setMorphKnobs (const std::array<float, numKnobs>& values, uint8_t driveMask,
+                                const std::array<float, numKnobs>& restoreValues) noexcept
+{
+    morphTargetValues = values;
+    morphRestoreValues = restoreValues;
+    morphDriveMask.store (driveMask, std::memory_order_release);
+    morphRestorePendingMask.store (0, std::memory_order_relaxed);
+}
+
+void HostedSlot::clearMorphKnobs (const std::array<float, numKnobs>& restoreValues) noexcept
+{
+    morphRestoreValues = restoreValues;
+    morphDriveMask.store (0, std::memory_order_release);
+    const auto wasDriven = morphWasDrivenMask.load (std::memory_order_acquire);
+    if (wasDriven != 0)
+    {
+        for (size_t k = 0; k < (size_t) numKnobs; ++k)
+            if ((wasDriven & (1u << k)) != 0)
+                morphPendingRestoreVal[k].store (restoreValues[k], std::memory_order_relaxed);
+        morphRestorePendingMask.store (wasDriven, std::memory_order_release);
+    }
+}
+
 bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int offset) noexcept
 {
     // Mark the plugin in use, and check it is still the current one (see the class comment).
@@ -1291,33 +1435,92 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
         }
     }
 
-    // The DAW's knobs turn their linked controls, only when this side is active (an outgoing
-    // side fading out for 15 ms after an A/B switch must not absorb the new side's knob values).
-    if (active.load (std::memory_order_relaxed))
-        for (int k = 0; k < numKnobs; ++k)
+    // Linked DAW knobs: when A/B morph drives matching linked knobs across identical plugins,
+    // push the morphed value without echoing back to the DAW knobs. When morph releases a knob,
+    // restore this side's own knob value cleanly. Otherwise only the active side reads DAW knobs.
+    const auto sendToPlugin = [] (Live& l, int k, float v) noexcept
     {
-        auto* target = live->targets[(size_t) k].load();
-        auto* knob = knobs[(size_t) k];
-        if (target == nullptr || knob == nullptr)
-            continue;
-        const auto v = knob->getValue();
-        if (std::abs (v - live->lastSent[(size_t) k].load (std::memory_order_relaxed)) <= 1.0e-5f)
-            continue;
-        live->lastSent[(size_t) k].store (v, std::memory_order_relaxed);
-        // The plugin's own move, given to the knob, is not sent back. Once: the next change of
-        // the knob, whatever it is, is the DAW's.
-        if (std::abs (v - pushedToKnob[(size_t) k].exchange (-2.0f)) <= 1.0e-6f)
-            continue;
-        soundChanges.fetch_add (1, std::memory_order_relaxed);   // a DAW knob turns a control in the plugin
        #if JUCE_MAC
-        if (live->au != nullptr)
+        if (l.au != nullptr)
         {
-            const auto lo = live->auMin[(size_t) k].load(), hi = live->auMax[(size_t) k].load();
-            AudioUnitSetParameter (live->au, live->auId[(size_t) k].load(), kAudioUnitScope_Global, 0, lo + v * (hi - lo), 0);
-            continue;
+            const auto lo = l.auMin[(size_t) k].load(), hi = l.auMax[(size_t) k].load();
+            AudioUnitSetParameter (l.au, l.auId[(size_t) k].load(), kAudioUnitScope_Global, 0, lo + v * (hi - lo), 0);
+            return;
         }
        #endif
-        target->setValue (v);
+        if (auto* t = l.targets[(size_t) k].load())
+            t->setValue (v);
+    };
+
+    const bool isNowActive = active.load (std::memory_order_relaxed);
+    const auto driveMask = morphDriveMask.load (std::memory_order_acquire);
+    for (int k = 0; k < numKnobs; ++k)
+    {
+        const auto ki = (size_t) k;
+        auto* target = live->targets[ki].load();
+        if (target == nullptr)
+        {
+            morphDriving[ki].store (false, std::memory_order_release);
+            morphWasDrivenMask.fetch_and ((uint8_t) ~(1u << k), std::memory_order_acq_rel);
+            continue;
+        }
+
+        if ((driveMask & (1u << k)) != 0)
+        {
+            morphDriving[ki].store (true, std::memory_order_release);
+            morphWasDrivenMask.fetch_or ((uint8_t) (1u << k), std::memory_order_acq_rel);
+            const auto v = morphTargetValues[ki];
+            if (std::abs (v - live->lastSent[ki].load (std::memory_order_relaxed)) > 1.0e-5f)
+            {
+                live->lastSent[ki].store (v, std::memory_order_relaxed);
+                lastMorphSent[ki].store (v, std::memory_order_relaxed);
+                soundChanges.fetch_add (1, std::memory_order_relaxed);
+                sendToPlugin (*live, k, v);
+            }
+            continue;
+        }
+
+        if ((morphWasDrivenMask.load (std::memory_order_acquire) & (1u << k)) != 0)
+        {
+            const auto remaining = morphWasDrivenMask.fetch_and ((uint8_t) ~(1u << k), std::memory_order_acq_rel)
+                                 & (uint8_t) ~(1u << k);
+            if (remaining == 0)
+                morphRestorePendingMask.store (0, std::memory_order_relaxed);
+            const float restoreVal = isNowActive && knobs[ki] != nullptr
+                                   ? knobs[ki]->getValue()
+                                   : morphRestoreValues[ki];
+            // Publish quiet window BEFORE clearing morphDriving so audioProcessorParameterChanged
+            // never sees a gap where both flags are false (ARM64 release/acquire ordering).
+            lastMorphSent[ki].store (restoreVal, std::memory_order_relaxed);
+            morphQuietActive[ki].store (true, std::memory_order_release);
+            morphJustEnded[ki].store (true, std::memory_order_release);
+            if (std::abs (restoreVal - live->lastSent[ki].load (std::memory_order_relaxed)) > 1.0e-5f)
+            {
+                live->lastSent[ki].store (restoreVal, std::memory_order_relaxed);
+                soundChanges.fetch_add (1, std::memory_order_relaxed);
+                sendToPlugin (*live, k, restoreVal);
+            }
+            morphDriving[ki].store (false, std::memory_order_release);
+            continue;
+        }
+
+        morphDriving[ki].store (false, std::memory_order_release);
+        if (! isNowActive)
+            continue;
+
+        auto* knob = knobs[ki];
+        if (knob == nullptr)
+            continue;
+        const auto v = knob->getValue();
+        if (std::abs (v - live->lastSent[ki].load (std::memory_order_relaxed)) <= 1.0e-5f)
+            continue;
+        live->lastSent[ki].store (v, std::memory_order_relaxed);
+        // The plugin's own move, given to the knob, is not sent back. Once: the next change of
+        // the knob, whatever it is, is the DAW's.
+        if (std::abs (v - pushedToKnob[ki].exchange (-2.0f)) <= 1.0e-6f)
+            continue;
+        soundChanges.fetch_add (1, std::memory_order_relaxed);   // a DAW knob turns a control in the plugin
+        sendToPlugin (*live, k, v);
     }
 
     playHead->offset = offset;

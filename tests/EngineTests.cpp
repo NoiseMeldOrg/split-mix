@@ -45,6 +45,7 @@ namespace
 {
 using splitmix::Engine;
 using splitmix::EngineParams;
+using splitmix::SideEngineParams;
 
 int failures = 0;
 int checks = 0;
@@ -1362,6 +1363,305 @@ void testReviewDspFixes()
         check (peakDb < -100.0, "requestReset() clears room tail completely (" + juce::String (peakDb, 1) + " dBFS)");
     }
 }
+//==============================================================================
+// Phase 5b: A/B crossfader (continuous parameter morph, log2 stretch, equal-power dual-slot
+// crossfade, single-instance fast path, latency alignment, CPU gating, Level match stability,
+// zero audio-thread allocations).
+void testAbMorph()
+{
+    std::cout << "\nPhase 5b: A/B morph\n";
+    const double rate = 48000.0;
+
+    // 1. Continuous parameter blending + log2 Stretch interpolation.
+    {
+        SideEngineParams a, b;
+        a.level = { 0.2f, 0.4f, 0.1f };
+        b.level = { 0.8f, 0.6f, 0.9f };
+        a.driveDb = 0.0f;  b.driveDb = 12.0f;
+        a.roomStretch = 0.5f;  b.roomStretch = 2.0f;
+        const auto mid = Engine::blendParams (a, b, 0.5f);
+        check (std::abs (mid.level[0] - 0.5f) < 1e-4f && std::abs (mid.driveDb - 6.0f) < 1e-4f,
+               "blendParams linearly blends levels and Drive at 50%");
+        check (std::abs (mid.roomStretch - 1.0f) < 1e-4f,
+               "blendParams interpolates Stretch in log2 space (50%..200% -> 100%, got "
+               + juce::String (mid.roomStretch * 100.0f, 2) + "%)");
+    }
+
+    // 2. Identical non-plugin slots at 50%: single-instance fast path (zero Side B CPU, zero +3 dB bump).
+    {
+        Engine e;
+        EngineParams p;
+        p.hasSideB = true;
+        p.morph = 0.0f;
+        p.level = { 0.0f, 1.0f, 0.0f };
+        p.roomOn = false;
+        p.levelMatch = false;
+        p.ampVoice = 0;
+        p.sideB = static_cast<const SideEngineParams&> (p);
+        e.prepare (rate, 2, 2, p);
+
+        const auto in = pinkNoise (24000, -18.0f, 31);
+        const auto atA = run (e, in, p);
+        const auto rmsA = rmsDb (atA.main, 4000, 24000);
+        const auto countAtA = e.getSideBProcessCount();
+
+        p.morph = 0.5f;
+        const auto atMid = run (e, in, p);
+        const auto rmsMid = rmsDb (atMid.main, 4000, 24000);
+        const auto countAtMid = e.getSideBProcessCount();
+
+        check (countAtA == 0 && countAtMid == 0,
+               "identical built-in amps never run Side B (" + juce::String ((int) countAtA) + ", " + juce::String ((int) countAtMid) + ")");
+        check (std::abs (rmsMid - rmsA) < 0.25,
+               "identical built-in amps at 50% have zero +3 dB bump (" + juce::String (rmsMid - rmsA, 2) + " dB)");
+    }
+
+    // 3. Different amps: Side B runs ONLY while 0 < morph <= 1, stops again at morph == 0.
+    {
+        Engine e;
+        EngineParams p;
+        p.hasSideB = true;
+        p.morph = 0.0f;
+        p.level = { 0.0f, 1.0f, 0.0f };
+        p.roomOn = false;
+        p.levelMatch = false;
+        p.ampVoice = 0;
+        p.sideB = static_cast<const SideEngineParams&> (p);
+        p.sideB.ampVoice = 3;   // British stack on B
+        e.prepare (rate, 2, 2, p);
+
+        const auto block = pinkNoise (4096, -18.0f, 37);
+        run (e, block, p);
+        const auto c0 = e.getSideBProcessCount();
+
+        p.morph = 0.5f;
+        run (e, block, p);
+        const auto cMid = e.getSideBProcessCount();
+
+        p.morph = 0.0f;
+        run (e, pinkNoise (8192, -18.0f, 39), p);   // let 30 ms morph smoother settle back to 0
+        const auto cAfterSettle = e.getSideBProcessCount();
+        run (e, block, p);
+        const auto cRest = e.getSideBProcessCount();
+
+        check (c0 == 0, "different amps at 0% never run Side B (" + juce::String ((int) c0) + ")");
+        check (cMid > 0, "different amps at 50% run Side B (" + juce::String ((int) cMid) + ")");
+        check (cRest == cAfterSettle, "returning to 0% stops Side B again (" + juce::String ((int) cAfterSettle) + " -> " + juce::String ((int) cRest) + ")");
+    }
+
+    // 4. Dual-slot latency alignment with different external delays (64 vs 256 samples): both impulses land at 256.
+    {
+        struct DelayStub final : splitmix::ExternalProcessor
+        {
+            explicit DelayStub (int d, float g) : delay (d), gain (g) { buf.assign ((size_t) juce::jmax (1, d + 1), 0.0f); }
+            bool process (juce::AudioBuffer<float>& io, int n, bool, int) noexcept override
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    const float x = io.getSample (0, i);
+                    float y = x;
+                    if (delay > 0)
+                    {
+                        const int r = (w - delay + (int) buf.size()) % (int) buf.size();
+                        y = buf[(size_t) r];
+                        buf[(size_t) w] = x;
+                        w = (w + 1) % (int) buf.size();
+                    }
+                    io.setSample (0, i, y * gain);
+                    io.setSample (1, i, y * gain);
+                }
+                return true;
+            }
+            int delay;
+            float gain;
+            std::vector<float> buf;
+            int w = 0;
+        };
+
+        DelayStub stubA (64, 1.0f), stubB (256, 1.0f);
+        Engine e;
+        e.setExternal (0, splitmix::amp, &stubA);
+        e.setExternal (1, splitmix::amp, &stubB);
+
+        EngineParams p;
+        p.hasSideB = true;
+        p.morph = 0.5f;
+        p.level = { 0.0f, 1.0f, 0.0f };
+        p.roomOn = false;
+        p.levelMatch = false;
+        p.cab = 0;
+        p.ampSource = splitmix::Source::plugin;
+        p.ampPluginLatency = 64;
+        p.sideB = static_cast<const SideEngineParams&> (p);
+        p.sideB.ampPluginLatency = 256;
+        p.ampAlign = 256;
+        e.prepare (rate, 2, 2, p);
+
+        check (e.getLatencySamples() == 256, "dual-slot morph reports max latency (256, got " + juce::String (e.getLatencySamples()) + ")");
+
+        Signal click (4096);
+        click.l[1000] = click.r[1000] = 0.8f;
+        const auto out = run (e, click, p);
+        int peakIdx = 0;
+        float peakVal = 0.0f;
+        int secondaryPeaks = 0;
+        for (int i = 0; i < out.main.size(); ++i)
+        {
+            const float a = std::abs (out.main.l[(size_t) i]);
+            if (a > peakVal) { peakVal = a; peakIdx = i; }
+        }
+        for (int i = 0; i < out.main.size(); ++i)
+            if (std::abs (i - peakIdx) > 4 && std::abs (out.main.l[(size_t) i]) > peakVal * 0.2f)
+                ++secondaryPeaks;
+        check (std::abs (peakIdx - 1256) <= 1 && secondaryPeaks == 0,
+               "64-sample and 256-sample amp plugins align to one crisp peak at 1256 (peak at "
+               + juce::String (peakIdx) + ", echoes " + juce::String (secondaryPeaks) + ")");
+    }
+
+    // 5. Level match across an 8-bar (4 s) morph sweep between different built-in amps & rooms.
+    {
+        Engine e;
+        EngineParams p;
+        p.hasSideB = true;
+        p.morph = 0.0f;
+        p.level = { 0.70f, 0.60f, 0.35f };
+        p.ampVoice = 0;   // Tweed combo
+        p.roomVoice = 0;  // Small room
+        p.driveDb = 0.0f;
+        p.sideB = static_cast<const SideEngineParams&> (p);
+        p.sideB.level = { 0.25f, 0.85f, 0.55f };
+        p.sideB.ampVoice = 3;   // British stack
+        p.sideB.roomVoice = 1;  // Large hall
+        p.sideB.driveDb = 12.0f;
+        p.levelMatch = true;
+        e.prepare (rate, 2, 2, p);
+
+        const auto warmup = pinkNoise ((int) (rate * 2.0), -18.0f, 41);
+        run (e, warmup, p);
+
+        const int total = (int) (rate * 4.0);
+        const auto in = pinkNoise (total, -18.0f, 43);
+        const auto inDb = rmsDb (in, 0, total);
+        Signal out (total);
+        const int block = 256;
+        for (int pos = 0; pos < total; pos += block)
+        {
+            const int n = std::min (block, total - pos);
+            p.morph = (float) pos / (float) total;
+            const float* inPtrs[] { in.l.data() + pos, in.r.data() + pos };
+            float* outPtrs[] { out.l.data() + pos, out.r.data() + pos };
+            std::array<float* const*, splitmix::numLayers> extras { nullptr, nullptr, nullptr };
+            e.process (inPtrs, outPtrs, extras, n, p);
+        }
+        double worstDiff = 0.0;
+        const int win = (int) (rate * 0.5);
+        for (int pos = 0; pos + win <= total; pos += win)
+            worstDiff = std::max (worstDiff, std::abs (rmsDb (out, pos, pos + win) - inDb));
+        check (worstDiff < 2.0,
+               "Level match stays steady across 4 s morph between different amps & rooms (worst 0.5 s window "
+               + juce::String (worstDiff, 2) + " dB)");
+    }
+
+    // 6. Zero audio-thread allocations while morph sweeps 0 -> 1 -> 0 across different amps & rooms.
+    {
+        Engine e;
+        EngineParams p;
+        p.hasSideB = true;
+        p.morph = 0.0f;
+        p.ampVoice = 0;
+        p.roomVoice = 0;
+        p.sideB = static_cast<const SideEngineParams&> (p);
+        p.sideB.ampVoice = 3;
+        p.sideB.roomVoice = 2;
+        e.prepare (rate, 2, 2, p);
+
+        const int total = (int) rate;
+        const auto in = pinkNoise (total, -18.0f, 47);
+        Signal out (total);
+        const int block = 256;
+        const auto before = allocationsWhilePlaying.load();
+        countingAllocations = true;
+        for (int pos = 0; pos < total; pos += block)
+        {
+            const int n = std::min (block, total - pos);
+            const float t = (float) pos / (float) total;
+            p.morph = t < 0.5f ? t * 2.0f : (1.0f - t) * 2.0f;
+            const float* inPtrs[] { in.l.data() + pos, in.r.data() + pos };
+            float* outPtrs[] { out.l.data() + pos, out.r.data() + pos };
+            std::array<float* const*, splitmix::numLayers> extras { nullptr, nullptr, nullptr };
+            e.process (inPtrs, outPtrs, extras, n, p);
+        }
+        countingAllocations = false;
+        const auto taken = allocationsWhilePlaying.load() - before;
+        check (taken == 0, "zero audio-thread allocations while sweeping morph across different amps & rooms ("
+                           + juce::String (taken) + " allocations)");
+    }
+
+    // 7. Review regression (Findings 1 & 2):
+    //    (a) Same built-in ampVoice with different cabs at prepareToPlay: Side B is NOT silent at 100%.
+    //    (b) Idle Side B switching from voice 0 (trim 5.44) to voice 5 (trim 0.10) updates activeTrim properly.
+    {
+        Engine e;
+        EngineParams p;
+        p.hasSideB = true;
+        p.morph = 1.0f;
+        p.level = { 0.0f, 1.0f, 0.0f };
+        p.roomOn = false;
+        p.levelMatch = false;
+        p.ampVoice = 0;
+        p.cab = 1;
+        p.sideB = static_cast<const SideEngineParams&> (p);
+        p.sideB.cab = 3;   // different cab on B, same built-in ampVoice
+        e.prepare (rate, 2, 2, p);
+
+        const auto in = pinkNoise (16000, -18.0f, 51);
+        const auto atB = run (e, in, p);
+        const auto rmsB = rmsDb (atB.main, 4000, 16000);
+        check (rmsB > -45.0, "same built-in amp with different cabs on B is audible at 100% (" + juce::String (rmsB, 1) + " dBFS)");
+
+        // Reference level of voice 5 alone (no morph).
+        Engine ref;
+        EngineParams refP;
+        refP.level = { 0.0f, 1.0f, 0.0f };
+        refP.roomOn = false;
+        refP.levelMatch = false;
+        refP.ampVoice = 5;
+        refP.cab = 2;
+        ref.prepare (rate, 2, 2, refP);
+        const auto refOut = run (ref, in, refP);
+        const auto refDb = rmsDb (refOut.main, 4000, 16000);
+
+        // Start with identical voice 0 + cab 2 on A and B (so amp[1] skips loading in prepare),
+        // then switch Side B to voice 5 while idle at m = 0, let IrWorker build + pollMailboxes take it,
+        // then morph to B (m = 1) and verify output matches refDb within 2 dB (no silence, no +35 dB trim error).
+        Engine e2;
+        EngineParams p2;
+        p2.hasSideB = true;
+        p2.morph = 0.0f;
+        p2.level = { 0.0f, 1.0f, 0.0f };
+        p2.roomOn = false;
+        p2.levelMatch = false;
+        p2.ampVoice = 0;
+        p2.cab = 2;
+        p2.sideB = static_cast<const SideEngineParams&> (p2);
+        e2.prepare (rate, 2, 2, p2);
+
+        p2.sideB.ampVoice = 5;
+        const auto swapsBefore = e2.getSwapCount();
+        for (int iter = 0; iter < 50 && e2.getSwapCount() == swapsBefore; ++iter)
+        {
+            run (e2, pinkNoise (1024, -18.0f, 53u + (unsigned) iter), p2);
+            std::this_thread::sleep_for (std::chrono::milliseconds (25));
+        }
+        p2.morph = 1.0f;
+        run (e2, pinkNoise (8192, -18.0f, 59), p2);   // settle 30 ms morph ramp
+        const auto bOut = run (e2, in, p2);
+        const auto bDb = rmsDb (bOut.main, 4000, 16000);
+        check (std::abs (bDb - refDb) < 2.0,
+               "idle Side B voice swap (0 -> 5) loads and updates trim accurately ("
+               + juce::String (bDb, 1) + " vs " + juce::String (refDb, 1) + " dBFS)");
+    }
+}
 } // namespace
 
 int main (int argc, char* argv[])
@@ -1402,6 +1702,7 @@ int main (int argc, char* argv[])
     testRoomStretch();
     testPadAlignment();
     testReviewDspFixes();
+    testAbMorph();
     testNoAllocationWhilePlaying();
 
     std::cout << "\nSUMMARY engine: " << checks << " checks, " << failures << " FAIL\n";

@@ -57,7 +57,8 @@ Params::Params (juce::AudioProcessorValueTreeState& s)
       ampFlip (s, id::ampFlip), ampStereo (s, id::ampStereo), ampModel (s, id::ampModel),
       roomFilter (s, id::roomFilter), roomSize (s, id::roomSize), roomDistance (s, id::roomDistance),
       roomTone (s, id::roomTone), roomStretch (s, id::roomStretch),
-      roomFlip (s, id::roomFlip), roomModel (s, id::roomModel), roomHears (s, id::roomHears)
+      roomFlip (s, id::roomFlip), roomModel (s, id::roomModel), roomHears (s, id::roomHears),
+      abMorph (s, id::abMorph)
 {
 }
 
@@ -87,6 +88,7 @@ const Control table[] {
     { id::roomTone,     "Tone",     "Room tone",     "rtone",     K::tone,     2.0f },
     { id::roomStretch,  "Stretch",  "Room stretch",  "stretch",   K::percent,  1.0f },
     { id::roomFilter,   "Filter",   "Room filter",   "rfilt",     K::filter,   2.0f },
+    { id::abMorph,      "A/B morph","A/B morph",     "abm",       K::morph,    1.0f },
 };
 
 const juce::String trueMinus = juce::String::fromUTF8 ("\xe2\x88\x92");   // the real minus sign
@@ -155,6 +157,12 @@ juce::String valueText (const Control& c, float v)
             return n == 0 ? juce::String ("Mono") : juce::String (n) + "%";
         }
         case K::cab: return cabName (juce::roundToInt (v));
+        case K::morph:
+        {
+            if (v <= 0.4f) return "A";
+            if (v >= 99.6f) return "B";
+            return juce::String (juce::roundToInt (v)) + "%";
+        }
     }
     return {};
 }

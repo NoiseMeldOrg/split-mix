@@ -61,22 +61,29 @@ public:
     // Message thread, audio stopped. Allocates. The built-in captures are made once, on the
     // first call; later calls only redo what the sample rate changes. `cabIr`: the cabinet
     // to load (built-in or the user's cab file), or none. `capture`: the user's capture file,
-    // if one is loaded.
-    void prepare (double hostRate, int maxBlock, const EngineParams& params,
-                  const BuiltInSounds::Ir* cabIr, std::shared_ptr<const UserCapture> capture);
+    // if one is loaded. `loadBuiltInNow`: false for an uncreated Side B so zero NAM models live in RAM.
+    void prepare (double hostRate, int maxBlock, const SideEngineParams& params,
+                  const BuiltInSounds::Ir* cabIr, std::shared_ptr<const UserCapture> capture,
+                  bool loadBuiltInNow = true);
 
     // Audio thread. `io` has two channels; on return both hold the amp sound. `offset`: where
     // this chunk starts in the DAW's block (for the user's plugin).
-    void process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept;
+    void process (juce::AudioBuffer<float>& io, int n, const SideEngineParams& params, int offset) noexcept;
 
-    // Audio thread: clears filters, cab convolution, resampler buffers and DC blocker state.
+    // Audio thread: clears filters, cab convolution, resampler buffers and DC blocker state,
+    // and schedules amortized neural model flushing across idle blocks (no audio-thread spike).
     void clearAudioState() noexcept;
+
+    // Audio thread: drains ready mailboxes and amortized flush work without processing audio.
+    void pollMailboxes (const SideEngineParams& params) noexcept;
+
+    bool hasBuiltInVoice() const noexcept { return builtInActive != nullptr; }
 
     void setExternal (ExternalProcessor* plugin) noexcept { external = plugin; }
 
     // Samples of delay the amp now playing adds: a capture's rate conversion (0 when the DAW
     // runs at the capture's rate) or the user's plugin.
-    int getLatencySamples (const EngineParams&) const noexcept;
+    int getLatencySamples (const SideEngineParams&) const noexcept;
     int getBuiltInLatency() const noexcept { return builtInLatency; }
     // Message thread only (allocates a temporary resampler if rates differ): delay a capture
     // file at `captureRate` will add at this stage's current host rate.
@@ -113,7 +120,7 @@ public:
 private:
     void runCapture (int channel, float* in, float* out, int n) noexcept;
     void takeNewCab() noexcept;
-    void switchNow (const EngineParams&) noexcept;
+    void switchNow (const SideEngineParams&) noexcept;
 
     double hostRate = 0.0;
     int maxBlockSize = 0;
@@ -152,5 +159,7 @@ private:
     bool activeStereo = false;
     float activeTrim = 1.0f;
     int swaps = 0;
+    int flushRemaining = 0;
+    int flushChannels = 1;
 };
 } // namespace splitmix

@@ -329,23 +329,25 @@ constexpr float ampTileY = 327.5f, roomTileY = 629.5f;
 const Pt ampFilterTile { tileX (0), ampTileY }, driveTile { tileX (1), ampTileY }, ampToneTile { tileX (2), ampTileY }, cabTile { tileX (3), ampTileY };
 const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTileY }, distanceTile { tileX (2), roomTileY }, stretchTile { tileX (3), roomTileY };
 
-// In and Out: one bar each with the meter in it, the name under it, then the held peak.
-const Pt inputTrack { 76.0f, 450.0f }, outputTrack { 884.0f, 450.0f };   // the middle of each bar's track
+// In and Out: full-height rails (phase 5b), one bar each with the meter in it, the name under it, then the held peak.
+const Pt inputTrack { 76.0f, 400.0f }, outputTrack { 884.0f, 400.0f };   // the middle of each bar's track
 const Pt inputName { 76.0f, 664.0f }, outputName { 884.0f, 664.0f };
 const Pt inPeakNumber { 76.0f, 701.0f }, outPeakNumber { 884.0f, 701.0f };   // the held peak, under each name
-constexpr float faderTrackHeight = 339.0f;
+constexpr float faderTrackHeight = 447.0f;
 
 // The Amp and Room panels' top rows (y: Amp, Room).
 constexpr float switchX = 438.0f, flipX = 378.0f, nameX = 309.0f, leftX = 175.0f, rightX = 443.0f;
 constexpr float ampRowY = 201.0f, roomRowY = 503.0f, ampPickY = 245.0f, roomPickY = 547.0f;
 const Pt feedButton { 309.0f, 450.0f };
 const Pt matchLabel { 720.0f, 203.0f }, matchSwitch { 780.0f, 203.0f };
-const Pt display { 480.0f, 116.0f };
+const Pt display { 655.0f, 116.0f };
 const Pt nothing { 300.0f, 730.0f };   // the gap under the panels
 
-// The header (2026-12-04): the Split Mix name leads, the Noise Meld logo is at the far right.
-const Pt splitMixName { 100.0f, 34.0f }, presetPrev { 214.0f, 34.0f }, presetName { 342.0f, 34.0f }, presetNext { 470.0f, 34.0f };
-const Pt undoKey { 530.0f, 34.0f }, redoKey { 580.0f, 34.0f }, sideA { 641.0f, 34.0f }, sideB { 687.0f, 34.0f };
+// The header and A/B Morph panel (phase 5b Candidate D).
+const Pt splitMixName { 100.0f, 34.0f }, presetPrev { 249.7f, 34.0f }, presetName { 397.7f, 34.0f }, presetNext { 545.7f, 34.0f };
+const Pt undoKey { 640.0f, 34.0f }, redoKey { 690.0f, 34.0f };
+const Pt sideA { 175.0f, 133.0f }, sideB { 443.0f, 133.0f };
+const Pt morphTrack { 309.0f, 133.0f }, morphReadout { 437.0f, 89.0f };
 const Pt help { 748.0f, 34.0f }, gear { 798.0f, 34.0f }, bypass { 856.0f, 34.0f }, logo { 914.0f, 34.0f };
 
 //==============================================================================
@@ -1043,12 +1045,11 @@ void testPanelsAndHeader()
     r.tap (sideA);
     check (r.proc.getHeardSide() == 0, "tapping left side of A/B switches back to A");
 
-    // The A and B groove is 44 points tall, in line with the other header buttons, so its chip
-    // (38 tall, 3 points in) sits in the middle.
-    if (auto* ab = r.part ("Compare A and B"))
-        check (ab->getShape() == juce::Rectangle<float> (616.0f, 12.0f, 96.0f, 44.0f), "the A and B groove is 44 points tall at the same height as the other header buttons");
+    // The A/B Morph controls sit in the A/B Morph panel above Amp (phase 5b Candidate D).
+    if (auto* mf = r.part ("A/B morph"))
+        check (mf->getShape() == juce::Rectangle<float> (205.0f, 111.0f, 208.0f, 44.0f), "the A/B morph crossfader is 208 by 44 in the A/B Morph panel");
     else
-        check (false, "the screen has the A and B groove");
+        check (false, "the screen has the A/B morph crossfader");
 
     // The panels leave 12 points at the bottom, as at the top.
     const auto lowest = juce::jmax (r.screen.getMeter (false).getShape().getBottom(), r.screen.getBars().mutes[0]->getShape().getBottom());
@@ -1201,7 +1202,8 @@ void testHelp()
     struct Spot { Pt at; const char* key; };
     const Spot spots[] {
         { logo, "nm" }, { splitMixName, "wm" }, { presetName, "preset" }, { undoKey, "undo" },
-        { redoKey, "redo" }, { { 664.0f, 34.0f }, "ab" }, { gear, "gear" }, { bypass, "byp" }, { display, "band" },
+        { redoKey, "redo" }, { sideA, "ab" }, { sideB, "ab" }, { morphTrack, "abm" }, { morphReadout, "abm" },
+        { gear, "gear" }, { bypass, "byp" }, { display, "band" },
         { inputTrack, "input" }, { inputName, "lab_io" }, { inPeakNumber, "input" }, { outputTrack, "output" }, { outputName, "lab_io" }, { outPeakNumber, "output" },
         { { switchX, ampRowY }, "pwr_amp" }, { { switchX, roomRowY }, "pwr_room" }, { { flipX, ampRowY }, "flip_amp" }, { { flipX, roomRowY }, "flip_room" },
         { { nameX, ampPickY }, "name_amp" }, { { nameX, roomPickY }, "name_room" }, { { leftX, ampPickY }, "step" }, { { rightX, roomPickY }, "step" },
@@ -1279,6 +1281,7 @@ void testRules()
     // The parts phase 3b added are among them.
     const juce::StringArray added { "Input", "Output", "Input: steps, reset and MIDI learn", "Output: steps, reset and MIDI learn",
                                     "Amp filter", "Room filter", "The display. Tap to switch between the scope and the blend.",
+                                    "Select A", "Select B", "A/B morph", "A/B morph: exact steps and MIDI learn",
                                     "Mute Clean", "Solo Room" };
     juce::String absent;
     for (const auto& title : added)
@@ -1805,6 +1808,103 @@ void testPhase5Ui()
            + (missingParts.isEmpty() ? juce::String() : " (missing: " + missingParts + ")"));
 }
 
+//==============================================================================
+// Phase 5b UI: A/B Morph panel buttons, crossfader gestures, sheet, live morphed controls,
+// and "with <other>" panel notes.
+void testPhase5bUi()
+{
+    std::cout << "\nPhase 5b UI: A/B morph\n";
+    Rig r;
+
+    // 1. Setup different A and B settings.
+    r.set (id::cleanLevel, 20.0f);
+    r.set (id::ampModel, 0.0f);   // Tweed combo
+    r.tap (sideB);
+    check (r.proc.getHeardSide() == 1 && about (r.value (id::abMorph), 100.0f, 0.5f),
+           "tapping B switches editSide to B and snaps A/B morph to 100%");
+
+    r.set (id::cleanLevel, 80.0f);
+    r.set (id::ampModel, 3.0f);   // British stack
+    r.tap (sideA);
+    check (r.proc.getHeardSide() == 0 && about (r.value (id::abMorph), 0.0f, 0.5f),
+           "tapping A switches editSide back to A and snaps A/B morph to 0%");
+
+    // 2. Drag crossfader to ~50%: ab_morph moves, Clean bar displays live 50% while APVTS stays at 20%!
+    r.drag ({ 215.0f, 133.0f }, { 309.0f, 133.0f });
+    r.screen.tick();
+    check (about (r.value (id::abMorph), 50.0f, 4.0f),
+           "dragging MorphFader to middle sets ab_morph near 50% (" + juce::String (r.value (id::abMorph), 1) + "%)");
+    check (about (r.value (id::cleanLevel), 20.0f, 0.5f),
+           "dragging MorphFader leaves APVTS clean_level on Side A untouched (" + juce::String (r.value (id::cleanLevel), 1) + "%)");
+    check (about (r.screen.getBars().shownLevel (0), 0.50f, 0.04f),
+           "at 50% morph Clean bar displays live morphed midpoint (" + juce::String (r.screen.getBars().shownLevel (0) * 100.0f, 1) + "%)");
+    check (r.proc.getOtherSlotName (splitmix::amp) == splitmix::params::ampModelChoices()[3],
+           "getOtherSlotName returns Side B amp name (" + r.proc.getOtherSlotName (splitmix::amp) + ")");
+
+    // 3. Tapping active side A while mid-morph snaps back to A (0%) without flipping to B.
+    r.tap (sideA);
+    check (r.proc.getHeardSide() == 0 && about (r.value (id::abMorph), 0.0f, 0.5f),
+           "tapping active A while mid-morph snaps morph to 0% and stays on A");
+
+    // 4. Dragging all the way to B end syncs editSide to B on release.
+    r.drag ({ 220.0f, 133.0f }, { 412.0f, 133.0f });
+    r.screen.tick();
+    check (about (r.value (id::abMorph), 100.0f, 0.5f) && r.proc.getHeardSide() == 1,
+           "releasing MorphFader at right end syncs editSide to B");
+
+    // 5. Option-click resets MorphFader to A (0%) and syncs editSide to A.
+    r.target = r.screen.getComponentAt (morphTrack);
+    r.downAt = morphTrack;
+    r.target->mouseDown (r.event (morphTrack, false, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier)));
+    r.target = nullptr;
+    r.screen.tick();
+    check (about (r.value (id::abMorph), 0.0f, 0.5f) && r.proc.getHeardSide() == 0,
+           "Option-click on MorphFader resets to A");
+
+    // 6. Wheel and keyboard keys step ab_morph.
+    r.wheel (morphTrack, 1.0f);
+    r.screen.tick();
+    check (r.value (id::abMorph) > 10.0f, "mouse wheel moves MorphFader (" + juce::String (r.value (id::abMorph), 1) + "%)");
+    r.screen.getMorphFader().keyPressed (juce::KeyPress (juce::KeyPress::homeKey));
+    r.screen.tick();
+    check (about (r.value (id::abMorph), 0.0f, 0.5f), "Home key returns MorphFader to A");
+    r.screen.getMorphFader().keyPressed (juce::KeyPress (juce::KeyPress::endKey));
+    r.screen.tick();
+    check (about (r.value (id::abMorph), 100.0f, 0.5f) && r.proc.getHeardSide() == 1, "End key moves MorphFader to B");
+
+    // 7. Right-click on MorphFader and tap on morph readout open its tile sheet (exact steps + MIDI learn).
+    r.rightClick (morphTrack);
+    check (r.screen.getSheets().getKind() == Sheet::tile, "right-clicking MorphFader opens its sheet");
+    r.tapButton ("Done");
+    r.tap (morphReadout);
+    check (r.screen.getSheets().getKind() == Sheet::tile, "tapping morph value readout opens its sheet");
+    r.tapButton ("Reset");
+    r.screen.tick();
+    check (about (r.value (id::abMorph), 0.0f, 0.5f) && r.proc.getHeardSide() == 0, "Reset in morph sheet returns to A");
+    r.tapButton ("Done");
+
+    // 8. Review regression (Finding 8): Shift mid-drag release never jumps, and double-click anywhere resets to A.
+    r.tap (sideA);
+    r.down ({ 220.0f, 133.0f });
+    r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+    for (int i = 1; i <= 10; ++i)
+        r.move ({ 220.0f + 8.0f * (float) i, 133.0f });
+    const auto beforeRel = r.value (id::abMorph);
+    r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+    r.move ({ 302.0f, 133.0f });
+    const auto afterRel = r.value (id::abMorph);
+    r.up ({ 302.0f, 133.0f });
+    check (beforeRel > 5.0f && std::abs (afterRel - beforeRel) < 3.0f,
+           "releasing Shift mid-drag on MorphFader never jumps (" + juce::String (beforeRel, 1) + " -> " + juce::String (afterRel, 1) + ")");
+
+    r.set (id::abMorph, 40.0f);
+    r.quickTap ({ 350.0f, 133.0f });
+    r.quickTap ({ 350.0f, 133.0f });
+    r.screen.tick();
+    check (about (r.value (id::abMorph), 0.0f, 0.5f) && r.proc.getHeardSide() == 0,
+           "mouse double-click away from MorphFader handle resets to A");
+}
+
 void saveShots (const juce::File& folder)
 {
     folder.createDirectory();
@@ -1831,6 +1931,27 @@ void saveShots (const juce::File& folder)
             r.tap (display);
             r.playSound (8);
             savePicture (r.picture (1.0f),  folder.getChildFile ("display-blend-" + theme + ".png"));
+        }
+        {
+            // Phase 5b: mid-morph (42%) between Tweed combo + Small room (A) and British stack + Large hall (B).
+            Rig r;
+            setTheme (r);
+            r.set (id::cleanLevel, 70.0f);
+            r.set (id::ampLevel, 60.0f);
+            r.set (id::roomLevel, 35.0f);
+            r.set (id::ampModel, 0.0f);
+            r.set (id::roomModel, 0.0f);
+            r.tap (sideB);
+            r.set (id::cleanLevel, 25.0f);
+            r.set (id::ampLevel, 88.0f);
+            r.set (id::roomLevel, 60.0f);
+            r.set (id::ampDrive, 12.0f);
+            r.set (id::ampModel, 3.0f);
+            r.set (id::roomModel, 1.0f);
+            r.tap (sideA);
+            r.set (id::abMorph, 42.0f);
+            r.playSound();
+            savePicture (r.picture (1.0f), folder.getChildFile ("morph-42-" + theme + ".png"));
         }
         {
             // The same in the second style, Soft.
@@ -2199,6 +2320,7 @@ int main (int argc, char* argv[])
     testExtraOutputs();
     testSlots();
     testPhase5Ui();
+    testPhase5bUi();
 
     // Review polish regressions (2026-12-04): Shift mid-drag zero jump, blind A/B flip,
     // Option-click reset, double-click Fader reset, reversed/Shift wheel, and light-theme clip contrast.

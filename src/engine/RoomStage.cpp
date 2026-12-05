@@ -55,7 +55,7 @@ juce::AudioBuffer<float> RoomStage::shapeRoom (const BuiltInSounds::Ir& ir, floa
     return out;
 }
 
-void RoomStage::prepare (double rate, int maxBlock, const EngineParams& params, const BuiltInSounds::Ir& ir)
+void RoomStage::prepare (double rate, int maxBlock, const SideEngineParams& params, const BuiltInSounds::Ir& ir)
 {
     hostRate = rate;
     const juce::dsp::ProcessSpec spec { hostRate, (juce::uint32) maxBlock, 2 };
@@ -109,7 +109,15 @@ void RoomStage::takeNewRoom() noexcept
     roomBox.state.store (dsp::IrMailbox::free, std::memory_order_release);
 }
 
-void RoomStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept
+void RoomStage::pollMailbox (const SideEngineParams& params) noexcept
+{
+    takeNewRoom();
+    activePlugin = params.roomSource == Source::plugin;
+    distanceSamples.setCurrentAndTargetValue (juce::jlimit (0.0f, maxDistanceMs, params.roomDistanceMs) / 1000.0f * (float) hostRate);
+    switchGain.setCurrentAndTargetValue (1.0f);
+}
+
+void RoomStage::process (juce::AudioBuffer<float>& io, int n, const SideEngineParams& params, int offset) noexcept
 {
     distanceSamples.setTargetValue (juce::jlimit (0.0f, maxDistanceMs, params.roomDistanceMs) / 1000.0f * (float) hostRate);
 

@@ -276,6 +276,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                          FloatAttr().withLabel ("%").withStringFromValueFunction (percentText)
                                                     .withValueFromStringFunction ([] (const String& t) { return juce::jlimit (50.0f, 200.0f, firstNumber (t)); })));
 
+    // Phase 5b. A/B morph: 0% is A, 100% is B.
+    layout.add (std::make_unique<Float> (pid (id::abMorph, phase5bVersion), "A/B morph",
+                                         juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+                                         FloatAttr().withLabel ("%").withStringFromValueFunction (percentText)
+                                                    .withValueFromStringFunction ([] (const String& t)
+                                                    {
+                                                        const auto s = t.trim();
+                                                        if (s.equalsIgnoreCase ("A")) return 0.0f;
+                                                        if (s.equalsIgnoreCase ("B")) return 100.0f;
+                                                        return juce::jlimit (0.0f, 100.0f, firstNumber (s));
+                                                    })));
+
     return layout;
 }
 
@@ -299,6 +311,7 @@ juce::StringArray allIdsInOrder()
 
     ids.add (id::roomFilter);
     ids.add (id::roomStretch);
+    ids.add (id::abMorph);
     return ids;
 }
 } // namespace splitmix::params

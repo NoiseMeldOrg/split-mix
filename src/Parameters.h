@@ -29,6 +29,8 @@ inline constexpr int firstVersion = 1;
 inline constexpr int phase3bVersion = 2;
 // Version hint for the parameters added in phase 5 (Room stretch).
 inline constexpr int phase5Version = 3;
+// Version hint for the parameters added in phase 5b (A/B morph).
+inline constexpr int phase5bVersion = 4;
 
 namespace id
 {
@@ -68,6 +70,7 @@ namespace id
     inline constexpr const char* roomHears    = "room_hears";
     inline constexpr const char* roomFilter   = "room_filter";   // phase 3b, at the end
     inline constexpr const char* roomStretch  = "room_stretch";  // phase 5, at the end
+    inline constexpr const char* abMorph      = "ab_morph";      // phase 5b, at the end
     // amp_knob_1 to amp_knob_8 and room_knob_1 to room_knob_8 come from knobId().
 }
 

@@ -2,6 +2,8 @@
 
 #include "Widgets.h"
 
+#include <optional>
+
 // The three mix bars, with the name, Mute (M) and Solo (S) under each one. A mix bar is drawn like
 // the In and Out bars (Michael, 2026-12-04: "I want consistency"): a meter in the track that shows
 // how loud its layer is in the mix right now, a handle for the level you set, and a brighter
@@ -54,6 +56,10 @@ public:
     void addTo (juce::Component& parent);
     void layout();     // the places from the mockup, on the 960 by 736 grid
     void refresh();    // called by the screen's timer
+    void setDisplayLevels (std::optional<std::array<float, 3>> levelsNorm,
+                           std::optional<std::array<float, 3>> pansReal = std::nullopt);   // live morphed levels & pans (phase 5b)
+    float shownLevel (int bar) const;
+    float shownPan (int bar) const;
     // The loudest sample of each layer as heard in the mix since the last tick, left and right, as
     // plain gain. Each bar's meter shows it on the scale of the In and Out meters (-60 to +6 dB).
     // `numChannels`: 1 for a mono output (one column), else 2.
@@ -87,6 +93,8 @@ private:
 
     Ui& ui;
     std::array<Param, 3> level;   // their own, so a touch is one gesture per bar
+    std::optional<std::array<float, 3>> displayOverride;
+    std::optional<std::array<float, 3>> panOverride;
 
     enum class Mode { undecided, oneBar, sweep };
     struct Touch

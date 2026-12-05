@@ -76,19 +76,22 @@ std::unique_ptr<AmpStage::UserVoice> AmpStage::makeUserVoice (std::shared_ptr<co
     return voice;
 }
 
-void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params,
-                        const BuiltInSounds::Ir* cabIr, std::shared_ptr<const UserCapture> capture)
+void AmpStage::prepare (double rate, int maxBlock, const SideEngineParams& params,
+                        const BuiltInSounds::Ir* cabIr, std::shared_ptr<const UserCapture> capture,
+                        bool loadBuiltInNow)
 {
     const auto& sounds = BuiltInSounds::get();
     const bool rateChanged = std::abs (rate - hostRate) > 0.01 || maxBlock != maxBlockSize;
     hostRate = rate;
     maxBlockSize = maxBlock;
 
-    // Load only the currently selected built-in voice (reusing it when unchanged so CLAP restarts stay instant).
+    // Load only the currently selected built-in voice (and skip entirely for an uncreated Side B).
     const auto wantedVoice = sounds.clampAmpChoice (params.ampVoice);
     builtInBox.item.reset();
     builtInBox.state.store (dsp::SwapBox<std::unique_ptr<BuiltInVoice>>::empty, std::memory_order_release);
-    if (builtInActive == nullptr || builtInActive->voiceIndex != wantedVoice)
+    if (! loadBuiltInNow)
+        builtInActive.reset();
+    else if (builtInActive == nullptr || builtInActive->voiceIndex != wantedVoice)
         builtInActive = makeBuiltInVoice (wantedVoice);
 
     if (rateChanged || captureCallbacks[0] == nullptr)
@@ -114,6 +117,13 @@ void AmpStage::prepare (double rate, int maxBlock, const EngineParams& params,
         scratch.assign ((size_t) maxBlock, 0.0f);
         zeroBuf.assign ((size_t) BuiltInSounds::maxAmpBlock, 0.0f);
     }
+    else
+    {
+        for (auto& r : resamplers)
+            if (r != nullptr)
+                r->reset();
+    }
+    flushRemaining = 0;
     dcR = (float) std::exp (-2.0 * juce::MathConstants<double>::pi * 5.0 / juce::jmax (1000.0, hostRate));
 
     // The capture file, made for this rate. Nothing may be half handed over across a prepare.
@@ -187,7 +197,7 @@ void AmpStage::takeNewCab() noexcept
     cabBox.state.store (dsp::IrMailbox::free, std::memory_order_release);
 }
 
-int AmpStage::getLatencySamples (const EngineParams& params) const noexcept
+int AmpStage::getLatencySamples (const SideEngineParams& params) const noexcept
 {
     switch (activeSource)
     {
@@ -222,45 +232,10 @@ void AmpStage::clearAudioState() noexcept
             if (r != nullptr)
                 r->reset();
 
-    // Flush the active neural model's dilation ring buffer with zeros (no allocation) and seed
-    // the DC blocker to the model's resting output so sample 0 after reset() is exact silence.
-    const int flushChunks = 8; // 8 * 256 = 2048 samples (> WaveNet receptive field)
-    if (! zeroBuf.empty() && scratch.size() >= (size_t) BuiltInSounds::maxAmpBlock)
-    {
-        const int chunk = BuiltInSounds::maxAmpBlock;
-        if (activeSource == Source::builtIn && builtInActive != nullptr)
-        {
-            for (size_t ch = 0; ch < 2; ++ch)
-                if (builtInActive->models[ch] != nullptr)
-                {
-                    for (int k = 0; k < flushChunks; ++k)
-                    {
-                        float* ip = zeroBuf.data();
-                        float* op = scratch.data();
-                        builtInActive->models[ch]->process (&ip, &op, chunk);
-                    }
-                    dcPrevX[ch] = scratch[(size_t) (chunk - 1)] * activeTrim;
-                    dcPrevY[ch] = 0.0f;
-                }
-            return;
-        }
-        if (activeSource == Source::file && userActive != nullptr)
-        {
-            for (size_t ch = 0; ch < 2; ++ch)
-                if (userActive->models[ch] != nullptr)
-                {
-                    for (int k = 0; k < flushChunks; ++k)
-                    {
-                        float* ip = zeroBuf.data();
-                        float* op = scratch.data();
-                        userActive->models[ch]->process (&ip, &op, chunk);
-                    }
-                    dcPrevX[ch] = scratch[(size_t) (chunk - 1)] * activeTrim;
-                    dcPrevY[ch] = 0.0f;
-                }
-            return;
-        }
-    }
+    // Schedule amortized dilation-buffer flushing across idle blocks (<= 1 chunk per block in
+    // pollMailboxes) so settling at 0% or 100% never causes a 4096-sample inference spike.
+    flushRemaining = 2048;
+    flushChannels = activeStereo ? 2 : 1;
     dcPrevX = { activeSilenceOffset * activeTrim, activeSilenceOffset * activeTrim };
     dcPrevY = {};
 }
@@ -284,7 +259,7 @@ float AmpStage::activeInputScaleDb() const noexcept
     return activeSource == Source::plugin ? 0.0f : captureDb;
 }
 
-void AmpStage::switchNow (const EngineParams& params) noexcept
+void AmpStage::switchNow (const SideEngineParams& params) noexcept
 {
     const auto& sounds = BuiltInSounds::get();
     activeSource = params.ampSource;
@@ -302,8 +277,81 @@ void AmpStage::switchNow (const EngineParams& params) noexcept
     dcPrevY = {};
 }
 
-void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams& params, int offset) noexcept
+void AmpStage::pollMailboxes (const SideEngineParams& params) noexcept
 {
+    // Idle side: accept any new built-in voice, capture, cab, or curve immediately without fading.
+    if (curveBox.take (pluginCurve))
+        ++swaps;
+    bool voiceSwapped = false;
+    if (builtInBox.take (builtInActive))
+    {
+        if (builtInActive != nullptr)
+            activeVoice = builtInActive->voiceIndex;
+        voiceSwapped = true;
+    }
+    if (userBox.take (userActive))
+        voiceSwapped = true;
+    takeNewCab();
+    if (voiceSwapped)
+        ++swaps;
+    if (voiceSwapped || activeSource != params.ampSource || activeStereo != params.ampStereo)
+    {
+        activeSource = params.ampSource;
+        activeStereo = params.ampStereo;
+        const auto& sounds = BuiltInSounds::get();
+        activeTrim = activeSource == Source::builtIn ? sounds.ampVoice (activeVoice).outputTrim
+                   : activeSource == Source::file && userActive != nullptr ? userActive->capture->curve.outputTrim
+                   : 1.0f;
+        activeSilenceOffset = activeCurve().silenceOffset;
+        dcPrevX = { activeSilenceOffset * activeTrim, activeSilenceOffset * activeTrim };
+        dcPrevY = {};
+        flushRemaining = 0;
+    }
+
+    // Amortized neural model flush: at most one 256-sample chunk per idle callback on used channels.
+    if (flushRemaining > 0 && ! zeroBuf.empty() && scratch.size() >= (size_t) BuiltInSounds::maxAmpBlock)
+    {
+        const int chunk = juce::jmin (flushRemaining, BuiltInSounds::maxAmpBlock);
+        flushRemaining -= chunk;
+        const int chCount = juce::jlimit (1, 2, flushChannels);
+        if (activeSource == Source::builtIn && builtInActive != nullptr)
+        {
+            for (int ch = 0; ch < chCount; ++ch)
+                if (builtInActive->models[(size_t) ch] != nullptr)
+                {
+                    float* ip = zeroBuf.data();
+                    float* op = scratch.data();
+                    builtInActive->models[(size_t) ch]->process (&ip, &op, chunk);
+                    dcPrevX[(size_t) ch] = scratch[(size_t) (chunk - 1)] * activeTrim;
+                    dcPrevY[(size_t) ch] = 0.0f;
+                }
+        }
+        else if (activeSource == Source::file && userActive != nullptr)
+        {
+            for (int ch = 0; ch < chCount; ++ch)
+                if (userActive->models[(size_t) ch] != nullptr)
+                {
+                    float* ip = zeroBuf.data();
+                    float* op = scratch.data();
+                    userActive->models[(size_t) ch]->process (&ip, &op, chunk);
+                    dcPrevX[(size_t) ch] = scratch[(size_t) (chunk - 1)] * activeTrim;
+                    dcPrevY[(size_t) ch] = 0.0f;
+                }
+        }
+        else
+        {
+            flushRemaining = 0;
+        }
+    }
+
+    drive.setCurrentAndTargetValue (dsp::dbToGain (params.driveDb));
+    switchGain.setCurrentAndTargetValue (1.0f);
+}
+
+void AmpStage::process (juce::AudioBuffer<float>& io, int n, const SideEngineParams& params, int offset) noexcept
+{
+    flushRemaining = 0;
+
     // The measured curve of the user's plugin is not heard, so it is taken at once.
     if (curveBox.take (pluginCurve))
         ++swaps;   // the amp's expected gain is another now
@@ -312,10 +360,29 @@ void AmpStage::process (juce::AudioBuffer<float>& io, int n, const EngineParams&
     if (activeSource != Source::file && params.ampSource != Source::file)
         userBox.take (userActive);
 
-    // A new built-in voice waiting while no built-in voice plays is taken at once.
-    if (activeSource != Source::builtIn && params.ampSource != Source::builtIn)
+    // A new built-in voice waiting while no built-in voice plays (or while uninitialized) is taken at once.
+    if ((activeSource != Source::builtIn && params.ampSource != Source::builtIn) || builtInActive == nullptr)
+    {
+        const bool wasNull = (builtInActive == nullptr);
         if (builtInBox.take (builtInActive) && builtInActive != nullptr)
+        {
             activeVoice = builtInActive->voiceIndex;
+            if (activeSource == Source::builtIn)
+            {
+                activeTrim = BuiltInSounds::get().ampVoice (activeVoice).outputTrim;
+                activeSilenceOffset = activeCurve().silenceOffset;
+                dcPrevX = { activeSilenceOffset * activeTrim, activeSilenceOffset * activeTrim };
+                dcPrevY = {};
+                ++swaps;
+                if (wasNull)
+                {
+                    // Fade in cleanly over 15 ms instead of jumping from silence to full output.
+                    switchGain.setCurrentAndTargetValue (0.0f);
+                    switchGain.setTargetValue (1.0f);
+                }
+            }
+        }
+    }
 
     // A change of voice, source, capture file, or mono and stereo dips to zero first, then switches.
     const bool wantsSwitch = params.ampSource != activeSource

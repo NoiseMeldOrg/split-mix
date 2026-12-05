@@ -15,8 +15,13 @@ public:
     virtual ~Session() = default;
 
     // A and B
-    virtual int getHeardSide() const = 0;         // 0 = A, 1 = B
+    virtual int getHeardSide() const = 0;         // 0 = A, 1 = B (the active editing side)
+    virtual bool hasSideB() const = 0;
     virtual void hearSide (int side) = 0;
+    virtual void setEditSide (int side, bool snapMorph) = 0;
+    virtual void ensureSideB() = 0;
+    virtual float getSideParamValue (int side, const juce::String& paramId) const = 0;
+    virtual juce::String getOtherSlotName (int layer) const = 0;
 
     // Undo and redo (one list per side)
     virtual bool canUndo() const = 0;

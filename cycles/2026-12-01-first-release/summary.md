@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 5b (the A/B crossfader) building (Michael approved Candidate D mockup and plan on 2026-12-04). CI run `47447780070` (`8b48ab7`) passed green on Mac, Windows, and Linux.
-**Next step:** Finish building Phase 5b (`phases/5b-ab-crossfader/plan.md`), run independent `juce-review`, write `log.md`, and stop at the gate before Phase 5c (independent Clean and Amp room throw faders).
+**Status:** Phase 5b (the A/B crossfader) built, reviewed, and locally validated (`ctest` 4/4, `pluginval` strictness 10 VST3 & AU, `auval`). Waiting for Michael's go before Phase 5c.
+**Next step:** Michael listens in Bitwig/Reaper and gives "go" to start Phase 5c (independent Clean and Amp room throw faders, mockup first).
 
 ## Goal
 
@@ -17,7 +17,7 @@ Ship version 1.0 of Split Mix: a free, open source plugin for Mac, Windows and L
    - **3b.** [Filter, meters and the look](phases/3b-filter-meters-look/) - done, go given 2026-12-02 ([log](phases/3b-filter-meters-look/log.md), [review](phases/3b-filter-meters-look/review.md), [pictures](phases/3b-filter-meters-look/screenshots/), [compare](phases/3b-filter-meters-look/screenshots/compare.html))
 4. [Your own plugins and files](phases/4-your-own-plugins/) - done, go given 2026-12-02 ([review](phases/4-your-own-plugins/review.md), [plan](phases/4-your-own-plugins/plan.md), [log](phases/4-your-own-plugins/log.md), [pictures](phases/4-your-own-plugins/screenshots/))
 5. [Presets, MIDI and settings](phases/5-presets-midi-settings/) - done, go given 2026-12-04 ([plan](phases/5-presets-midi-settings/plan.md), [log](phases/5-presets-midi-settings/log.md), [review](phases/5-presets-midi-settings/review.md), [pictures](phases/5-presets-midi-settings/screenshots/))
-   - **5b.** [The A/B crossfader](phases/5b-ab-crossfader/) - building ([plan](phases/5b-ab-crossfader/plan.md))
+   - **5b.** [The A/B crossfader](phases/5b-ab-crossfader/) - built, reviewed, waiting for go ([plan](phases/5b-ab-crossfader/plan.md), [log](phases/5b-ab-crossfader/log.md), [review](phases/5b-ab-crossfader/review.md), [pictures](phases/5b-ab-crossfader/screenshots/))
    - **5c.** Independent Clean and Amp room throw faders - not started (added 2026-12-04, before Phase 6)
 6. [Installers and release](phases/6-installers-release/) - not started
 
@@ -128,6 +128,9 @@ The plan is `prd.md`. `prd.html` is the same plan as a page for Michael to read:
 - 2026-12-01 (phase 1): Two JUCE skills were installed for this repo: `juce-plugin` (a guide) and `juce-review` (a check used in every phase review). `AGENTS.md` says so.
 
 ## What went wrong
+
+- Phase 5b review: `IrWorker::setBuilt` marked Side B's built-in voice as already built even when `Engine::prepare` skipped loading `amp[1]` (`builtInActive == nullptr`), leaving Side B permanently silent whenever A and B later diverged. Gate `b.ampVoice` on `amp[s].hasBuiltInVoice()`, amortize idle neural model flushing (<= 256 samples per idle block), and use an explicit `liveParamSide` atomic barrier (`-1`) while rewriting APVTS during side switches and restores.
+- Phase 5b tests: `AudioProcessorParameter::setValue()` does not notify `APVTS::ParameterAdapter` (which updates `getRawParameterValue()` atomics); tests simulating DAW automation must call `setValueNotifyingHost()`.
 
 - Phase 5 CI: inheriting from both `juce::AudioProcessor` and `juce::AudioProcessorListener` makes unqualified `ChangeDetails` ambiguous on GCC and MSVC, even though Clang on the Mac accepts it. Qualify `juce::AudioProcessor::ChangeDetails` in both header and source.
 - Phase 5 review: `juce::MidiBuffer::Iterator`'s `meta.getMessage()` allocates heap memory on SysEx messages over 8 bytes. Decode 3-byte CC and Note-On events directly from `meta.data[0..2]` on the audio thread.

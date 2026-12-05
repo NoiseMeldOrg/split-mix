@@ -47,6 +47,7 @@ public:
     SheetLayer& getSheets() noexcept { return sheets; }
     Meter& getMeter (bool output) noexcept { return output ? outMeter : inMeter; }
     Fader& getFader (bool output) noexcept { return output ? outputFader : inputFader; }
+    MorphFader& getMorphFader() noexcept { return morphFader; }
     MixBars& getBars() noexcept { return bars; }
     Display& getDisplay() noexcept { return display; }
     std::array<float, 3> getLogoWaves() const noexcept { return logoWaves; }
@@ -94,9 +95,11 @@ private:
     juce::Image noiseMeldLogo;
 
     // Header
-    Button logoButton, nameButton, presetPrev, presetName, presetNext, undoButton, redoButton, compare, helpButton, settingsButton, bypassButton;
+    Button logoButton, nameButton, presetPrev, presetName, presetNext, undoButton, redoButton, helpButton, settingsButton, bypassButton;
 
-    // The display across the top
+    // A/B Morph panel (above Amp) and Display (above Mix)
+    Button morphA, morphB, morphValue;
+    MorphFader morphFader;
     Display display;
     std::array<float, 3> logoWaves { 0.45f, 0.45f, 0.45f };   // how strongly each wave of the logo shows
 
@@ -126,7 +129,7 @@ private:
 
     bool helpOn = false;
     Widget* helpTarget = nullptr;
-    juce::String shownSignature, shownMatch, shownGains, shownSlots;
+    juce::String shownSignature, shownMatch, shownGains, shownSlots, shownMorphText, shownMorphNotes;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Screen)
 };

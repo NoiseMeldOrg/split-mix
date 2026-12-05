@@ -10,7 +10,6 @@
 #include "engine/UserSounds.h"
 #include "host/HostedSlot.h"
 #include "host/PluginList.h"
-#include "host/SlotSwitch.h"
 #include "host/Slots.h"
 
 #include <array>
@@ -72,7 +71,9 @@ public:
     // An older project loads with built-in slots.
     // 4 (phase 5): A and B sides (heard="A|B", optional <SIDE> child for the unheard side),
     // preset name and edited mark. Version 3 and older load as side A only.
-    static constexpr int stateVersion = 4;
+    // 5 (phase 5b): A/B morph parameter (ab_morph) and optional same-plugin unlinked-state flags.
+    // Version 4 projects with heard="B" initialize ab_morph to 100%, others to 0%.
+    static constexpr int stateVersion = 5;
 
     // Reads a saved project: its XML, and (from phase 4 on) its binary parts. A project from
     // before phase 4 is JUCE's plain XML block. Returns nullptr when it is neither.
@@ -100,10 +101,14 @@ public:
     // Closes the user's plugin windows (when Split Mix's own window closes).
     void closePluginWindows();
 
-    // Session (phase 5: A/B, undo/redo, presets, MIDI learn). Message thread.
+    // Session (phase 5 + 5b: A/B morph, undo/redo, presets, MIDI learn). Message thread.
     int getHeardSide() const override { return heardSide.load (std::memory_order_relaxed); }
-    bool hasSideB() const noexcept { return sideBCreated.load (std::memory_order_relaxed); }
-    void hearSide (int sideIndex) override;
+    bool hasSideB() const override { return sideBCreated.load (std::memory_order_relaxed); }
+    void hearSide (int sideIndex) override { setEditSide (sideIndex, true); }
+    void setEditSide (int sideIndex, bool snapMorph) override;
+    void ensureSideB() override;
+    float getSideParamValue (int side, const juce::String& paramId) const override;
+    juce::String getOtherSlotName (int layer) const override;
     bool canUndo() const override;
     bool canRedo() const override;
     void undo() override;
@@ -184,14 +189,32 @@ private:
         SlotFile cabFile;
         float cabKeep = -1.0f;   // the Cab a user's amp plugin turned off, to bring back; -1: none
         splitmix::AmpCurve pluginCurve;
-        // Stored parameter values when this side is NOT heard (indexed by allIdsInOrder(), Bypass ignored).
+        // Stored parameter values when this side is NOT heard (indexed by allIdsInOrder(), Bypass & A/B morph ignored).
         std::vector<float> params;
+
+        // Lock-free mirror of `params`, read by the audio thread for the non-edited side during A/B morph.
+        struct AtomicParams
+        {
+            std::array<std::atomic<float>, 3> level {}, mute {}, solo {}, pan {}, width {};
+            std::atomic<float> input { 0.0f }, output { 0.0f }, levelMatch { 1.0f };
+            std::atomic<float> ampOn { 1.0f }, roomOn { 1.0f };
+            std::atomic<float> ampFilter { 0.0f }, drive { 0.0f }, ampTone { 0.0f }, cab { 2.0f };
+            std::atomic<float> ampFlip { 0.0f }, ampStereo { 0.0f }, ampModel { 0.0f };
+            std::atomic<float> roomSize { 50.0f }, roomDistance { 9.0f }, roomTone { 0.0f };
+            std::atomic<float> roomFlip { 0.0f }, roomModel { 0.0f }, roomHears { 0.0f };
+            std::atomic<float> roomFilter { 0.0f }, roomStretch { 100.0f };
+            std::array<std::atomic<float>, splitmix::host::HostedSlot::numKnobs> ampKnob {}, roomKnob {};
+        } atomicParams;
 
         // Read by the audio thread at the start of each block (lock-free).
         std::array<std::atomic<int>, 2> atomicSource { 0, 0 };
         std::array<std::atomic<bool>, 2> atomicPlays { true, true };
         std::atomic<int> captureLatency { 0 };
         std::atomic<bool> cabFileReady { false };
+        std::array<std::atomic<uint32_t>, 2> atomicFileId { 0, 0 };
+        std::atomic<uint32_t> atomicCabFileId { 0 };
+        // Message thread: identical token on A & B means their unlinked plugin state still matches.
+        std::array<uint64_t, 2> unlinkedStateToken { 1, 1 };
 
         splitmix::host::HostedSlot& slot (int idx) noexcept { return idx == 0 ? amp : room; }
         const splitmix::host::HostedSlot& slot (int idx) const noexcept { return idx == 0 ? amp : room; }
@@ -217,14 +240,18 @@ private:
     void setCabFile (int sideIdx, std::shared_ptr<const splitmix::UserImpulse>, const juce::String& name, juce::MemoryBlock packed);
     void readFileInBackground (int layer, const juce::File&, bool cab);
     void captureSideParams (Side&) const;
+    void syncSideAtomicParams (Side&) const;
     std::vector<float> captureCurrentParams() const;
-    void applyParamsVector (const std::vector<float>& values);
+    void applyParamsVector (const std::vector<float>& values, bool includeAbMorph = false);
     void applySideParams (const Side&);
+    void snapAbMorphToSide (int sideIndex);
     splitmix::History::Snapshot captureFullSideSnapshot (int sideIdx);
     void applyHistorySnapshot (const splitmix::History::Snapshot&);
-    void finishHearSide (int sideIndex);
-    void appendSideXml (juce::XmlElement& parent, const Side& side, juce::Array<juce::MemoryBlock>& parts, bool includeParams) const;
-    void restoreOneSide (Side& side, const juce::XmlElement& container, const juce::Array<juce::MemoryBlock>& parts, bool isHeard, bool quiet);
+    void finishHearSide (int sideIndex, bool snapMorph);
+    void appendSideXml (juce::XmlElement& parent, const Side& side, juce::Array<juce::MemoryBlock>& parts,
+                        bool includeParams, bool includeAbMorph = false) const;
+    void restoreOneSide (int sideIdx, Side& side, const juce::XmlElement& container, const juce::Array<juce::MemoryBlock>& parts,
+                         bool isHeard, bool quiet);
     juce::MemoryBlock capturePresetPayload();
     bool applyPresetPayload (const juce::MemoryBlock& payload, juce::String& error);
     void applyBuiltInPreset (const splitmix::Presets::BuiltIn&);
@@ -240,7 +267,8 @@ private:
     void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override;
 
     // The parameters' values, read once per block on the audio thread.
-    splitmix::EngineParams readParams() const noexcept;
+    // `outLiveSide`: optional output receiving the consistent liveParamSide snapshot used.
+    splitmix::EngineParams readParams (int* outLiveSide = nullptr) const noexcept;
 
     juce::AudioProcessorValueTreeState state;
     juce::AudioParameterBool* bypass = nullptr;      // for the DAW, through getBypassParameter
@@ -269,6 +297,8 @@ private:
         std::atomic<float>* roomFlip = nullptr;
         std::atomic<float>* roomModel = nullptr;
         std::atomic<float>* roomHears = nullptr;
+        std::atomic<float>* abMorph = nullptr;
+        std::array<std::atomic<float>*, splitmix::host::HostedSlot::numKnobs> ampKnob {}, roomKnob {};
     } raws;
 
     std::array<std::atomic<bool>, splitmix::numLayers> extraOutputOn { false, false, false };
@@ -277,15 +307,25 @@ private:
 
     splitmix::Engine engine;
 
-    // The slots (phase 4) and A/B sides (phase 5). Both sides live for the processor's full
-    // lifetime so audio-thread pointers in SlotSwitch never dangle.
+    // The slots (phase 4) and A/B sides (phase 5/5b). Both sides live for the processor's full
+    // lifetime so audio-thread pointers in Engine never dangle.
     juce::SharedResourcePointer<splitmix::host::PluginList> pluginList;
     std::array<std::unique_ptr<Side>, 2> sides;
-    splitmix::host::SlotSwitch ampSwitch, roomSwitch;
     std::atomic<int> heardSide { 0 };
+    // Which side the audio thread reads live from APVTS: 0 = A, 1 = B, -1 = both from atomicParams
+    // while APVTS is being rewritten during a side switch or preset/project restore.
+    std::atomic<int> liveParamSide { 0 };
     std::atomic<bool> sideBCreated { false };
+    // True only when Side B is created, its atomics are populated, and neither Side B slot is loading.
+    std::atomic<bool> sideBReady { false };
+    bool sideBInitialLoading = false;   // message thread: true only during lazy Side B clone of async plugins
     std::atomic<int> builtInAmpLatency { 0 };
+    std::array<std::atomic<bool>, 2> atomicSamePlugin { false, false };
+    std::array<std::atomic<uint8_t>, 2> atomicSharedLinkMask { 0, 0 };
+    uint32_t nextFileId = 1;
+    uint64_t nextUnlinkedToken = 1;
     int pendingSide = -1;   // message thread: waiting for an async plugin on B to finish loading
+    bool pendingSnapMorph = true;
     bool wasScanningPlugins = false;
 
     // Phase 5: per-side undo/redo, presets and MIDI learn.
