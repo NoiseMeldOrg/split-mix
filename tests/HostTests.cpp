@@ -1898,6 +1898,278 @@ static void testAbReverbSpillover()
            + " dBFS before -> " + juce::String (afterADb, 1) + " dBFS after, max step " + juce::String (step, 4) + ")");
 }
 
+//==============================================================================
+// Phase 5d: Local IPC control, splitmix-ctl CLI, and splitmix-ctl mcp stdio server.
+static void testLocalControlCliAndMcp()
+{
+    std::cout << "\nPhase 5d: local IPC control (splitmix-ctl CLI + MCP)\n";
+
+    const juce::File ctlBin (SPLIT_MIX_TEST_CTL);
+    check (ctlBin.existsAsFile(), "splitmix-ctl binary exists at " + ctlBin.getFullPathName());
+    if (! ctlBin.existsAsFile())
+        return;
+
+    // Use a short temp dir so POSIX sun_path stays well under 104 bytes.
+    const auto tag = juce::String::toHexString (juce::Random::getSystemRandom().nextInt());
+   #if JUCE_WINDOWS
+    const auto ipcDir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("smx-" + tag);
+   #else
+    const juce::File ipcDir ("/tmp/smx-" + tag);
+   #endif
+    ipcDir.createDirectory();
+
+    const auto setEnv = [] (const char* k, const char* v)
+    {
+       #if JUCE_WINDOWS
+        _putenv_s (k, v != nullptr ? v : "");
+       #else
+        if (v != nullptr) setenv (k, v, 1);
+        else              unsetenv (k);
+       #endif
+    };
+
+    const auto prevDir = juce::SystemStats::getEnvironmentVariable ("SPLIT_MIX_IPC_DIR", {});
+    const auto prevOn  = juce::SystemStats::getEnvironmentVariable ("SPLIT_MIX_LOCAL_CONTROL", {});
+    setEnv ("SPLIT_MIX_IPC_DIR", ipcDir.getFullPathName().toRawUTF8());
+    setEnv ("SPLIT_MIX_LOCAL_CONTROL", "1");
+
+    const auto restoreEnv = juce::ScopeGuard ([&]
+    {
+        setEnv ("SPLIT_MIX_IPC_DIR", prevDir.isNotEmpty() ? prevDir.toRawUTF8() : nullptr);
+        setEnv ("SPLIT_MIX_LOCAL_CONTROL", prevOn.isNotEmpty() ? prevOn.toRawUTF8() : nullptr);
+        ipcDir.deleteRecursively();
+    });
+
+    // Helper: run splitmix-ctl on a worker thread while pumping JUCE's message loop so
+    // LocalControl's callAsync dispatch executes immediately.
+    const auto runCtl = [&ctlBin] (const juce::StringArray& extraArgs, int& outExit) -> juce::String
+    {
+        juce::StringArray cmd;
+        cmd.add (ctlBin.getFullPathName());
+        cmd.addArray (extraArgs);
+
+        std::atomic<bool> finished { false };
+        juce::String output;
+        int exitCode = -1;
+
+        std::thread worker ([&]
+        {
+            juce::ChildProcess child;
+            if (child.start (cmd, juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
+            {
+                output = child.readAllProcessOutput();
+                child.waitForProcessToFinish (8000);
+                exitCode = (int) child.getExitCode();
+            }
+            finished.store (true, std::memory_order_release);
+        });
+
+        const auto deadline = juce::Time::getMillisecondCounter() + 10000;
+        while (! finished.load (std::memory_order_acquire) && juce::Time::getMillisecondCounter() < deadline)
+            pump (10);
+
+        worker.join();
+        outExit = exitCode;
+        return output;
+    };
+
+    juce::String endpointPath;
+    {
+        SplitMixProcessor p;
+        prepare (p);
+        juce::AudioProcessor::TrackProperties tp;
+        tp.name = "Prophet-6 Lead";
+        p.updateTrackProperties (tp);
+
+        // Push one live block so meters snapshot has non-silent peaks.
+        juce::AudioBuffer<float> buf (8, 256);
+        buf.clear();
+        for (int i = 0; i < 256; ++i)
+        {
+            const float s = 0.5f * std::sin (2.0f * juce::MathConstants<float>::pi * 440.0f * (float) i / 48000.0f);
+            buf.setSample (0, i, s);
+            buf.setSample (1, i, s);
+        }
+        juce::MidiBuffer midi;
+        p.processBlock (buf, midi);
+
+        check (p.getLocalControl() != nullptr && p.getLocalControl()->isRunning(),
+               "LocalControl starts IPC server when SPLIT_MIX_LOCAL_CONTROL=1");
+        endpointPath = p.getLocalControl()->getEndpoint();
+
+        // Plant a stale socket/pipe file to verify list prunes dead endpoints.
+       #if JUCE_WINDOWS
+        const auto staleFile = ipcDir.getChildFile ("999999-99.pipe");
+        staleFile.replaceWithText ("\\\\.\\pipe\\splitmix-dead-999999-99");
+       #else
+        const auto staleFile = ipcDir.getChildFile ("999999-99.sock");
+        staleFile.create();
+       #endif
+
+        // 1. list --json
+        int code = -1;
+        const auto listOut = runCtl ({ "list", "--json" }, code);
+        const auto listJson = juce::JSON::parse (listOut);
+        check (code == 0 && (int) listJson.getProperty ("count", 0) == 1,
+               "splitmix-ctl list discovers live instance (exit " + juce::String (code) + ")");
+        const auto* instArr = listJson.getProperty ("instances", {}).getArray();
+        check (instArr != nullptr && instArr->size() == 1
+                   && (*instArr)[0].getProperty ("track", {}).toString() == "Prophet-6 Lead",
+               "list reports DAW track name ('Prophet-6 Lead')");
+        check (! staleFile.existsAsFile(), "list prunes stale socket/pipe files from dead hosts");
+
+        // 2. set + state
+        const auto setOut = runCtl ({ "set", "room_model", "Stairwell", "clean_level", "75", "room_send_clean", "60" }, code);
+        const auto setJson = juce::JSON::parse (setOut);
+        check (code == 0 && (bool) setJson.getProperty ("ok", false),
+               "splitmix-ctl set updates choice name and continuous params atomically");
+
+        const auto stateOut = runCtl ({ "state" }, code);
+        const auto stateJson = juce::JSON::parse (stateOut);
+        bool sawStairwell = false, sawClean75 = false, sawSend60 = false;
+        if (const auto* paramsArr = stateJson.getProperty ("params", {}).getArray())
+        {
+            for (const auto& pv : *paramsArr)
+            {
+                const auto pid = pv.getProperty ("id", {}).toString();
+                if (pid == "room_model" && pv.getProperty ("text", {}).toString() == "Stairwell") sawStairwell = true;
+                if (pid == "clean_level" && std::abs ((double) pv.getProperty ("value", 0.0) - 75.0) < 0.5) sawClean75 = true;
+                if (pid == "room_send_clean" && std::abs ((double) pv.getProperty ("value", 0.0) - 60.0) < 0.5) sawSend60 = true;
+            }
+        }
+        check (sawStairwell && sawClean75 && sawSend60,
+               "splitmix-ctl state reads back updated Stairwell, clean_level 75, room_send_clean 60");
+
+        // 3. meters (non-destructive: must not zero UI takePeaks)
+        const auto metersOut = runCtl ({ "meters" }, code);
+        const auto metersJson = juce::JSON::parse (metersOut);
+        const double inPeakDb = (double) metersJson.getProperty ("input", {}).getProperty ("peakDb", -120.0);
+        const auto uiPeaks = p.takePeaks (false);
+        check (code == 0 && inPeakDb > -15.0 && uiPeaks[0] > 0.2f,
+               "splitmix-ctl meters reads live peaks (" + juce::String (inPeakDb, 1) + " dBFS) without stealing UI peaks");
+
+        // 4. side B + undo
+        const auto sideOut = runCtl ({ "side", "B" }, code);
+        const auto sideJson = juce::JSON::parse (sideOut);
+        check (code == 0 && sideJson.getProperty ("heardSide", {}).toString() == "B" && p.getHeardSide() == 1,
+               "splitmix-ctl side B switches processor to Side B");
+
+        runCtl ({ "side", "A" }, code);
+        const auto undoOut = runCtl ({ "undo" }, code);
+        const auto undoJson = juce::JSON::parse (undoOut);
+        check (code == 0 && (bool) undoJson.getProperty ("performed", false),
+               "splitmix-ctl undo reverts the last change on Side A");
+
+        // 5. hosted plugin load + hosted-params + hosted-set
+        p.getPluginList().startScan (false);
+        waitFor ([&] { return ! p.getPluginList().isScanning(); }, 15000);
+        const auto loadOut = runCtl ({ "slot-plugin", "amp", "Split Mix Test Delay" }, code);
+        const auto loadJson = juce::JSON::parse (loadOut);
+        waitFor ([&] { return p.getHostedSlot (splitmix::amp).isPlaying(); }, 10000);
+        check (code == 0 && (bool) loadJson.getProperty ("ok", false) && p.getHostedSlot (splitmix::amp).isPlaying(),
+               "splitmix-ctl slot-plugin loads hosted VST3 into Amp slot");
+
+        const auto hpOut = runCtl ({ "hosted-params", "amp" }, code);
+        const auto hpJson = juce::JSON::parse (hpOut);
+        const auto* hpArr = hpJson.getProperty ("params", {}).getArray();
+        check (code == 0 && hpArr != nullptr && ! hpArr->isEmpty(),
+               "splitmix-ctl hosted-params inspects hosted plugin parameters");
+
+        const auto hsOut = runCtl ({ "hosted-set", "amp", "0", "0.25" }, code);
+        const auto hsJson = juce::JSON::parse (hsOut);
+        check (code == 0 && (bool) hsJson.getProperty ("ok", false),
+               "splitmix-ctl hosted-set modifies hosted plugin parameter");
+
+        // Invalid model on slot-builtin must fail WITHOUT unloading the hosted Amp plugin.
+        const auto badBuiltInOut = runCtl ({ "slot-builtin", "amp", "NoSuchAmp" }, code);
+        const auto badBuiltInJson = juce::JSON::parse (badBuiltInOut);
+        check (code != 0 && ! (bool) badBuiltInJson.getProperty ("ok", true) && p.getHostedSlot (splitmix::amp).isPlaying(),
+               "invalid slot-builtin model fails without unloading hosted plugin");
+
+        // Invalid side on hosted-params must return an error.
+        const auto badSideOut = runCtl ({ "hosted-params", "amp", "--side", "C" }, code);
+        const auto badSideJson = juce::JSON::parse (badSideOut);
+        check (code != 0 && ! (bool) badSideJson.getProperty ("ok", true),
+               "invalid --side on hosted-params returns an error");
+
+        // 6. presets list + load
+        const auto preOut = runCtl ({ "presets" }, code);
+        const auto preJson = juce::JSON::parse (preOut);
+        check (code == 0 && preJson.getProperty ("presets", {}).getArray() != nullptr
+                   && ! preJson.getProperty ("presets", {}).getArray()->isEmpty(),
+               "splitmix-ctl presets lists factory presets");
+        const auto loadPreOut = runCtl ({ "preset-load", "Clean with a little air" }, code);
+        const auto loadPreJson = juce::JSON::parse (loadPreOut);
+        check (code == 0 && loadPreJson.getProperty ("preset", {}).toString() == "Clean with a little air",
+               "splitmix-ctl preset-load loads factory preset by name");
+
+        // 7. Full MCP stdio JSON-RPC 2.0 session via `splitmix-ctl mcp`.
+       #if ! JUCE_WINDOWS
+        {
+            const auto mcpInputFile = ipcDir.getChildFile ("mcp-in.ndjson");
+            const juce::String mcpRequests =
+                "not-valid-json\n"
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\"}}\n"
+                "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n"
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n"
+                "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"splitmix_list\",\"arguments\":{}}}\n"
+                "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"splitmix_set_params\",\"arguments\":{\"params\":{\"amp_level\":88}}}}\n";
+            mcpInputFile.replaceWithText (mcpRequests);
+
+            std::atomic<bool> mcpDone { false };
+            juce::String mcpOut;
+            int mcpCode = -1;
+            std::thread mcpThread ([&]
+            {
+                juce::ChildProcess child;
+                const juce::String shellCmd = "'" + ctlBin.getFullPathName().replace ("'", "'\\''") + "' mcp < '"
+                                            + mcpInputFile.getFullPathName().replace ("'", "'\\''") + "'";
+                if (child.start (juce::StringArray { "/bin/sh", "-c", shellCmd }))
+                {
+                    mcpOut = child.readAllProcessOutput();
+                    child.waitForProcessToFinish (8000);
+                    mcpCode = (int) child.getExitCode();
+                }
+                mcpDone.store (true, std::memory_order_release);
+            });
+
+            const auto deadline = juce::Time::getMillisecondCounter() + 10000;
+            while (! mcpDone.load (std::memory_order_acquire) && juce::Time::getMillisecondCounter() < deadline)
+                pump (10);
+            mcpThread.join();
+
+            auto lines = juce::StringArray::fromLines (mcpOut.trim());
+            lines.removeEmptyStrings();
+            bool parseErrOk = false, initOk = false, toolsOk = false, listToolOk = false, setToolOk = false;
+            if (lines.size() == 5)
+            {
+                const auto r0 = juce::JSON::parse (lines[0]);
+                const auto r1 = juce::JSON::parse (lines[1]);
+                const auto r2 = juce::JSON::parse (lines[2]);
+                const auto r3 = juce::JSON::parse (lines[3]);
+                const auto r4 = juce::JSON::parse (lines[4]);
+                parseErrOk = (int) r0.getProperty ("error", {}).getProperty ("code", 0) == -32700;
+                initOk = r1.getProperty ("result", {}).getProperty ("serverInfo", {}).getProperty ("name", {}).toString() == "splitmix-ctl";
+                const auto* tArr = r2.getProperty ("result", {}).getProperty ("tools", {}).getArray();
+                toolsOk = tArr != nullptr && tArr->size() >= 14;
+                listToolOk = ! (bool) r3.getProperty ("result", {}).getProperty ("isError", true);
+                setToolOk  = ! (bool) r4.getProperty ("result", {}).getProperty ("isError", true);
+            }
+            const auto ampVal = p.getState().getParameter (id::ampLevel)->convertFrom0to1 (
+                p.getState().getParameter (id::ampLevel)->getValue());
+            check (mcpCode == 0 && parseErrOk && initOk && toolsOk && listToolOk && setToolOk && std::abs (ampVal - 88.0f) < 0.5f,
+                   "splitmix-ctl mcp handles parse error (-32700), initialize, tools/list, and tools/call over stdio (lines="
+                   + juce::String (lines.size()) + ", amp_level=" + juce::String (ampVal, 1) + ")");
+        }
+       #endif
+    }
+
+    // After SplitMixProcessor is destroyed, its socket/pipe discovery file must be gone.
+   #if ! JUCE_WINDOWS
+    check (! juce::File (endpointPath).exists(), "destructor unlinks local IPC socket cleanly");
+   #endif
+}
+
 int main (int argc, char* argv[])
 {
     std::cout << std::unitbuf;   // each line shows at once, so a crash shows where it was
@@ -1928,6 +2200,7 @@ int main (int argc, char* argv[])
     testAbMorphHost (presetDir, midiFile);
     testPhase5cRoomThrows (midiFile);
     testAbReverbSpillover();
+    testLocalControlCliAndMcp();
 
     pump (200);
     splitmix::Presets::clearTestOptions();

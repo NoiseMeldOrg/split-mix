@@ -6,6 +6,7 @@
 #include "Midi.h"
 #include "Presets.h"
 #include "Session.h"
+#include "control/LocalControl.h"
 #include "engine/Engine.h"
 #include "engine/UserSounds.h"
 #include "host/HostedSlot.h"
@@ -58,6 +59,13 @@ public:
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
+    void updateTrackProperties (const TrackProperties& properties) override;
+
+    juce::String getTrackName() const;
+    splitmix::Engine::MetersSnapshot readMetersSnapshot() const noexcept { return engine.readMetersSnapshot(); }
+    splitmix::control::LocalControl* getLocalControl() noexcept { return localControl.get(); }
+    void refreshLocalControl() { if (localControl != nullptr) localControl->refreshEnabled (true); }
+    void syncInactiveSideKnob (int side, int layer, int knobIndex, float normalizedValue);
 
     juce::AudioProcessorParameter* getBypassParameter() const override { return bypass; }
 
@@ -364,6 +372,9 @@ private:
     void dropFileReads (int which);
     juce::ThreadPool fileReader { juce::ThreadPoolOptions{}.withNumberOfThreads (1) };
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+    mutable juce::SpinLock trackNameLock;
+    juce::String trackName;
+    std::unique_ptr<splitmix::control::LocalControl> localControl;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SplitMixProcessor)
 };

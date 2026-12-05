@@ -97,6 +97,16 @@ public:
     std::array<float, 2> takePeaks (bool output) noexcept;
     std::array<std::array<float, 2>, numLayers> takeLayerPeaks() noexcept;
 
+    // Non-destructive snapshot of the most recent block's peaks for local CLI/MCP metering.
+    struct MetersSnapshot
+    {
+        std::array<float, 2> input { 0.0f, 0.0f };
+        std::array<float, 2> output { 0.0f, 0.0f };
+        std::array<std::array<float, 2>, numLayers> layer {};
+        float levelMatchDb = 0.0f;
+    };
+    MetersSnapshot readMetersSnapshot() const noexcept;
+
     static constexpr int scopeLines = 4;
     static constexpr int scopeSize = 8192;    // a power of two; 170 ms at 48 kHz
 
@@ -184,6 +194,8 @@ private:
 
     std::array<std::atomic<float>, 2> inputPeak { 0.0f, 0.0f }, outputPeak { 0.0f, 0.0f };
     std::array<std::array<std::atomic<float>, 2>, numLayers> layerPeak {};
+    std::array<std::atomic<float>, 2> lastInputPeak { 0.0f, 0.0f }, lastOutputPeak { 0.0f, 0.0f };
+    std::array<std::array<std::atomic<float>, 2>, numLayers> lastLayerPeak {};
 
     static_assert (std::atomic<float>::is_always_lock_free, "the scope ring must never lock");
     using ScopeRing = std::array<std::array<std::atomic<float>, scopeSize>, scopeLines>;

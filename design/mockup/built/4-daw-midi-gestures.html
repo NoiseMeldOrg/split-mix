@@ -739,7 +739,7 @@ function initState(){
     presets:FACTORY.map(p=>({name:p[0],own:p[1]})),preset:0,dirty:{},
     outs:{clean:false,amp:false,room:false},size_ui:1,style:'screen',view:'scope',
     midi:{},learn:null,learnHint:false,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
-    folders:[],renaming:null,
+    folders:[],localControl:false,renaming:null,
     scan:false,q:''};
   Object.keys(T).forEach(k=>S[k]=T[k].def);
   return S;
@@ -1278,10 +1278,12 @@ function plugin(el,opt={}){
         <p class="note">${linked.length?'':'Nothing is linked yet. '}To link a tile, press and hold it (or right click it), then tap Learn. To link a mix bar, tap its name. Every control is also a plugin parameter, so your DAW can automate and map it.</p></div>
       <div class="grp"><b>Knobs for your own plugins</b><div class="tg"><span>Amp plugin</span><button class="val raised" data-kn="amp">8 knobs</button></div><div class="tg"><span>Room plugin</span><button class="val raised" data-kn="room">8 knobs</button></div></div>
       <div class="grp"><b>Plugin folders</b>${S.folders.map((f,i)=>`<div class="tg rowk"><div><b>${f}</b><span>Extra VST3 folder</span></div><button class="link" data-rf="${i}">Remove</button></div>`).join('')}<div class="tg"><span>Add another folder for VST3 plugins</span><button class="val raised" data-af="1">Add a folder</button></div><p class="note">Split Mix looks in the system's usual VST3 folders plus any folders you add here. The next scan checks them too.</p></div>
+      <div class="grp"><b>Local control</b><div class="tg"><span>Allow local CLI and AI control</span><button class="sw ${S.localControl?'on':''}" data-lc="1" role="switch" aria-label="Allow local CLI and AI control"><i></i></button></div><p class="note">Lets splitmix-ctl and local AI agents read meters and control Split Mix on this computer. Never goes online.</p></div>
       <div class="grp"><b>About</b><div class="tg"><span>Version, licenses, updates and support</span><button class="val raised" data-about="1">About Split Mix</button></div></div>
       <p class="note">${lat?`The clean sound waits ${lat} ms so it lines up with the amp. The DAW is told about the delay.`:'The amp adds no delay, so the clean sound plays as is.'}</p>
     </div></div>`);
-    sheet.querySelectorAll('.tg .sw').forEach(b=>b.onclick=()=>{const k=b.dataset.o; S.outs[k]=!S.outs[k]; b.classList.toggle('on',S.outs[k]);});
+    sheet.querySelectorAll('.tg .sw[data-o]').forEach(b=>b.onclick=()=>{const k=b.dataset.o; S.outs[k]=!S.outs[k]; b.classList.toggle('on',S.outs[k]);});
+    sheet.querySelector('[data-lc]').onclick=e=>{S.localControl=!S.localControl; e.currentTarget.classList.toggle('on',S.localControl);};
     sheet.querySelectorAll('[data-dev]').forEach(b=>b.onclick=()=>toast('Opens the list of choices'));
     sheet.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ if(b.dataset.m==='*') S.midi={}; else delete S.midi[b.dataset.m]; settings();});
     sheet.querySelectorAll('[data-kn]').forEach(b=>b.onclick=()=>knobs(b.dataset.kn));

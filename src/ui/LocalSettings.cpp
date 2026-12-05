@@ -70,4 +70,18 @@ void LocalSettings::setWindowScale (float s)
     file->setValue ("windowScale", (double) s);
     sendSynchronousChangeMessage();   // always called on the message thread
 }
+
+bool LocalSettings::getLocalControl() const
+{
+    return file->getBoolValue ("localControl", false);
+}
+
+void LocalSettings::setLocalControl (bool on)
+{
+    if (on == getLocalControl())
+        return;
+    file->setValue ("localControl", on);
+    file->save();                     // flush right away so sandboxed DAW hosts see it within 1 s
+    sendSynchronousChangeMessage();   // always called on the message thread
+}
 } // namespace splitmix::ui

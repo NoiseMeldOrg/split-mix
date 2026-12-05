@@ -30,6 +30,9 @@ public:
     float getWindowScale() const;      // 0.75 to 2
     void setWindowScale (float);
 
+    bool getLocalControl() const;      // opt-in local IPC for splitmix-ctl / MCP (off by default)
+    void setLocalControl (bool);
+
     static juce::File defaultFile();
 
 private:

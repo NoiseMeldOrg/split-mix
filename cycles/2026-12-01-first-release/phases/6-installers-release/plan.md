@@ -32,16 +32,17 @@ Files under `packaging/macos/`:
   - `standalone.entitlements`: `com.apple.security.cs.disable-library-validation` plus `com.apple.security.device.audio-input` (required so `Split Mix.app` can load third-party plugins and open audio interfaces under Hardened Runtime, asking for microphone permission once).
 - **Inside-out Developer ID Application signing (`package.sh`):**
   1. Sign `Contents/Helpers/SplitMixScanner` first inside `.vst3`, `.component`, `.clap`, and `.app` with `--force --timestamp --options runtime --entitlements scanner.entitlements`.
-  2. Sign `Split Mix.vst3`, `Split Mix.component`, and `Split Mix.clap` with `--force --timestamp --options runtime`.
-  3. Sign `Split Mix.app` with `--force --timestamp --options runtime --entitlements standalone.entitlements`.
-  4. Verify every bundle with `codesign --verify --strict --verbose=2` and verify `TeamIdentifier`.
+  2. Sign `splitmix-ctl` with `--force --timestamp --options runtime`.
+  3. Sign `Split Mix.vst3`, `Split Mix.component`, and `Split Mix.clap` with `--force --timestamp --options runtime`.
+  4. Sign `Split Mix.app` with `--force --timestamp --options runtime --entitlements standalone.entitlements`.
+  5. Verify every bundle and `splitmix-ctl` with `codesign --verify --strict --verbose=2` and verify `TeamIdentifier`.
 - **Component packages (`pkgbuild`) and product archive (`productbuild`):**
   - Non-relocatable component `.pkg` (`BundleIsRelocatable`, `BundleIsVersionChecked`, `BundleHasStrictIdentifier` all `false`) for each target:
     - `com.noisemeld.splitmix.vst3.pkg` -> `/Library/Audio/Plug-Ins/VST3/Split Mix.vst3`
     - `com.noisemeld.splitmix.au.pkg` -> `/Library/Audio/Plug-Ins/Components/Split Mix.component`
     - `com.noisemeld.splitmix.clap.pkg` -> `/Library/Audio/Plug-Ins/CLAP/Split Mix.clap`
     - `com.noisemeld.splitmix.standalone.pkg` -> `/Applications/Split Mix.app`
-    - `com.noisemeld.splitmix.support.pkg` -> `/Library/Application Support/Noise Meld/Split Mix/` (`LICENSE`, `THIRD_PARTY.md`, `User Guide.md`, `Uninstall Split Mix.command`)
+    - `com.noisemeld.splitmix.support.pkg` -> `/Library/Application Support/Noise Meld/Split Mix/` (`LICENSE`, `THIRD_PARTY.md`, `User Guide.md`, `Uninstall Split Mix.command`) plus `/usr/local/bin/splitmix-ctl`
   - `Distribution.xml` with `customize="allow"`, `hostArchitectures="x86_64,arm64"`, all 4 formats selectable and enabled by default, Light and Dark 144 dpi installer logos (`logo.png`, `logo-dark.png`), welcome text, and AGPLv3 license display.
   - Sign with `productsign` (`Developer ID Installer`), submit via `xcrun notarytool submit --wait`, staple with `xcrun stapler staple`, and verify with `pkgutil --check-signature`, `xcrun stapler validate`, and `spctl --assess --type install --verbose`.
 - **Uninstaller (`Uninstall Split Mix.command`):**
@@ -60,13 +61,13 @@ Files under `packaging/windows/`:
     - VST3 -> `{commoncf64}\VST3\Split Mix.vst3` (including `SplitMixScanner.exe`)
     - CLAP -> `{commoncf64}\CLAP\Split Mix.clap`
     - Standalone app -> `{autopf64}\Noise Meld\Split Mix\Split Mix.exe` (with `SplitMixScanner.exe`, Start Menu shortcut, `LICENSE`, `THIRD_PARTY.md`, `User Guide.md`)
-  - Always installs `SplitMixScanner.exe`, `LICENSE`, `THIRD_PARTY.md`, and `User Guide.md` into `{autopf64}\Noise Meld\Split Mix\` so CLAP-only installs always have the scanner and notices.
+  - Always installs `SplitMixScanner.exe`, `splitmix-ctl.exe`, `LICENSE`, `THIRD_PARTY.md`, and `User Guide.md` into `{autopf64}\Noise Meld\Split Mix\` so CLAP-only installs always have the scanner, CLI/MCP tool, and notices.
   - Standard Windows uninstaller in Add/Remove Programs (`Uninstall Split Mix`), leaving user presets in `Documents\Noise Meld\Split Mix\Presets` untouched.
 - **Azure Artifact Signing (recommended: passwordless GitHub OIDC):**
   - Federated credential on Entra app registration matching this repo's immutable OIDC subject:
     `repo:NoiseMeldOrg@217261393/split-mix@1479924564:ref:refs/heads/main` (owner ID `217261393`, repo ID `1479924564`).
   - Uses pinned `azure/login` + `azure/artifact-signing-action` SHAs, no `environment:` key on the job, and `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` repository secrets (never in job-level `env`).
-  - Signs all four PE binaries (`Split Mix.vst3\Contents\x86_64-win\Split Mix.vst3`, `Split Mix.clap`, `Split Mix.exe`, `SplitMixScanner.exe`) before running Inno Setup, then signs the final `Split-Mix-<version>-Windows-x64-Setup.exe`.
+  - Signs all five PE binaries (`Split Mix.vst3\Contents\x86_64-win\Split Mix.vst3`, `Split Mix.clap`, `Split Mix.exe`, `SplitMixScanner.exe`, `splitmix-ctl.exe`) before running Inno Setup, then signs the final `Split-Mix-<version>-Windows-x64-Setup.exe`.
   - Verifies every signed binary and the installer with `Get-AuthenticodeSignature` (`Status == Valid` and non-null `TimeStamperCertificate`).
 
 ---
@@ -80,12 +81,12 @@ Files under `packaging/linux/`:
   - `/usr/lib/vst3/Split Mix.vst3`
   - `/usr/lib/clap/Split Mix.clap`
   - `/usr/lib/lv2/Split Mix.lv2`
-  - `/usr/bin/split-mix` (Standalone) and `/usr/lib/split-mix/SplitMixScanner`
+  - `/usr/bin/split-mix` (Standalone), `/usr/bin/splitmix-ctl` (CLI/MCP), and `/usr/lib/split-mix/SplitMixScanner`
   - `/usr/share/applications/split-mix.desktop` and app icon
   - `/usr/share/doc/split-mix/` (`LICENSE`, `THIRD_PARTY.md`, `user-guide.md`)
   - Clean uninstall via `sudo apt remove split-mix`.
 - **Portable `.tar.gz` (`build-tarball.sh` -> `Split-Mix-<version>-Linux-x86_64.tar.gz`):**
-  - Contains VST3, CLAP, LV2, Standalone, `SplitMixScanner`, `LICENSE`, `THIRD_PARTY.md`, `user-guide.md`, `install.sh` (per-user `~/.vst3`, `~/.clap`, `~/.lv2`, `~/.local/bin`, `~/.local/lib/split-mix` by default; `--system` installs system-wide), and `uninstall.sh` (`--system` for system-wide).
+  - Contains VST3, CLAP, LV2, Standalone, `splitmix-ctl`, `SplitMixScanner`, `LICENSE`, `THIRD_PARTY.md`, `user-guide.md`, `install.sh` (per-user `~/.vst3`, `~/.clap`, `~/.lv2`, `~/.local/bin`, `~/.local/lib/split-mix` by default; `--system` installs system-wide), and `uninstall.sh` (`--system` for system-wide).
 
 ---
 

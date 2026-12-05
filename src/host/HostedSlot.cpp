@@ -1603,4 +1603,178 @@ bool HostedSlot::process (juce::AudioBuffer<float>& io, int n, bool mono, int of
     }
     return true;
 }
+
+std::vector<HostedSlot::HostedParamInfo> HostedSlot::listHostedParams (const juce::String& search, int limit) const
+{
+    std::vector<HostedParamInfo> out;
+    if (owned == nullptr || owned->plugin == nullptr)
+        return out;
+
+    const auto q = search.trim().toLowerCase();
+    const int cap = juce::jlimit (1, 500, limit);
+    const auto& params = owned->plugin->getParameters();
+
+    for (int i = 0; i < params.size() && (int) out.size() < cap; ++i)
+    {
+        auto* p = params.getUnchecked (i);
+        if (p == nullptr)
+            continue;
+        const auto pid = parameterIdOf (*p);
+        const auto pname = p->getName (96);
+        if (q.isNotEmpty()
+            && ! pname.toLowerCase().contains (q)
+            && ! pid.toLowerCase().contains (q))
+            continue;
+
+        int linked = -1;
+        for (int k = 0; k < numKnobs; ++k)
+        {
+            if (links[(size_t) k].isLinked() && links[(size_t) k].paramId == pid)
+            {
+                linked = k;
+                break;
+            }
+        }
+
+        const float val = p->getValue();
+        out.push_back ({ i, pid, pname, val, p->getText (val, 48), p->isAutomatable(), linked });
+    }
+    return out;
+}
+
+bool HostedSlot::setHostedParam (int index, float normalizedValue, juce::String& outError, int* outLinkedKnob)
+{
+    if (outLinkedKnob != nullptr)
+        *outLinkedKnob = -1;
+    if (status.load() != Status::playing || owned == nullptr || owned->plugin == nullptr)
+    {
+        outError = "No hosted plugin playing in " + title;
+        return false;
+    }
+    const auto& params = owned->plugin->getParameters();
+    if (! juce::isPositiveAndBelow (index, params.size()))
+    {
+        outError = "Parameter index out of range";
+        return false;
+    }
+    auto* p = params.getUnchecked (index);
+    if (p == nullptr)
+    {
+        outError = "Parameter unavailable";
+        return false;
+    }
+
+    const float v = juce::jlimit (0.0f, 1.0f, normalizedValue);
+    p->beginChangeGesture();
+    p->setValueNotifyingHost (v);
+    p->endChangeGesture();
+
+    // Keep linked DAW knob in sync without double gestures or audio-thread bounce-back.
+    const auto pid = parameterIdOf (*p);
+    bool wasLinked = false;
+    for (int k = 0; k < numKnobs; ++k)
+    {
+        if (links[(size_t) k].isLinked() && links[(size_t) k].paramId == pid)
+        {
+            wasLinked = true;
+            if (outLinkedKnob != nullptr)
+                *outLinkedKnob = k;
+
+            // Clear listener flags queued synchronously by setValueNotifyingHost above.
+            fromPluginNew[(size_t) k].store (false, std::memory_order_relaxed);
+            pluginGestureBegan[(size_t) k].store (false, std::memory_order_relaxed);
+            pluginGestureEnded[(size_t) k].store (false, std::memory_order_relaxed);
+
+            if (active.load() && knobs[(size_t) k] != nullptr)
+            {
+                const float snapped = knobs[(size_t) k]->convertTo0to1 (knobs[(size_t) k]->convertFrom0to1 (v));
+                pushedToKnob[(size_t) k].store (snapped, std::memory_order_relaxed);
+                owned->lastSent[(size_t) k].store (snapped, std::memory_order_relaxed);
+                const juce::ScopedValueSetter<bool> syncing (syncingFromPlugin, true);
+                knobs[(size_t) k]->beginChangeGesture();
+                knobs[(size_t) k]->setValueNotifyingHost (snapped);
+                knobs[(size_t) k]->endChangeGesture();
+            }
+            else
+            {
+                owned->lastSent[(size_t) k].store (v, std::memory_order_relaxed);
+            }
+            break;
+        }
+    }
+
+    stateDirty.store (true, std::memory_order_relaxed);
+    lastPluginChange.store (juce::Time::getMillisecondCounter(), std::memory_order_relaxed);
+    soundChanges.fetch_add (1, std::memory_order_relaxed);
+    if (! wasLinked)
+        unlinkedChanges.fetch_add (1, std::memory_order_relaxed);
+    if (onSettingsChanged)
+        onSettingsChanged();
+    return true;
+}
+
+bool HostedSlot::setHostedParamByNameOrId (const juce::String& nameOrId, float normalizedValue,
+                                           int& outIndex, juce::String& outError, int* outLinkedKnob)
+{
+    outIndex = -1;
+    if (outLinkedKnob != nullptr)
+        *outLinkedKnob = -1;
+    if (status.load() != Status::playing || owned == nullptr || owned->plugin == nullptr)
+    {
+        outError = "No hosted plugin playing in " + title;
+        return false;
+    }
+    const auto needle = nameOrId.trim();
+    if (needle.isEmpty())
+    {
+        outError = "Missing parameter name or index";
+        return false;
+    }
+
+    const auto& params = owned->plugin->getParameters();
+    // 1. Exact numeric index?
+    if (needle.containsOnly ("0123456789"))
+    {
+        const int idx = needle.getIntValue();
+        if (juce::isPositiveAndBelow (idx, params.size()))
+        {
+            outIndex = idx;
+            return setHostedParam (idx, normalizedValue, outError, outLinkedKnob);
+        }
+    }
+    // 2. Exact id or exact case-insensitive name.
+    for (int i = 0; i < params.size(); ++i)
+    {
+        auto* p = params.getUnchecked (i);
+        if (p == nullptr)
+            continue;
+        if (parameterIdOf (*p) == needle || p->getName (96).equalsIgnoreCase (needle))
+        {
+            outIndex = i;
+            return setHostedParam (i, normalizedValue, outError, outLinkedKnob);
+        }
+    }
+    // 3. Unique case-insensitive substring match.
+    int found = -1;
+    int matches = 0;
+    const auto lower = needle.toLowerCase();
+    for (int i = 0; i < params.size(); ++i)
+    {
+        auto* p = params.getUnchecked (i);
+        if (p != nullptr && p->getName (96).toLowerCase().contains (lower))
+        {
+            found = i;
+            ++matches;
+        }
+    }
+    if (matches == 1)
+    {
+        outIndex = found;
+        return setHostedParam (found, normalizedValue, outError, outLinkedKnob);
+    }
+    outError = matches > 1
+        ? ("Ambiguous parameter '" + needle + "' (" + juce::String (matches) + " matches); use hosted-params to find the exact index")
+        : ("Parameter not found: " + needle);
+    return false;
+}
 } // namespace splitmix::host

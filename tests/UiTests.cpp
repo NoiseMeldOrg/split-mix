@@ -1780,6 +1780,16 @@ void testPhase5Ui()
            "Remove in Settings removes the custom VST3 folder");
     extraFolder.deleteRecursively();
 
+    check (! r.host.settings.getLocalControl(), "Local control defaults to off in Settings");
+    if (auto* lcBtn = r.screen.getSheets().findButton ("Allow local CLI and AI control"))
+        r.showInSheet (*lcBtn);
+    r.tapButton ("Allow local CLI and AI control");
+    r.screen.tick();
+    check (r.host.settings.getLocalControl(), "tapping Local control in Settings enables it");
+    r.tapButton ("Allow local CLI and AI control");
+    r.screen.tick();
+    check (! r.host.settings.getLocalControl(), "tapping Local control again disables it");
+
     if (auto* aboutBtn = r.screen.getSheets().findButton ("About Split Mix"))
         r.showInSheet (*aboutBtn);
     r.tapButton ("About Split Mix");

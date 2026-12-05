@@ -13,11 +13,12 @@ Phases 1 to 5 of 6 are built: Split Mix has its sound engine, its screen, hostin
 | Place | What is in it |
 |---|---|
 | `src/` | The plugin's code: parameters, processor, session, undo/redo, presets and MIDI learn. |
+| `src/control/` | Opt-in local IPC control bridge (Unix sockets on Mac/Linux, Named Pipes on Windows). |
 | `src/engine/` | The sound: the three layers, the amp, the room, Stretch, alignment and Level match. |
 | `src/host/` | Hosting your own plugins: scanner list, slots, A/B switch and plugin windows. |
 | `src/ui/` | The screen: the mix bars, the tiles, the sheets, Help, About and Licenses. |
 | `tests/` | The tests: the DAW parameter list, the sound engine and the screen. |
-| `tools/` | The renderer and the scripts that make the test sounds. |
+| `tools/` | `splitmix-ctl` (local CLI and MCP server), the plugin scanner, the renderer, and test sound scripts. |
 | `resources/` | The fonts, the logo and the test sounds built into the plugin. |
 | `libs/` | JUCE, the CLAP add-on and the amp engine, as git submodules. |
 | `design/mockup/built/` | The design as web pages you can open and use. Start with `1-plugin.html`. |

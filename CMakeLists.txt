@@ -95,6 +95,23 @@ if(APPLE)
     set_property(TARGET SplitMixScanner APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/scanner/Info.plist")
 endif()
 
+# Local CLI and MCP stdio bridge for controlling live Split Mix instances (phase 5d).
+# Links only juce_core so it stays tiny and works headless on every OS.
+juce_add_console_app(SplitMixCtl PRODUCT_NAME "splitmix-ctl")
+set_target_properties(SplitMixCtl PROPERTIES OUTPUT_NAME "splitmix-ctl")
+target_sources(SplitMixCtl PRIVATE tools/ctl/Main.cpp src/control/LocalIpc.cpp)
+target_include_directories(SplitMixCtl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_definitions(SplitMixCtl PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    SPLIT_MIX_VERSION_STRING="${SPLIT_MIX_VERSION}")
+target_link_libraries(SplitMixCtl
+    PRIVATE
+        juce::juce_core
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
 clap_juce_extensions_plugin(TARGET SplitMix
     CLAP_ID "com.noisemeld.splitmix"
     CLAP_USE_JUCE_PARAMETER_RANGES DISCRETE
@@ -203,6 +220,8 @@ set(SPLIT_MIX_PLUGIN_SOURCES
     src/History.cpp
     src/Midi.cpp
     src/Presets.cpp
+    src/control/LocalControl.cpp
+    src/control/LocalIpc.cpp
     src/host/HostedSlot.cpp
     src/host/PluginList.cpp
     src/host/PluginWindow.cpp
@@ -355,13 +374,14 @@ if(SPLIT_MIX_TESTS)
     target_sources(SplitMixHostTests PRIVATE tests/HostTests.cpp ${SPLIT_MIX_PLUGIN_SOURCES})
     split_mix_add_engine(SplitMixHostTests)
     split_mix_add_hosting(SplitMixHostTests)
-    add_dependencies(SplitMixHostTests SplitMixScanner SplitMixTestDelay_VST3 SplitMixTestCrash SplitMixTestHang)
+    add_dependencies(SplitMixHostTests SplitMixScanner SplitMixCtl SplitMixTestDelay_VST3 SplitMixTestCrash SplitMixTestHang)
     target_compile_definitions(SplitMixHostTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0 JUCE_USE_OPUS=0 JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_WINDOWS_MEDIA_FORMAT=0
         JUCE_MODAL_LOOPS_PERMITTED=1
         JucePlugin_Name="Split Mix"
         SPLIT_MIX_VERSION_STRING="${SPLIT_MIX_VERSION}"
         SPLIT_MIX_TEST_SCANNER="$<TARGET_FILE:SplitMixScanner>"
+        SPLIT_MIX_TEST_CTL="$<TARGET_FILE:SplitMixCtl>"
         SPLIT_MIX_TEST_DELAY_FOLDER="${CMAKE_BINARY_DIR}/SplitMixTestDelay_artefacts/$<CONFIG>/VST3"
         SPLIT_MIX_TEST_BAD_FOLDER="${SPLIT_MIX_BAD_PLUGINS}"
         SPLIT_MIX_TEST_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/resources/sounds/test"

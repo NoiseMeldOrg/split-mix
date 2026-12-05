@@ -235,6 +235,13 @@ void Engine::release()
 {
     worker->stopThread (-1);
     prepared = false;
+    for (size_t ch = 0; ch < 2; ++ch)
+    {
+        lastInputPeak[ch].store (0.0f, std::memory_order_relaxed);
+        lastOutputPeak[ch].store (0.0f, std::memory_order_relaxed);
+        for (size_t k = 0; k < (size_t) numLayers; ++k)
+            lastLayerPeak[k][ch].store (0.0f, std::memory_order_relaxed);
+    }
 }
 
 float Engine::getRoomTailSeconds() const noexcept
@@ -325,6 +332,13 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
     resetPending.store (false, std::memory_order_relaxed);
     hasSideBAtomic.store (params.hasSideB, std::memory_order_relaxed);
     sideBProcessCount.store (0, std::memory_order_relaxed);
+    for (size_t ch = 0; ch < 2; ++ch)
+    {
+        lastInputPeak[ch].store (0.0f, std::memory_order_relaxed);
+        lastOutputPeak[ch].store (0.0f, std::memory_order_relaxed);
+        for (size_t k = 0; k < (size_t) numLayers; ++k)
+            lastLayerPeak[k][ch].store (0.0f, std::memory_order_relaxed);
+    }
 
     rate = sampleRate;
     numIn = juce::jlimit (1, 2, numInputChannels);
@@ -504,6 +518,20 @@ std::array<std::array<float, 2>, numLayers> Engine::takeLayerPeaks() noexcept
         for (size_t ch = 0; ch < 2; ++ch)
             peaks[k][ch] = layerPeak[k][ch].exchange (0.0f, std::memory_order_relaxed);
     return peaks;
+}
+
+Engine::MetersSnapshot Engine::readMetersSnapshot() const noexcept
+{
+    MetersSnapshot s;
+    for (size_t ch = 0; ch < 2; ++ch)
+    {
+        s.input[ch] = lastInputPeak[ch].load (std::memory_order_relaxed);
+        s.output[ch] = lastOutputPeak[ch].load (std::memory_order_relaxed);
+        for (size_t k = 0; k < (size_t) numLayers; ++k)
+            s.layer[k][ch] = lastLayerPeak[k][ch].load (std::memory_order_relaxed);
+    }
+    s.levelMatchDb = getLevelMatchDb();
+    return s;
 }
 
 juce::uint32 Engine::readScope (const std::array<float*, scopeLines>& dest, int count) const noexcept
@@ -699,8 +727,12 @@ void Engine::processChunk (const float* const* in, float* const* out,
     inputGain.setTargetValue (dsp::dbToGain (eff.inputDb));
     inputGain.applyGain (input, n);
 
-    notePeak (inputPeak[0], input.getMagnitude (0, 0, n));
-    notePeak (inputPeak[1], input.getMagnitude (1, 0, n));
+    const float inPeakL = input.getMagnitude (0, 0, n);
+    const float inPeakR = input.getMagnitude (1, 0, n);
+    notePeak (inputPeak[0], inPeakL);
+    notePeak (inputPeak[1], inPeakR);
+    lastInputPeak[0].store (inPeakL, std::memory_order_relaxed);
+    lastInputPeak[1].store (inPeakR, std::memory_order_relaxed);
 
     // 2. Clean: waits for the amp (for the room's feed) and for the amp + room (for Clean).
     for (int i = 0; i < n; ++i)
@@ -1249,12 +1281,18 @@ void Engine::processChunk (const float* const* in, float* const* out,
 
     scopeWritten.store (written + (juce::uint32) n, std::memory_order_release);
 
+    const float outPeakR = numOut == 1 ? peakL : peakR;
     notePeak (outputPeak[0], peakL);
-    notePeak (outputPeak[1], numOut == 1 ? peakL : peakR);
+    notePeak (outputPeak[1], outPeakR);
+    lastOutputPeak[0].store (peakL, std::memory_order_relaxed);
+    lastOutputPeak[1].store (outPeakR, std::memory_order_relaxed);
     for (size_t k = 0; k < (size_t) numLayers; ++k)
     {
+        const float lpR = numOut == 1 ? heardPeak[k][0] : heardPeak[k][1];
         notePeak (layerPeak[k][0], heardPeak[k][0]);
-        notePeak (layerPeak[k][1], numOut == 1 ? heardPeak[k][0] : heardPeak[k][1]);
+        notePeak (layerPeak[k][1], lpR);
+        lastLayerPeak[k][0].store (heardPeak[k][0], std::memory_order_relaxed);
+        lastLayerPeak[k][1].store (lpR, std::memory_order_relaxed);
     }
 }
 } // namespace splitmix

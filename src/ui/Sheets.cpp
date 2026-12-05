@@ -1225,6 +1225,21 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     note ("Split Mix looks in the system's usual VST3 folders plus any folders you add here. The next scan checks them too.", 2.0f);
     endGroup();
 
+    label ("Local control");
+    rowLabels->push_back ({ y, "Allow local CLI and AI control" });
+    {
+        auto& lc = page->button (inner, "Allow local CLI and AI control", { 483.0f, y + 8.0f, 54.0f, 30.0f }, 15.0f);
+        lc.setSlop (6.0f, 7.0f);
+        lc.onPaint = [&ui, &host] (juce::Graphics& g, const Button& self)
+        {
+            box::toggle (g, ui.shadows(), ui.pal(), self.box(), host.localSettings().getLocalControl(), ui.pal().ink);
+        };
+        lc.onClick = [&host] { host.localSettings().setLocalControl (! host.localSettings().getLocalControl()); };
+        y += 46.0f;
+    }
+    note ("Lets splitmix-ctl and local AI agents read meters and control Split Mix on this computer. Never goes online.", 0.0f);
+    endGroup();
+
     label ("About");
     rowLabels->push_back ({ y, "Version, licenses, updates and support" });
     {
@@ -1290,7 +1305,7 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
         juce::String s;
         for (int k = 0; k < 3; ++k)
             s << (int) host.extraOutputOn (k);
-        return s << "|" << ses.getSessionChangeCount() << "|" << juce::String (host.latencyMs(), 1);
+        return s << (int) host.localSettings().getLocalControl() << "|" << ses.getSessionChangeCount() << "|" << juce::String (host.latencyMs(), 1);
     };
     return page;
 }

@@ -69,6 +69,12 @@ std::vector<float> SplitMixEditor::windowScalesThatFit() const
     return fit;
 }
 
+void SplitMixEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    applyScale();
+    splitMix.refreshLocalControl();
+}
+
 void SplitMixEditor::applyScale()
 {
     // The saved size, or the biggest size on offer that is not bigger.

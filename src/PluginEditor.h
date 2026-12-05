@@ -50,7 +50,7 @@ private:
     void openWebPage (const juce::String& url) override;
     void keysForTyping (juce::Component* target) override;
 
-    void changeListenerCallback (juce::ChangeBroadcaster*) override { applyScale(); }
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void applyScale();
 
     SplitMixProcessor& splitMix;

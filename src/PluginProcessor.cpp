@@ -268,11 +268,13 @@ SplitMixProcessor::SplitMixProcessor()
     updateEngineSlots();
     rebuildRecord();
     addListener (this);
+    localControl = std::make_unique<splitmix::control::LocalControl> (*this);
     startTimerHz (30);
 }
 
 SplitMixProcessor::~SplitMixProcessor()
 {
+    localControl.reset();
     removeListener (this);
     midiRouter.endAllGestures (state);
     alive->store (false);
@@ -2616,6 +2618,45 @@ void SplitMixProcessor::timerCallback()
     // Any parameter change (including DAW automation) sets the Edited dot on the preset.
     if (presetDirtyFromParam.exchange (false, std::memory_order_relaxed))
         markPresetEdited();
+
+    // Opt-in local CLI/MCP control bridge (mtime-cached 1 Hz check, message thread only).
+    if (localControl != nullptr)
+        localControl->tick();
+}
+
+void SplitMixProcessor::updateTrackProperties (const TrackProperties& properties)
+{
+    if (properties.name.has_value())
+    {
+        const juce::SpinLock::ScopedLockType sl (trackNameLock);
+        trackName = *properties.name;
+    }
+}
+
+juce::String SplitMixProcessor::getTrackName() const
+{
+    const juce::SpinLock::ScopedLockType sl (trackNameLock);
+    return trackName;
+}
+
+void SplitMixProcessor::syncInactiveSideKnob (int sideIdx, int layer, int knobIndex, float normalizedValue)
+{
+    if (! juce::isPositiveAndBelow (sideIdx, 2) || sideIdx == heardSide.load (std::memory_order_relaxed))
+        return;
+    if (! juce::isPositiveAndBelow (knobIndex, splitmix::host::HostedSlot::numKnobs))
+        return;
+
+    auto& side = *sides[(size_t) sideIdx];
+    const auto pid = splitmix::params::knobId (layer == splitmix::amp, knobIndex + 1);
+    const auto ids = splitmix::params::allIdsInOrder();
+    const int pos = ids.indexOf (pid);
+    const float v = juce::jlimit (0.0f, 1.0f, normalizedValue);
+    if (pos >= 0 && pos < (int) side.params.size())
+        side.params[(size_t) pos] = v * 100.0f;
+
+    auto& arr = layer == splitmix::amp ? side.atomicParams.ampKnob : side.atomicParams.roomKnob;
+    arr[(size_t) knobIndex].store (v * 100.0f, std::memory_order_relaxed);
+    rebuildRecord();
 }
 
 void SplitMixProcessor::setExtraOutputOn (int layer, bool shouldBeOn)

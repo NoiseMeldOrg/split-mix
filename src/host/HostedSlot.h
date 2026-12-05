@@ -106,6 +106,22 @@ public:
     int getLinkingKnob() const noexcept { return linking.load(); }
     void clearLink (int knob);
 
+    // Local control inspection and edits for a hosted plugin's own parameters. Message thread.
+    struct HostedParamInfo
+    {
+        int index = -1;
+        juce::String id;
+        juce::String name;
+        float value = 0.0f;
+        juce::String text;
+        bool automatable = true;
+        int linkedKnob = -1;
+    };
+    std::vector<HostedParamInfo> listHostedParams (const juce::String& search = {}, int limit = 50) const;
+    bool setHostedParam (int index, float normalizedValue, juce::String& outError, int* outLinkedKnob = nullptr);
+    bool setHostedParamByNameOrId (const juce::String& nameOrId, float normalizedValue, int& outIndex,
+                                   juce::String& outError, int* outLinkedKnob = nullptr);
+
     // The plugin's own window.
     void openWindow();
     void closeWindow();
