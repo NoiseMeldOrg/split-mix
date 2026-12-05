@@ -57,7 +57,8 @@ Params::Params (juce::AudioProcessorValueTreeState& s)
       ampFlip (s, id::ampFlip), ampStereo (s, id::ampStereo), ampModel (s, id::ampModel),
       roomFilter (s, id::roomFilter), roomSize (s, id::roomSize), roomDistance (s, id::roomDistance),
       roomTone (s, id::roomTone), roomStretch (s, id::roomStretch),
-      roomFlip (s, id::roomFlip), roomModel (s, id::roomModel), roomHears (s, id::roomHears),
+      roomFlip (s, id::roomFlip), roomModel (s, id::roomModel),
+      roomSendClean (s, id::roomSendClean), roomSendAmp (s, id::roomSendAmp),
       abMorph (s, id::abMorph)
 {
 }
@@ -87,8 +88,10 @@ const Control table[] {
     { id::roomDistance, "Distance", "Room distance", "dist",      K::distance, 1.0f },
     { id::roomTone,     "Tone",     "Room tone",     "rtone",     K::tone,     2.0f },
     { id::roomStretch,  "Stretch",  "Room stretch",  "stretch",   K::percent,  1.0f },
-    { id::roomFilter,   "Filter",   "Room filter",   "rfilt",     K::filter,   2.0f },
-    { id::abMorph,      "A/B morph","A/B morph",     "abm",       K::morph,    1.0f },
+    { id::roomFilter,    "Filter",   "Room filter",     "rfilt",      K::filter,   2.0f },
+    { id::roomSendClean, "Clean",    "Room send clean", "send_clean", K::percent,  1.0f },
+    { id::roomSendAmp,   "Amp",      "Room send amp",   "send_amp",   K::percent,  1.0f },
+    { id::abMorph,       "A/B morph","A/B morph",       "abm",        K::morph,    1.0f },
 };
 
 const juce::String trueMinus = juce::String::fromUTF8 ("\xe2\x88\x92");   // the real minus sign

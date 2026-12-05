@@ -315,17 +315,17 @@ struct Rig
 
 // Places on the layout (design/mockup/built/1-plugin.html, measured; see design/README.md).
 constexpr float barX[] { 555.0f, 655.0f, 755.0f };   // the middle of each bar
-constexpr float trackTop = 303.0f, trackHeight = 302.0f;
+constexpr float trackTop = 291.0f, trackHeight = 314.0f;
 float trackY (float level) { return trackTop + (1.0f - level) * trackHeight; }
-constexpr float barIconY = 265.0f;                    // the icon above each track
+constexpr float barIconY = 253.0f;                    // the icon above each track
 constexpr float barNameY = 630.0f, barNumberY = 652.0f; // the name under a bar, and its number
 constexpr float msY = 689.0f;                          // the middle of M and S
 float muteX (int k) { return 531.0f + 100.0f * (float) k; }
 float soloX (int k) { return 579.0f + 100.0f * (float) k; }
 
-// The panel tiles: Amp is Filter, Drive, Tone, Cab; Room is Filter, Size, Distance, Tone.
+// The panel tiles: Amp is Filter, Drive, Tone, Cab; Room is Filter, Size, Distance, Stretch.
 float tileX (int i) { return 192.0f + 78.0f * (float) i; }
-constexpr float ampTileY = 327.5f, roomTileY = 629.5f;
+constexpr float ampTileY = 300.5f, roomTileY = 632.5f;
 const Pt ampFilterTile { tileX (0), ampTileY }, driveTile { tileX (1), ampTileY }, ampToneTile { tileX (2), ampTileY }, cabTile { tileX (3), ampTileY };
 const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTileY }, distanceTile { tileX (2), roomTileY }, stretchTile { tileX (3), roomTileY };
 
@@ -333,21 +333,22 @@ const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTile
 const Pt inputTrack { 76.0f, 400.0f }, outputTrack { 884.0f, 400.0f };   // the middle of each bar's track
 const Pt inputName { 76.0f, 664.0f }, outputName { 884.0f, 664.0f };
 const Pt inPeakNumber { 76.0f, 701.0f }, outPeakNumber { 884.0f, 701.0f };   // the held peak, under each name
-constexpr float faderTrackHeight = 447.0f;
+constexpr float faderTrackHeight = 455.0f;
 
-// The Amp and Room panels' top rows (y: Amp, Room).
+// The Amp and Room panels' top rows (y: Amp, Room) and Room send panel (phase 5c).
 constexpr float switchX = 438.0f, flipX = 378.0f, nameX = 309.0f, leftX = 175.0f, rightX = 443.0f;
-constexpr float ampRowY = 201.0f, roomRowY = 503.0f, ampPickY = 245.0f, roomPickY = 547.0f;
-const Pt feedButton { 309.0f, 450.0f };
-const Pt matchLabel { 720.0f, 203.0f }, matchSwitch { 780.0f, 203.0f };
+constexpr float ampRowY = 197.0f, roomRowY = 529.0f, ampPickY = 239.0f, roomPickY = 571.0f;
+const Pt cleanSendTrack { 228.0f, 476.0f }, ampSendTrack { 390.0f, 476.0f };
+const Pt cleanSendPill { 285.0f, 449.5f }, ampSendPill { 447.0f, 449.5f };
+const Pt matchLabel { 720.0f, 197.0f }, matchSwitch { 780.0f, 197.0f };
 const Pt display { 655.0f, 116.0f };
 const Pt nothing { 300.0f, 730.0f };   // the gap under the panels
 
 // The header and A/B Morph panel (phase 5b Candidate D).
 const Pt splitMixName { 100.0f, 34.0f }, presetPrev { 249.7f, 34.0f }, presetName { 397.7f, 34.0f }, presetNext { 545.7f, 34.0f };
 const Pt undoKey { 640.0f, 34.0f }, redoKey { 690.0f, 34.0f };
-const Pt sideA { 175.0f, 133.0f }, sideB { 443.0f, 133.0f };
-const Pt morphTrack { 309.0f, 133.0f }, morphReadout { 437.0f, 89.0f };
+const Pt sideA { 175.0f, 131.0f }, sideB { 443.0f, 131.0f };
+const Pt morphTrack { 309.0f, 131.0f }, morphReadout { 437.0f, 89.0f };
 const Pt help { 748.0f, 34.0f }, gear { 798.0f, 34.0f }, bypass { 856.0f, 34.0f }, logo { 914.0f, 34.0f };
 
 //==============================================================================
@@ -360,7 +361,7 @@ void testBars()
 
         // Only the track takes a touch. The name, the number, the icon and the gaps do nothing.
         r.tap ({ barX[1], barIconY });   // the icon above the Amp track
-        r.tap ({ barX[1], 285.0f });     // just under the icon, more than 12 points above the track
+        r.tap ({ barX[1], 273.0f });     // just under the icon, more than 12 points above the track
         r.tap ({ 605.0f, 400.0f });      // the gap between Clean and Amp
         r.tap ({ 504.0f, 400.0f });      // left of the Clean bar
         r.tap ({ 605.0f, msY });         // between Clean's S and Amp's M
@@ -936,7 +937,7 @@ void testPanelsAndHeader()
 
     r.tap ({ switchX, ampRowY });
     check (r.value (id::ampOn) < 0.5f, "the Amp switch turns the amp off");
-    check (r.screen.getMessage().contains ("room now hears the clean sound"), "and a message says what the room hears now");
+    check (r.screen.getMessage().contains ("amp is off"), "and a message says the amp is off");
     r.tap ({ switchX, ampRowY });
     r.tap ({ switchX, roomRowY });
     check (r.value (id::ampOn) > 0.5f && r.value (id::roomOn) < 0.5f, "the Room switch turns the room off");
@@ -973,13 +974,12 @@ void testPanelsAndHeader()
     check (juce::roundToInt (r.value (id::roomModel)) == 4 && r.value (id::roomOn) > 0.5f, "a room chosen from the list plays, even if the Room was off");
     r.tapButton ("Done");
 
-    r.tap (feedButton);
-    check (juce::roundToInt (r.value (id::roomHears)) == 1, "the button between the panels adds the clean sound to the room");
-    r.tap (feedButton);
-    check (juce::roundToInt (r.value (id::roomHears)) == 0, "a second tap takes it out again");
+    r.tap (cleanSendTrack);
+    check (about (r.value (id::roomSendClean), 50.0f, 5.0f), "tapping the Clean room throw bar jumps it to ~50%");
+    r.set (id::roomSendClean, 0.0f);
     r.set (id::ampOn, 0.0f);
-    r.tap (feedButton);
-    check (juce::roundToInt (r.value (id::roomHears)) == 0 && r.screen.getMessage().contains ("amp is off"), "with the amp off, it only says why");
+    r.tap (ampSendTrack);
+    check (about (r.value (id::roomSendAmp), 100.0f, 0.5f), "with the amp off, the Amp throw bar is dimmed and ignores clicks");
     r.set (id::ampOn, 1.0f);
 
     r.tap (matchLabel);
@@ -1047,7 +1047,7 @@ void testPanelsAndHeader()
 
     // The A/B Morph controls sit in the A/B Morph panel above Amp (phase 5b Candidate D).
     if (auto* mf = r.part ("A/B morph"))
-        check (mf->getShape() == juce::Rectangle<float> (205.0f, 111.0f, 208.0f, 44.0f), "the A/B morph crossfader is 208 by 44 in the A/B Morph panel");
+        check (mf->getShape() == juce::Rectangle<float> (205.0f, 109.0f, 208.0f, 44.0f), "the A/B morph crossfader is 208 by 44 in the A/B Morph panel");
     else
         check (false, "the screen has the A/B morph crossfader");
 
@@ -1103,9 +1103,6 @@ void testSheetsAndSettings()
     check (! r.screen.pal().screen() && r.host.settings.getStyle() == Style::soft, "Style: Soft gives the screen the soft look, and the setting is kept");
     pick (2, 0.25f);
     check (r.screen.pal().screen() && r.host.settings.getStyle() == Style::screen, "Style: Screen brings the Screen look back");
-
-    pick (3, 0.75f);
-    check (juce::roundToInt (r.value (id::roomHears)) == 1, "The room hears: the second choice adds the clean sound");
 
     check (! r.proc.isExtraOutputOn (0) && ! r.proc.isExtraOutputOn (1) && ! r.proc.isExtraOutputOn (2), "the extra outputs start off");
     r.tapButton ("Amp on outputs 5 and 6");
@@ -1208,7 +1205,8 @@ void testHelp()
         { { switchX, ampRowY }, "pwr_amp" }, { { switchX, roomRowY }, "pwr_room" }, { { flipX, ampRowY }, "flip_amp" }, { { flipX, roomRowY }, "flip_room" },
         { { nameX, ampPickY }, "name_amp" }, { { nameX, roomPickY }, "name_room" }, { { leftX, ampPickY }, "step" }, { { rightX, roomPickY }, "step" },
         { ampFilterTile, "afilt" }, { driveTile, "drive" }, { ampToneTile, "atone" }, { cabTile, "cab" },
-        { roomFilterTile, "rfilt" }, { sizeTile, "size" }, { distanceTile, "dist" }, { stretchTile, "stretch" }, { feedButton, "feed" },
+        { roomFilterTile, "rfilt" }, { sizeTile, "size" }, { distanceTile, "dist" }, { stretchTile, "stretch" },
+        { cleanSendTrack, "send_clean" }, { cleanSendPill, "send_clean" }, { ampSendTrack, "send_amp" }, { ampSendPill, "send_amp" },
         { matchLabel, "match" }, { { barX[0], 400.0f }, "bar_clean" }, { { barX[1], barIconY }, "bar_amp" }, { { barX[2], 400.0f }, "bar_room" },
         { { muteX (0), msY }, "mute" }, { { soloX (1), msY }, "solo" }, { { barX[2], barNameY }, "lab" } };
 
@@ -1830,7 +1828,7 @@ void testPhase5bUi()
            "tapping A switches editSide back to A and snaps A/B morph to 0%");
 
     // 2. Drag crossfader to ~50%: ab_morph moves, Clean bar displays live 50% while APVTS stays at 20%!
-    r.drag ({ 215.0f, 133.0f }, { 309.0f, 133.0f });
+    r.drag ({ 215.0f, 131.0f }, { 309.0f, 131.0f });
     r.screen.tick();
     check (about (r.value (id::abMorph), 50.0f, 4.0f),
            "dragging MorphFader to middle sets ab_morph near 50% (" + juce::String (r.value (id::abMorph), 1) + "%)");
@@ -1847,7 +1845,7 @@ void testPhase5bUi()
            "tapping active A while mid-morph snaps morph to 0% and stays on A");
 
     // 4. Dragging all the way to B end syncs editSide to B on release.
-    r.drag ({ 220.0f, 133.0f }, { 412.0f, 133.0f });
+    r.drag ({ 220.0f, 131.0f }, { 412.0f, 131.0f });
     r.screen.tick();
     check (about (r.value (id::abMorph), 100.0f, 0.5f) && r.proc.getHeardSide() == 1,
            "releasing MorphFader at right end syncs editSide to B");
@@ -1885,21 +1883,21 @@ void testPhase5bUi()
 
     // 8. Review regression (Finding 8): Shift mid-drag release never jumps, and double-click anywhere resets to A.
     r.tap (sideA);
-    r.down ({ 220.0f, 133.0f });
+    r.down ({ 220.0f, 131.0f });
     r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
     for (int i = 1; i <= 10; ++i)
-        r.move ({ 220.0f + 8.0f * (float) i, 133.0f });
+        r.move ({ 220.0f + 8.0f * (float) i, 131.0f });
     const auto beforeRel = r.value (id::abMorph);
     r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
-    r.move ({ 302.0f, 133.0f });
+    r.move ({ 302.0f, 131.0f });
     const auto afterRel = r.value (id::abMorph);
-    r.up ({ 302.0f, 133.0f });
+    r.up ({ 302.0f, 131.0f });
     check (beforeRel > 5.0f && std::abs (afterRel - beforeRel) < 3.0f,
            "releasing Shift mid-drag on MorphFader never jumps (" + juce::String (beforeRel, 1) + " -> " + juce::String (afterRel, 1) + ")");
 
     r.set (id::abMorph, 40.0f);
-    r.quickTap ({ 350.0f, 133.0f });
-    r.quickTap ({ 350.0f, 133.0f });
+    r.quickTap ({ 350.0f, 131.0f });
+    r.quickTap ({ 350.0f, 131.0f });
     r.screen.tick();
     check (about (r.value (id::abMorph), 0.0f, 0.5f) && r.proc.getHeardSide() == 0,
            "mouse double-click away from MorphFader handle resets to A");
@@ -1975,7 +1973,7 @@ void saveShots (const juce::File& folder)
             r.set (id::ampOn, 0.0f);
             r.set (id::roomFlip, 1.0f);
             r.set (id::roomPan, -30.0f);
-            r.set (id::roomHears, 1.0f);
+            r.set (id::roomSendClean, 75.0f);
             r.set (id::roomFilter, 60.0f);
             r.playSound (40);
             r.host.outPeaks = { 1.3f, 0.9f };
@@ -2005,6 +2003,15 @@ void saveShots (const juce::File& folder)
             r.set (id::bypass, 1.0f);
             r.playSound (40);
             savePicture (r.picture (1.0f), folder.getChildFile ("bypass-" + theme + ".png"));
+        }
+        {
+            // Phase 5c: active Room send throws (Clean 65%, Amp 85%).
+            Rig r;
+            setTheme (r);
+            r.set (id::roomSendClean, 65.0f);
+            r.set (id::roomSendAmp, 85.0f);
+            r.playSound (40);
+            savePicture (r.picture (1.0f), folder.getChildFile ("room-throw-" + theme + ".png"));
         }
         {
             Rig r;
@@ -2321,6 +2328,80 @@ int main (int argc, char* argv[])
     testSlots();
     testPhase5Ui();
     testPhase5bUi();
+
+    // Phase 5c: Room send throw faders (direct drag, Shift fine drag, reset, sheet, dimming, A/B morph).
+    {
+        std::cout << "\nPhase 5c Room send throws\n";
+        Rig r;
+        check (about (r.value (id::roomSendClean), 0.0f, 0.1f) && about (r.value (id::roomSendAmp), 100.0f, 0.1f),
+               "Room send starts at Clean 0%, Amp 100%");
+
+        // Drag Clean throw bar to ~75%.
+        r.drag ({ 165.0f, 476.0f }, { 265.0f, 476.0f });
+        check (r.value (id::roomSendClean) > 65.0f && r.value (id::roomSendClean) < 88.0f,
+               "dragging Clean throw bar moves room_send_clean (" + juce::String (r.value (id::roomSendClean), 1) + "%)");
+
+        // Shift mid-drag on Clean throw never jumps.
+        r.down ({ 228.0f, 476.0f });
+        r.move ({ 240.0f, 476.0f });
+        const float preShift = r.value (id::roomSendClean);
+        r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+        r.move ({ 248.0f, 476.0f });
+        const float postShift = r.value (id::roomSendClean);
+        r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        r.move ({ 256.0f, 476.0f });
+        const float afterRelease = r.value (id::roomSendClean);
+        r.up ({ 256.0f, 476.0f });
+        check (postShift >= preShift && (postShift - preShift) < 3.0f && afterRelease >= postShift && (afterRelease - postShift) < 10.0f,
+               "Shift press and release mid-drag on Clean throw never jumps ("
+               + juce::String (preShift, 1) + " -> " + juce::String (postShift, 1) + " -> " + juce::String (afterRelease, 1) + "%)");
+
+        // Double-tap resets Clean throw to 0% and Amp throw to 100%.
+        r.set (id::roomSendClean, 60.0f);
+        r.quickTap (cleanSendTrack);
+        r.quickTap (cleanSendTrack);
+        check (about (r.value (id::roomSendClean), 0.0f, 0.5f), "double-tap resets Clean throw to 0%");
+
+        r.set (id::roomSendAmp, 40.0f);
+        r.quickTap (ampSendTrack);
+        r.quickTap (ampSendTrack);
+        check (about (r.value (id::roomSendAmp), 100.0f, 0.5f), "double-tap resets Amp throw to 100%");
+
+        // Tapping value pill opens tile sheet with Reset and MIDI learn.
+        r.tap (cleanSendPill);
+        check (r.screen.getSheets().getKind() == Sheet::tile, "tapping Clean send value pill opens its control sheet");
+        r.tapButton ("Done");
+        r.tap (ampSendPill);
+        check (r.screen.getSheets().getKind() == Sheet::tile, "tapping Amp send value pill opens its control sheet");
+        r.tapButton ("Done");
+
+        // Amp off dims only Amp throw; Clean throw stays active.
+        r.set (id::ampOn, 0.0f);
+        check (r.screen.getAmpSendFader().isQuiet() && ! r.screen.getCleanSendFader().isQuiet(),
+               "Amp off dims Amp throw and keeps Clean throw active");
+        r.tap (cleanSendTrack);
+        check (r.value (id::roomSendClean) > 35.0f, "Clean throw still drags when Amp is off");
+
+        // Room off dims both throws.
+        r.set (id::roomOn, 0.0f);
+        check (r.screen.getAmpSendFader().isQuiet() && r.screen.getCleanSendFader().isQuiet(),
+               "Room off dims both Clean and Amp throws");
+        r.set (id::ampOn, 1.0f);
+        r.set (id::roomOn, 1.0f);
+
+        // Mid-morph glides both throws live without rewriting APVTS.
+        r.set (id::roomSendClean, 20.0f);
+        r.set (id::roomSendAmp, 100.0f);
+        r.tap (sideB);
+        r.set (id::roomSendClean, 80.0f);
+        r.set (id::roomSendAmp, 40.0f);
+        r.tap (sideA);
+        r.set (id::abMorph, 50.0f);
+        check (about (r.screen.getCleanSendFader().shownReal(), 50.0f, 1.0f)
+               && about (r.screen.getAmpSendFader().shownReal(), 70.0f, 1.0f)
+               && about (r.value (id::roomSendClean), 20.0f, 0.2f),
+               "mid-morph at 50% glides Clean (50%) and Amp (70%) throw display without touching APVTS");
+    }
 
     // Review polish regressions (2026-12-04): Shift mid-drag zero jump, blind A/B flip,
     // Option-click reset, double-click Fader reset, reversed/Shift wheel, and light-theme clip contrast.

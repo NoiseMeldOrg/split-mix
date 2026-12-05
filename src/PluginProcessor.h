@@ -73,7 +73,9 @@ public:
     // preset name and edited mark. Version 3 and older load as side A only.
     // 5 (phase 5b): A/B morph parameter (ab_morph) and optional same-plugin unlinked-state flags.
     // Version 4 projects with heard="B" initialize ab_morph to 100%, others to 0%.
-    static constexpr int stateVersion = 5;
+    // 6 (phase 5c): Independent pre-fader Room send throws (room_send_clean, room_send_amp).
+    // Version 5 and older projects with room_hears="Amp and clean" (or amp_on=0) migrate room_send_clean to 100%.
+    static constexpr int stateVersion = 6;
 
     // Reads a saved project: its XML, and (from phase 4 on) its binary parts. A project from
     // before phase 4 is JUCE's plain XML block. Returns nullptr when it is neither.
@@ -201,8 +203,9 @@ private:
             std::atomic<float> ampFilter { 0.0f }, drive { 0.0f }, ampTone { 0.0f }, cab { 2.0f };
             std::atomic<float> ampFlip { 0.0f }, ampStereo { 0.0f }, ampModel { 0.0f };
             std::atomic<float> roomSize { 50.0f }, roomDistance { 9.0f }, roomTone { 0.0f };
-            std::atomic<float> roomFlip { 0.0f }, roomModel { 0.0f }, roomHears { 0.0f };
+            std::atomic<float> roomFlip { 0.0f }, roomModel { 0.0f };
             std::atomic<float> roomFilter { 0.0f }, roomStretch { 100.0f };
+            std::atomic<float> roomSendClean { 0.0f }, roomSendAmp { 100.0f };
             std::array<std::atomic<float>, splitmix::host::HostedSlot::numKnobs> ampKnob {}, roomKnob {};
         } atomicParams;
 
@@ -296,8 +299,9 @@ private:
         std::atomic<float>* roomTone = nullptr;
         std::atomic<float>* roomFlip = nullptr;
         std::atomic<float>* roomModel = nullptr;
-        std::atomic<float>* roomHears = nullptr;
         std::atomic<float>* abMorph = nullptr;
+        std::atomic<float>* roomSendClean = nullptr;
+        std::atomic<float>* roomSendAmp = nullptr;
         std::array<std::atomic<float>*, splitmix::host::HostedSlot::numKnobs> ampKnob {}, roomKnob {};
     } raws;
 

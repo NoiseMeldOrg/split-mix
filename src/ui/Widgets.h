@@ -287,6 +287,53 @@ private:
 };
 
 //==============================================================================
+// Horizontal pre-fader Room send throw bar (phase 5c): Clean (green) or Amp (orange).
+// Direct click/drag for fast dub throws, Shift for fine steps, double-click or Option-click
+// resets to default, right-click or touch-hold opens its sheet for exact steps and MIDI learn.
+class ThrowFader final : public Widget,
+                         private juce::Timer
+{
+public:
+    ThrowFader (Ui&, const juce::String& paramId, int colourLayer);
+
+    juce::Rectangle<float> track() const;   // 26 pt inset groove (as the A/B Morph slider) at box().getY() + 4 inside the 44 pt hit box
+    bool helpContains (juce::Point<float> local) const override { return track().expanded (0.0f, 6.0f).contains (local); }
+
+    void setQuiet (bool shouldBeQuiet);
+    bool isQuiet() const noexcept { return quiet; }
+    void setDisplayReal (std::optional<float>);
+    float shownReal() const;
+    float shownNorm() const;
+    void refresh();
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+    static constexpr int holdMs = 550;
+    static constexpr int doubleTapMs = 320;
+
+private:
+    void timerCallback() override;
+    float valueAtX (float x) const;
+    void showBubble();
+
+    const Control& info;
+    Param param;
+    int colourLayer;
+    bool quiet = false;
+    std::optional<float> displayOverride;
+    float shown = -1.0f;
+    bool pressed = false, dragged = false, held = false;
+    juce::Point<float> start;
+    float lastX = 0.0f, curValue = 0.0f;
+    juce::Time lastTap;
+};
+
+//==============================================================================
 // The levels of the In or the Out bar, and the number under the bar: the held peak.
 // (Until 2026-12-04 this part drew its own column beside the fader. Now the bar draws the
 // columns; see Fader.) Green, then yellow from -12 dB, then red from -3 dB, on a scale of -60 to

@@ -176,10 +176,11 @@ SplitMixProcessor::SplitMixProcessor()
     raws.roomTone = raw (id::roomTone);
     raws.roomFlip = raw (id::roomFlip);
     raws.roomModel = raw (id::roomModel);
-    raws.roomHears = raw (id::roomHears);
     raws.roomFilter = raw (id::roomFilter);
     raws.roomStretch = raw (id::roomStretch);
     raws.abMorph = raw (id::abMorph);
+    raws.roomSendClean = raw (id::roomSendClean);
+    raws.roomSendAmp = raw (id::roomSendAmp);
     for (int k = 0; k < splitmix::host::HostedSlot::numKnobs; ++k)
     {
         raws.ampKnob[(size_t) k]  = raw (splitmix::params::knobId (true, k + 1));
@@ -318,9 +319,10 @@ splitmix::EngineParams SplitMixProcessor::readParams (int* outLiveSide) const no
         dst.roomTone = get (raws.roomTone) / 100.0f;
         dst.roomFlip = on (raws.roomFlip);
         dst.roomVoice = index (raws.roomModel);
-        dst.roomHearsClean = index (raws.roomHears) == 1;
         dst.roomFilter = get (raws.roomFilter);
         dst.roomStretch = get (raws.roomStretch) / 100.0f;
+        dst.roomSendClean = juce::jlimit (0.0f, 1.0f, get (raws.roomSendClean) / 100.0f);
+        dst.roomSendAmp = juce::jlimit (0.0f, 1.0f, get (raws.roomSendAmp) / 100.0f);
     };
 
     const auto fillFromAtomics = [] (splitmix::SideEngineParams& dst, const Side::AtomicParams& a) noexcept
@@ -353,9 +355,10 @@ splitmix::EngineParams SplitMixProcessor::readParams (int* outLiveSide) const no
         dst.roomTone = g (a.roomTone) / 100.0f;
         dst.roomFlip = b (a.roomFlip);
         dst.roomVoice = idx (a.roomModel);
-        dst.roomHearsClean = idx (a.roomHears) == 1;
         dst.roomFilter = g (a.roomFilter);
         dst.roomStretch = g (a.roomStretch) / 100.0f;
+        dst.roomSendClean = juce::jlimit (0.0f, 1.0f, g (a.roomSendClean) / 100.0f);
+        dst.roomSendAmp = juce::jlimit (0.0f, 1.0f, g (a.roomSendAmp) / 100.0f);
     };
 
     const auto attachSlots = [] (splitmix::SideEngineParams& dst, const Side& side) noexcept
@@ -797,6 +800,14 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
             tree.removeChild (i, nullptr);
     }
     const bool savedHeardB = slots->getStringAttribute (heardKey.toString()) == "B";
+    const auto savedLegacyRoomClean = [&] () -> bool
+    {
+        const auto rh = tree.getChildWithProperty (idKey, id::roomHears);
+        const auto ao = tree.getChildWithProperty (idKey, id::ampOn);
+        const bool hearsClean = rh.isValid() && rh.hasProperty (valueKey) && (double) rh.getProperty (valueKey) >= 0.5;
+        const bool ampOff = ao.isValid() && ao.hasProperty (valueKey) && (double) ao.getProperty (valueKey) < 0.5;
+        return hearsClean || ampOff;
+    }();
     for (const auto& paramId : known)
     {
         auto child = tree.getChildWithProperty (idKey, paramId);
@@ -809,6 +820,8 @@ void SplitMixProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (! child.hasProperty (valueKey))
         {
             if (paramId == id::abMorph && savedHeardB)
+                child.setProperty (valueKey, 100.0, nullptr);
+            else if (paramId == id::roomSendClean && savedLegacyRoomClean)
                 child.setProperty (valueKey, 100.0, nullptr);
             else if (auto* p = state.getParameter (paramId))
                 child.setProperty (valueKey, p->convertFrom0to1 (p->getDefaultValue()), nullptr);
@@ -1017,9 +1030,10 @@ void SplitMixProcessor::syncSideAtomicParams (Side& side) const
     a.roomTone.store (at (id::roomTone), std::memory_order_relaxed);
     a.roomFlip.store (at (id::roomFlip), std::memory_order_relaxed);
     a.roomModel.store (at (id::roomModel), std::memory_order_relaxed);
-    a.roomHears.store (at (id::roomHears), std::memory_order_relaxed);
     a.roomFilter.store (at (id::roomFilter), std::memory_order_relaxed);
     a.roomStretch.store (at (id::roomStretch), std::memory_order_relaxed);
+    a.roomSendClean.store (at (id::roomSendClean), std::memory_order_relaxed);
+    a.roomSendAmp.store (at (id::roomSendAmp), std::memory_order_relaxed);
     for (int k = 0; k < splitmix::host::HostedSlot::numKnobs; ++k)
     {
         const auto aIdx = ids.indexOf (splitmix::params::knobId (true, k + 1));
@@ -1348,6 +1362,10 @@ void SplitMixProcessor::restoreOneSide (int sideIdx, Side& side, const juce::Xml
         auto sideTree = juce::ValueTree::fromXml (container);
         splitmix::cleanStateNumbers (sideTree);
         const auto ids = splitmix::params::allIdsInOrder();
+        const auto rh = sideTree.getChildWithProperty (idKey, id::roomHears);
+        const auto ao = sideTree.getChildWithProperty (idKey, id::ampOn);
+        const bool legacyClean = (rh.isValid() && rh.hasProperty (valueKey) && (double) rh.getProperty (valueKey) >= 0.5)
+                              || (ao.isValid() && ao.hasProperty (valueKey) && (double) ao.getProperty (valueKey) < 0.5);
         side.params.resize ((size_t) ids.size(), 0.0f);
         for (int i = 0; i < ids.size(); ++i)
         {
@@ -1356,6 +1374,8 @@ void SplitMixProcessor::restoreOneSide (int sideIdx, Side& side, const juce::Xml
                 auto child = sideTree.getChildWithProperty (idKey, ids[i]);
                 if (child.isValid() && child.hasProperty (valueKey))
                     side.params[(size_t) i] = (float) (double) child.getProperty (valueKey);
+                else if (ids[i] == id::roomSendClean && legacyClean)
+                    side.params[(size_t) i] = 100.0f;
                 else
                     side.params[(size_t) i] = p->convertFrom0to1 (p->getDefaultValue());
             }
@@ -2231,6 +2251,10 @@ bool SplitMixProcessor::applyPresetPayload (const juce::MemoryBlock& payload, ju
     {
         auto paramTree = juce::ValueTree::fromXml (*xml);
         splitmix::cleanStateNumbers (paramTree);
+        const auto rh = paramTree.getChildWithProperty (idKey, id::roomHears);
+        const auto ao = paramTree.getChildWithProperty (idKey, id::ampOn);
+        const bool legacyClean = (rh.isValid() && rh.hasProperty (valueKey) && (double) rh.getProperty (valueKey) >= 0.5)
+                              || (ao.isValid() && ao.hasProperty (valueKey) && (double) ao.getProperty (valueKey) < 0.5);
         for (int i = 0; i < ids.size(); ++i)
             if (auto* p = state.getParameter (ids[i]))
             {
@@ -2238,6 +2262,8 @@ bool SplitMixProcessor::applyPresetPayload (const juce::MemoryBlock& payload, ju
                 if (child.isValid() && child.hasProperty (valueKey))
                     heardValues[(size_t) i] = (float) (double) child.getProperty (valueKey);
                 else if (ids[i] == id::abMorph && h == 1)
+                    heardValues[(size_t) i] = 100.0f;
+                else if (ids[i] == id::roomSendClean && legacyClean)
                     heardValues[(size_t) i] = 100.0f;
                 else
                     heardValues[(size_t) i] = p->convertFrom0to1 (p->getDefaultValue());

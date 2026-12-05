@@ -505,7 +505,7 @@ void testLevelMatchCatchUp (double rate)
             { "Room Stretch 100% to 200%",     { 0.1f, 0.1f, 1.0f }, true,  nothing, [] (EngineParams& p) { p.roomStretch = 2.0f; } },
             { "Room Filter to +100 (low cut)", { 0.1f, 0.1f, 1.0f }, false, nothing, [] (EngineParams& p) { p.roomFilter = 100.0f; } },
             { "another room",                  { 0.1f, 0.1f, 1.0f }, true,  nothing, [] (EngineParams& p) { p.roomVoice = 4; } },
-            { "the room hears the clean sound", { 0.1f, 0.1f, 1.0f }, false, [] (EngineParams& p) { p.driveDb = 12.0f; }, [] (EngineParams& p) { p.roomHearsClean = true; } },
+            { "the room hears the clean sound", { 0.1f, 0.1f, 1.0f }, false, [] (EngineParams& p) { p.driveDb = 12.0f; }, [] (EngineParams& p) { p.roomSendClean = 1.0f; } },
         };
 
         for (const auto& c : cases)
@@ -758,7 +758,10 @@ void testMuteSoloAndPanels()
     check (silent (x[0]), "Mute wins over Solo");
 
     x = extras ([] (EngineParams& p) { p.ampOn = false; });
-    check (silent (x[1]) && ! silent (x[2]), "Amp off: the amp is silent and the room hears the clean sound");
+    check (silent (x[1]) && silent (x[2]), "Amp off with Clean send at 0%: both amp and room are silent");
+
+    x = extras ([] (EngineParams& p) { p.ampOn = false; p.roomSendClean = 1.0f; });
+    check (silent (x[1]) && ! silent (x[2]), "Amp off with Clean send at 100%: amp is silent and room hears clean");
 
     x = extras ([] (EngineParams& p) { p.roomOn = false; });
     check (silent (x[2]) && ! silent (x[1]), "Room off: the room is silent");
@@ -1159,6 +1162,7 @@ void testRoomStretch()
         EngineParams p;
         p.level = { 0.0f, 0.0f, 1.0f };
         p.ampOn = false;
+        p.roomSendClean = 1.0f;
         p.roomSource = splitmix::Source::file;
         p.roomDistanceMs = 0.0f;
         p.roomSize = 1.0f;
@@ -1318,6 +1322,7 @@ void testReviewDspFixes()
             EngineParams p;
             p.level = { 0.0f, 0.0f, 1.0f };
             p.ampOn = false;
+            p.roomSendClean = 1.0f;
             p.levelMatch = false;
             p.roomSize = 1.0f;
             e.prepare (rate, 2, 2, p);
@@ -1345,6 +1350,7 @@ void testReviewDspFixes()
         EngineParams p;
         p.level = { 0.0f, 0.0f, 1.0f };
         p.ampOn = false;
+        p.roomSendClean = 1.0f;
         p.roomVoice = 1;
         p.roomSize = 1.0f;
         p.levelMatch = false;
@@ -1662,6 +1668,100 @@ void testAbMorph()
                + juce::String (bDb, 1) + " vs " + juce::String (refDb, 1) + " dBFS)");
     }
 }
+
+//==============================================================================
+// Phase 5c: Independent pre-fader Clean and Amp Room throw faders.
+void testRoomThrows()
+{
+    std::cout << "\nRoom send throws (phase 5c)\n";
+    const double rate = 48000.0;
+    const auto in = pinkNoise ((int) (rate * 1.0), -18.0f, 91);
+
+    const auto measureRoomDb = [&] (float cleanSend, float ampSend, bool ampOn, bool ampMute, float ampBar)
+    {
+        Engine e;
+        EngineParams p;
+        p.level = { 0.0f, ampBar, 1.0f };
+        p.mute = { false, ampMute, false };
+        p.solo = { false, false, true };
+        p.ampOn = ampOn;
+        p.roomOn = true;
+        p.roomSendClean = cleanSend;
+        p.roomSendAmp = ampSend;
+        p.levelMatch = false;
+        e.prepare (rate, 2, 2, p);
+        const auto out = run (e, in, p);
+        return rmsDb (out.main, (int) (rate * 0.25), (int) (rate * 0.95));
+    };
+
+    // 1. Both throws at 0% -> Room is completely silent.
+    const auto bothZero = measureRoomDb (0.0f, 0.0f, true, false, 0.6f);
+    check (bothZero < -100.0, "Room is silent when Clean and Amp throws are both 0% (" + juce::String (bothZero, 1) + " dBFS)");
+
+    // 2. Clean throw scales room level proportionally (~6 dB between 50% and 100%) even when Amp is off.
+    const auto cleanHalf = measureRoomDb (0.5f, 0.0f, false, false, 0.0f);
+    const auto cleanFull = measureRoomDb (1.0f, 0.0f, false, false, 0.0f);
+    check (cleanFull > -45.0 && std::abs ((cleanFull - cleanHalf) - 6.02) < 0.15,
+           "Clean throw 50% vs 100% scales room by 6.0 dB with Amp off (" + juce::String (cleanFull - cleanHalf, 2) + " dB)");
+
+    // 3. Amp throw scales room level proportionally (~6 dB between 50% and 100%) and is strictly pre-fader.
+    const auto ampHalf = measureRoomDb (0.0f, 0.5f, true, false, 0.6f);
+    const auto ampFull = measureRoomDb (0.0f, 1.0f, true, false, 0.6f);
+    const auto ampMutedPre = measureRoomDb (0.0f, 1.0f, true, true, 0.0f);
+    check (ampFull > -45.0 && std::abs ((ampFull - ampHalf) - 6.02) < 0.15,
+           "Amp throw 50% vs 100% scales room by 6.0 dB (" + juce::String (ampFull - ampHalf, 2) + " dB)");
+    check (std::abs (ampFull - ampMutedPre) < 0.05,
+           "Amp throw is pre-fader (Amp Mute + 0% bar does not change room: diff " + juce::String (ampFull - ampMutedPre, 3) + " dB)");
+
+    // 4. A/B morph interpolates Clean throw smoothly (A: 0%, B: 100% -> 50% at morph 0.5).
+    {
+        Engine e;
+        EngineParams p;
+        p.hasSideB = true;
+        p.level = { 0.0f, 0.0f, 1.0f };
+        p.ampOn = false;
+        p.roomOn = true;
+        p.roomSendClean = 0.0f;
+        p.roomSendAmp = 0.0f;
+        p.levelMatch = false;
+        p.sideB = static_cast<const SideEngineParams&> (p);
+        p.sideB.roomSendClean = 1.0f;
+        p.morph = 0.5f;
+        e.prepare (rate, 2, 2, p);
+        const auto out = run (e, in, p);
+        const auto midDb = rmsDb (out.main, (int) (rate * 0.25), (int) (rate * 0.95));
+        check (std::abs (midDb - cleanHalf) < 0.2,
+               "A/B morph at 50% blends Clean throw to 50% (" + juce::String (midDb, 2) + " vs " + juce::String (cleanHalf, 2) + " dBFS)");
+    }
+
+    // 5. Dub reverb throw (Amp 100% -> 0%, Clean 0% -> 100% -> 0%) with Level match on stays finite and click-free.
+    {
+        Engine e;
+        EngineParams p;
+        p.level = { 0.5f, 0.5f, 0.7f };
+        p.levelMatch = true;
+        p.roomVoice = 4;   // Large hall (long tail)
+        p.roomSize = 0.8f;
+        e.prepare (rate, 2, 2, p);
+        const auto longIn = pinkNoise ((int) (rate * 2.0), -18.0f, 97);
+        const auto out = run (e, longIn, p, 256, false, [] (int blockIdx, EngineParams& q)
+        {
+            if (blockIdx == 60) { q.roomSendAmp = 0.0f; q.roomSendClean = 1.0f; }
+            if (blockIdx == 140) { q.roomSendAmp = 0.0f; q.roomSendClean = 0.0f; }
+            if (blockIdx == 240) { q.roomSendAmp = 1.0f; q.roomSendClean = 0.5f; }
+        });
+        float peak = 0.0f;
+        bool finite = true;
+        for (int i = 0; i < out.main.size(); ++i)
+        {
+            const float a = std::abs (out.main.l[(size_t) i]);
+            const float b = std::abs (out.main.r[(size_t) i]);
+            if (! std::isfinite (a) || ! std::isfinite (b)) finite = false;
+            peak = std::max ({ peak, a, b });
+        }
+        check (finite && peak < 2.0f, "dub throws with Level match on stay finite and bounded (peak " + juce::String (peak, 3) + ")");
+    }
+}
 } // namespace
 
 int main (int argc, char* argv[])
@@ -1703,6 +1803,7 @@ int main (int argc, char* argv[])
     testPadAlignment();
     testReviewDspFixes();
     testAbMorph();
+    testRoomThrows();
     testNoAllocationWhilePlaying();
 
     std::cout << "\nSUMMARY engine: " << checks << " checks, " << failures << " FAIL\n";

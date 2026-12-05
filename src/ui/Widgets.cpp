@@ -844,10 +844,27 @@ MorphFader::MorphFader (Ui& u)
     setWantsKeyboardFocus (true);
 }
 
+// The A/B Morph slider and the two Room send throws are drawn the same way (Michael, 2026-12-05):
+// a track 26 tall, and a handle 12 wide and as tall as the track. As in the mockup, the track's
+// corners are 8 in the Screen style and 13 in the Soft style.
+constexpr float sliderTrackHeight = 26.0f, sliderHandleWidth = 12.0f;
+static float sliderTrackRadius (const Palette& p) { return p.screen() ? 8.0f : 13.0f; }
+
+static void paintSliderHandle (juce::Graphics& g, const Palette& p, juce::Rectangle<float> track, float handleX, juce::Colour colour)
+{
+    const juce::Rectangle<float> handle (handleX - sliderHandleWidth * 0.5f, track.getY(), sliderHandleWidth, track.getHeight());
+    g.setColour (juce::Colours::black.withAlpha (0.3f));
+    g.fillRoundedRectangle (handle.translated (0.0f, 2.0f), 6.0f);
+    g.setColour (colour);
+    g.fillRoundedRectangle (handle, 6.0f);
+    g.setColour (p.bg.withAlpha (0.8f));
+    g.fillRect (handle.getCentreX() - 0.5f, handle.getY() + handle.getHeight() * 0.26f, 1.0f, handle.getHeight() * 0.48f);
+}
+
 juce::Rectangle<float> MorphFader::track() const
 {
     const auto b = box();
-    return { b.getX(), b.getCentreY() - 13.0f, b.getWidth(), 26.0f };
+    return { b.getX(), b.getCentreY() - sliderTrackHeight * 0.5f, b.getWidth(), sliderTrackHeight };
 }
 
 void MorphFader::refresh()
@@ -889,12 +906,13 @@ void MorphFader::paint (juce::Graphics& g)
     const auto t = track();
     const auto v = juce::jlimit (0.0f, 1.0f, param.norm());
 
-    box::inset (g, ui.shadows(), p, t, 13.0f, 2.0f, 5.0f);
+    const float trackRadius = sliderTrackRadius (p);
+    box::inset (g, ui.shadows(), p, t, trackRadius, 2.0f, 5.0f);
 
     const float handleX = t.getX() + 6.0f + v * (t.getWidth() - 12.0f);
     {
         juce::Path clip;
-        clip.addRoundedRectangle (t, 13.0f);
+        clip.addRoundedRectangle (t, trackRadius);
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (clip);
 
@@ -910,13 +928,7 @@ void MorphFader::paint (juce::Graphics& g)
     }
 
     // Vertical handle (12 x 26) with subtle shadow and center notch.
-    const juce::Rectangle<float> handle (handleX - 6.0f, t.getY(), 12.0f, t.getHeight());
-    g.setColour (juce::Colours::black.withAlpha (0.3f));
-    g.fillRoundedRectangle (handle.translated (0.0f, 2.0f), 6.0f);
-    g.setColour (p.ink);
-    g.fillRoundedRectangle (handle, 6.0f);
-    g.setColour (p.bg.withAlpha (0.8f));
-    g.fillRect (handle.getCentreX() - 0.5f, handle.getY() + handle.getHeight() * 0.26f, 1.0f, handle.getHeight() * 0.48f);
+    paintSliderHandle (g, p, t, handleX, p.ink);
 
     paintFocusRing (g);
 }
@@ -1068,6 +1080,265 @@ bool MorphFader::keyPressed (const juce::KeyPress& key)
         ui.host().session().ensureSideB();
     param.set (to);
     syncEndSide();
+    refresh();
+    showBubble();
+    return true;
+}
+
+//==============================================================================
+ThrowFader::ThrowFader (Ui& u, const juce::String& paramId, int layer)
+    : Widget (u), info (control (paramId)), param (u.state(), paramId), colourLayer (layer)
+{
+    margin = 16.0f;
+    radius = 9.0f;
+    helpKey = info.help;
+    setTitle (info.longLabel);
+    setWantsKeyboardFocus (true);
+}
+
+juce::Rectangle<float> ThrowFader::track() const
+{
+    const auto b = box();
+    return { b.getX(), b.getY() + 4.0f, b.getWidth(), sliderTrackHeight };
+}
+
+void ThrowFader::setQuiet (bool shouldBeQuiet)
+{
+    if (quiet != shouldBeQuiet)
+    {
+        quiet = shouldBeQuiet;
+        if (quiet && pressed)
+        {
+            stopTimer();
+            pressed = false;
+            dragged = false;
+            param.end();
+        }
+        repaint();
+    }
+}
+
+void ThrowFader::setDisplayReal (std::optional<float> realValue)
+{
+    displayOverride = realValue;
+}
+
+float ThrowFader::shownReal() const
+{
+    return ! pressed && displayOverride.has_value() ? *displayOverride : param.real();
+}
+
+float ThrowFader::shownNorm() const
+{
+    return ! pressed && displayOverride.has_value()
+         ? juce::jlimit (0.0f, 1.0f, param.toNorm (*displayOverride))
+         : param.norm();
+}
+
+void ThrowFader::refresh()
+{
+    const auto v = shownNorm();
+    if (! juce::exactlyEqual (v, shown))
+    {
+        shown = v;
+        repaint();
+    }
+}
+
+float ThrowFader::valueAtX (float x) const
+{
+    const auto t = track();
+    const float span = juce::jmax (1.0f, t.getWidth() - sliderHandleWidth);
+    return juce::jlimit (0.0f, 1.0f, (x - (t.getX() + sliderHandleWidth * 0.5f)) / span);
+}
+
+void ThrowFader::showBubble()
+{
+    const auto t = track();
+    const float handleX = t.getX() + sliderHandleWidth * 0.5f + juce::jlimit (0.0f, 1.0f, param.norm()) * (t.getWidth() - sliderHandleWidth);
+    ui.bubble (*this, { handleX, t.getY() - 28.0f }, valueText (info, param.real()));
+}
+
+void ThrowFader::paint (juce::Graphics& g)
+{
+    const auto& p = pal();
+    const auto t = track();
+    const auto v = juce::jlimit (0.0f, 1.0f, shownNorm());
+    const float trackRadius = sliderTrackRadius (p);
+
+    box::inset (g, ui.shadows(), p, t, trackRadius, 2.0f, 5.0f);
+
+    const float handleX = t.getX() + sliderHandleWidth * 0.5f + v * (t.getWidth() - sliderHandleWidth);
+    {
+        juce::Path clip;
+        clip.addRoundedRectangle (t, trackRadius);
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (clip);
+
+        if (v > 0.001f)
+        {
+            g.setColour (quiet ? p.muteFill : p.bar[(size_t) colourLayer].set);
+            g.fillRect (juce::Rectangle<float> (t.getX(), t.getY(), handleX - t.getX(), t.getHeight()));
+        }
+    }
+
+    // The same handle as the A/B Morph slider (12 x 26).
+    paintSliderHandle (g, p, t, handleX, quiet ? p.dim : p.ink);
+
+    if (hasKeyboardFocus (true))
+    {
+        g.setColour (p.roomLine);
+        g.drawRoundedRectangle (t.expanded (3.0f), trackRadius + 3.0f, 2.0f);
+    }
+}
+
+void ThrowFader::mouseDown (const juce::MouseEvent& e)
+{
+    if (quiet)
+        return;
+
+    if (e.mods.isPopupMenu())
+    {
+        if (pressed)
+        {
+            stopTimer();
+            pressed = false;
+            dragged = false;
+            param.end();
+        }
+        ui.openSheet (Sheet::tile, info.paramId);
+        return;
+    }
+
+    if (! e.mods.isLeftButtonDown())
+        return;
+
+    if (e.mods.isAltDown() || e.mods.isCommandDown())
+    {
+        param.set (param.defaultNorm());
+        refresh();
+        showBubble();
+        return;
+    }
+
+    pressed = true;
+    dragged = false;
+    held = false;
+    start = e.position;
+    lastX = e.position.x;
+    curValue = param.norm();
+
+    if (e.source.isTouch() || e.source.isPen())
+    {
+        startTimer (holdMs);
+    }
+    else if (! e.mods.isShiftDown() && (e.eventTime - lastTap).inMilliseconds() >= doubleTapMs)
+    {
+        const auto clickedVal = valueAtX (e.position.x);
+        if (std::abs (clickedVal - curValue) > 0.005f)
+        {
+            curValue = clickedVal;
+            param.drag (curValue);
+            refresh();
+        }
+    }
+    showBubble();
+    repaint();
+}
+
+void ThrowFader::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! pressed || quiet)
+        return;
+
+    if (e.position.getDistanceFrom (start) > 6.0f)
+        stopTimer();
+
+    if (! dragged && std::abs (e.position.x - start.x) <= 3.0f)
+        return;
+
+    if (! dragged)
+    {
+        dragged = true;
+        lastX = start.x;
+    }
+    const float span = juce::jmax (1.0f, track().getWidth() - sliderHandleWidth);
+    const float dx = e.position.x - lastX;
+    lastX = e.position.x;
+    curValue = juce::jlimit (0.0f, 1.0f, curValue + (dx / span) * (e.mods.isShiftDown() ? 0.25f : 1.0f));
+    param.drag (curValue);
+    refresh();
+    showBubble();
+}
+
+void ThrowFader::mouseUp (const juce::MouseEvent& e)
+{
+    stopTimer();
+    if (! pressed)
+        return;
+
+    pressed = false;
+    param.end();
+    repaint();
+
+    if (held || dragged)
+        return;
+
+    if ((e.eventTime - lastTap).inMilliseconds() < doubleTapMs)
+    {
+        param.set (param.defaultNorm());
+        refresh();
+        showBubble();
+        lastTap = {};
+    }
+    else
+    {
+        lastTap = e.eventTime;
+    }
+}
+
+void ThrowFader::timerCallback()
+{
+    stopTimer();
+    if (! pressed || dragged)
+        return;
+    held = true;
+    pressed = false;
+    param.end();
+    repaint();
+    ui.openSheet (Sheet::tile, info.paramId);
+}
+
+void ThrowFader::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (quiet)
+        return;
+    const float rawDelta = ! juce::approximatelyEqual (wheel.deltaX, 0.0f) ? -wheel.deltaX : wheel.deltaY;
+    if (juce::approximatelyEqual (rawDelta, 0.0f))
+        return;
+    const float d = wheel.isReversed ? -rawDelta : rawDelta;
+    param.set (juce::jlimit (0.0f, 1.0f, param.norm() + d * 0.15f * (e.mods.isShiftDown() ? 0.25f : 1.0f)));
+    refresh();
+    showBubble();
+}
+
+bool ThrowFader::keyPressed (const juce::KeyPress& key)
+{
+    if (ui.keyGoesToHelp (*this, key))
+        return true;
+    if (quiet)
+        return false;
+
+    float to = param.norm();
+    if (key == juce::KeyPress::rightKey || key == juce::KeyPress::upKey)         to += 0.02f;
+    else if (key == juce::KeyPress::leftKey || key == juce::KeyPress::downKey)   to -= 0.02f;
+    else if (key == juce::KeyPress::pageUpKey)                                   to += 0.10f;
+    else if (key == juce::KeyPress::pageDownKey)                                 to -= 0.10f;
+    else if (key == juce::KeyPress::homeKey)                                     to = 0.0f;
+    else if (key == juce::KeyPress::endKey)                                      to = 1.0f;
+    else return false;
+
+    param.set (juce::jlimit (0.0f, 1.0f, to));
     refresh();
     showBubble();
     return true;

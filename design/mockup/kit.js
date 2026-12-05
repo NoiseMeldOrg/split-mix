@@ -184,6 +184,8 @@ const T={
   rtone:{label:'Tone',aria:'Room tone',icon:v=>IC.tilt(v,'var(--room-line)'),text:toneText,def:.5,fine:.01},
   stretch:{label:'Stretch',aria:'Room stretch',icon:v=>IC.stretch(v,'var(--room-line)'),text:stretchText,def:.5,fine:.01},
   rfilt:{label:'Filter',name:filtName,aria:'Room filter',icon:v=>IC.filt(v,'var(--room-line)'),text:filtText,def:.5,fine:.01},
+  send_clean:{label:'Clean',aria:'Room send clean',icon:()=>'',text:fmtPct,def:0,fine:.01},
+  send_amp:{label:'Amp',aria:'Room send amp',icon:()=>'',text:fmtPct,def:1,fine:.01},
   abm:{label:'A/B morph',aria:'A/B morph',icon:()=>'',text:v=>v<=0.004?'A':v>=0.996?'B':Math.round(v*100)+'%',def:0,fine:.01}
 };
 const DEF={clean:.7,amp:.6,room:.35};
@@ -206,7 +208,7 @@ const H={
   output:'Output is the last volume, after Level match. Drag the handle up or down: it moves with your finger and never jumps. The glow is the level going out: green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number under the name shows it. The light stays red after a clip: tap the bar to clear it.',
   lab_io:'Tap for exact steps, a reset and MIDI learn.',
   band:'The display. Scope shows the wave of each layer and, in white, the sound going out. Blend shows the last 8 seconds, split into the three layers. Tap to switch.',
-  pwr_amp:'Turns the amp off or on. With the amp off, the room hears the clean sound.',
+  pwr_amp:'Turns the amp off or on. With the amp off, the Amp throw dims and only the Clean throw feeds the room.',
   pwr_room:'Turns the room off or on.',
   flip_amp:'Flip turns the amp sound upside down. Try it when the blend with Clean sounds thin or hollow.',
   flip_room:'Flip turns the room sound upside down. Try it when the blend sounds thin or hollow.',
@@ -223,7 +225,8 @@ const H={
   rtone:'Tone makes the room layer darker or brighter.',
   stretch:'Stretch plays the room recording slower or faster, from 50% to 200%. Slower makes it bigger and darker; faster makes it smaller and brighter.',
   rfilt:'Filter. Turn it up to cut the lows of the room, or down to cut its highs. The middle is off.',
-  feed:'What the room hears. It hears the amp before the Amp bar (pre-fader). Tap to add the clean sound.',
+  send_clean:'How much of the clean sound feeds the room, before the Clean bar (pre-fader). Drag or tap to throw into the room. Double-click resets to 0%. Tap the value or right click for exact steps and MIDI learn.',
+  send_amp:'How much of the amp sound feeds the room, before the Amp bar (pre-fader). Drag or tap to throw into the room. Double-click resets to 100%. Tap the value or right click for exact steps and MIDI learn.',
   match:'Level match keeps the mix as loud as the input while you move the bars, the amp and the room. The number shows what it adds. Switch it off, and Output takes over that gain, so the level does not jump. Switch it on, and Output gives it back.',
   bar_clean:'How much clean synth is in the mix. The handle is the level you set. The glow is how loud this layer is in the mix right now: it is brighter under the handle, and a line holds the loudest moment. Touch to set. Slide sideways across the bars to set all three.',
   bar_amp:'How much amp is in the mix. The handle is the level you set. The glow is how loud this layer is in the mix right now: it is brighter under the handle, and a line holds the loudest moment. Touch to set. Slide sideways across the bars to set all three.',
@@ -241,7 +244,7 @@ function initState(){
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',abm:0,otherSlots:null,chIn:2,chOut:2,
     slots:{amp:builtin('amp',0),room:builtin('room',0)},ampStereo:false,cabFile:null,cabFromFile:false,cabKeep:null,
     presets:FACTORY.map(p=>({name:p[0],own:p[1]})),preset:0,dirty:{},
-    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'screen',view:'scope',
+    outs:{clean:false,amp:false,room:false},size_ui:1,style:'screen',view:'scope',
     midi:{},learn:null,learnHint:false,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
     folders:[],renaming:null,
     scan:false,q:''};
@@ -249,7 +252,7 @@ function initState(){
   return S;
 }
 /* The sound settings. Undo, redo, and A and B work on these. */
-const SOUND=['lv','pan','wid','mute','solo','flip','match','feed','ampStereo','slots','cabFile','cabFromFile','cabKeep'].concat(Object.keys(T));
+const SOUND=['lv','pan','wid','mute','solo','flip','match','ampStereo','slots','cabFile','cabFromFile','cabKeep'].concat(Object.keys(T));
 
 const tileText=(k,S)=>k==='cab'&&S.cabFromFile?'File':T[k].text(S[k]);
 const ctlTpl=(k,live)=>`<div class="ctl" data-k="${k}"><div class="tile" data-help="${k}" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].aria||T[k].label}"><div class="ic"></div><div class="bub"></div></div><div class="lab"><span class="ln">${T[k].label}</span><small></small></div></div>`;
@@ -309,7 +312,7 @@ function tickSound(S,st,t,dt){
   const inG=Math.pow(10,inDb(S.input)/20), drG=Math.pow(10,inDb(S.drive)/20), outG=Math.pow(10,outDbOf(S.output)/20);
   const e=0.42*env(t)*inG;
   const ea=on('amp')?0.5*Math.tanh(3*e*drG)*(1-fCut(S.afilt)):0;
-  const src=on('amp')?ea+(S.feed?e:0):e;
+  const src=(on('amp')?ea*S.send_amp:0)+e*S.send_clean;
   const tgt=on('room')?0.8*src*(1-fCut(S.rfilt)):0, rel=0.25+1.6*S.size;
   st.er+=(tgt-st.er)*Math.min(1,dt/(tgt>st.er?0.03:rel));
   st.k=2+8*clamp(S.drive*1.2);
@@ -443,24 +446,30 @@ function plugin(el,opt={}){
     </div>
   </header>
   <main class="grid">
-    <section class="panel io in"><h3>In</h3><div class="iorow">${fader('input',S.chIn)}</div>${ioLab('input')}<div class="read" data-help="input"></div></section>
+    <section class="panel io in"><div class="ph"><h3>In</h3></div><div class="iorow">${fader('input',S.chIn)}</div>${ioLab('input')}<div class="read" data-help="input"></div></section>
     <div class="col-mid">
       <section class="panel abm" aria-label="A/B Morph">
-        <div class="abm-head"><h3>A/B Morph</h3><button class="mval" data-help="abm" aria-label="A/B morph: exact steps and MIDI learn"><small></small></button></div>
+        <div class="ph"><h3>A/B Morph</h3><button class="mval" data-help="abm" aria-label="A/B morph: exact steps and MIDI learn"><small></small></button></div>
         <div class="abm-body">
           <button class="abb raised" data-ab="A" data-help="ab" aria-label="Select A">A</button>
           <div class="mfad" data-help="abm" tabindex="${live?0:-1}" role="slider" aria-label="A/B morph"><div class="mtrack"><div class="mfill"></div><i class="mmid"></i></div><i class="mcap"></i><div class="bub"></div></div>
           <button class="abb raised" data-ab="B" data-help="ab" aria-label="Select B">B</button>
         </div>
       </section>
-      <div class="rigcol">${unitTpl('amp',live)}<button class="feed raised" data-help="feed" aria-label="Choose what the room hears"><span class="ft"></span><span class="pre"></span></button>${unitTpl('room',live)}</div>
+      <div class="rigcol">${unitTpl('amp',live)}<section class="panel rsend" aria-label="Room send">
+        <div class="ph"><h3>${UI.into}Room send</h3><span class="meta">pre-fader</span></div>
+        <div class="rsend-bars">
+          <div class="tsend" data-k="send_clean"><div class="tsend-top"><span class="tsend-lbl"><i class="dot"></i>Clean</span><button class="tval" data-help="send_clean" aria-label="Room send clean: exact steps and MIDI learn"><small></small></button></div><div class="tfad" data-help="send_clean" tabindex="${live?0:-1}" role="slider" aria-label="Room send clean"><div class="ttrack"><div class="tfill"></div></div><i class="tcap"></i><div class="bub"></div></div></div>
+          <div class="tsend" data-k="send_amp"><div class="tsend-top"><span class="tsend-lbl"><i class="dot"></i>Amp</span><button class="tval" data-help="send_amp" aria-label="Room send amp: exact steps and MIDI learn"><small></small></button></div><div class="tfad" data-help="send_amp" tabindex="${live?0:-1}" role="slider" aria-label="Room send amp"><div class="ttrack"><div class="tfill"></div></div><i class="tcap"></i><div class="bub"></div></div></div>
+        </div>
+      </section>${unitTpl('room',live)}</div>
     </div>
     <div class="col-mid">
       <div class="band" data-help="band" role="button" aria-label="The display. Tap to switch between the scope and the blend."><canvas></canvas><span class="bl"></span></div>
       <section class="panel mix"><div class="ph"><h3>Mix</h3><button class="match" role="switch" data-help="match"><span class="mg"></span><span>Level match</span><span class="sw"><i></i></span></button></div>
         <div class="bars" role="group" aria-label="Mix bars">${KEYS.map(bar).join('')}</div></section>
     </div>
-    <section class="panel io out"><h3>Out</h3><div class="iorow">${fader('output',S.chOut)}</div>${ioLab('output')}<div class="read" data-help="output"></div></section>
+    <section class="panel io out"><div class="ph"><h3>Out</h3></div><div class="iorow">${fader('output',S.chOut)}</div>${ioLab('output')}<div class="read" data-help="output"></div></section>
   </main>
   <div class="sheet-wrap"><div class="sheet"></div></div>
   <div class="toast" role="status"></div>
@@ -498,7 +507,7 @@ function plugin(el,opt={}){
     const A=S.ab==='A'?S:O, Bside=S.ab==='B'?S:O;
     const lerp=(a,b)=>a+(b-a)*m;
     const D=Object.assign({},S,{lv:{clean:lerp(A.lv.clean,Bside.lv.clean),amp:lerp(A.lv.amp,Bside.lv.amp),room:lerp(A.lv.room,Bside.lv.room)}});
-    ['input','output','afilt','drive','atone','rfilt','size','dist','stretch'].forEach(k=>{D[k]=lerp(A[k],Bside[k]);});
+    ['input','output','afilt','drive','atone','rfilt','size','dist','stretch','send_clean','send_amp'].forEach(k=>{D[k]=lerp(A[k],Bside[k]);});
     return {D, otherSlots:O.slots};
   }
 
@@ -564,10 +573,16 @@ function plugin(el,opt={}){
     $('.match .sw').classList.toggle('on',S.match); $('.match').setAttribute('aria-checked',S.match);
     $('.match .mg').textContent=S.match&&L.gain!=null?fmtDb(L.gain):'';
     $('.band .bl').textContent=S.view==='hist'?'Blend, last 8 seconds':'Scope';
-    const fd=$('.feed'), roomOn=slotOn('room');
-    fd.classList.toggle('dis',!roomOn);
-    fd.querySelector('.ft').innerHTML=UI.into+'<span>'+(!roomOn?'The room is off':!slotOn('amp')?'Room hears the clean sound':S.feed?'Room hears the amp and the clean sound':'Room hears the amp')+'</span>';
-    fd.querySelector('.pre').textContent=roomOn&&slotOn('amp')?'pre-fader':'';
+    const rs=$('.rsend'), roomOn=slotOn('room'), ampOn=slotOn('amp');
+    rs.classList.toggle('dis',!roomOn);
+    rs.querySelector('.meta').textContent=roomOn?'pre-fader':'Room is off';
+    $$('.tsend').forEach(ts=>{const k=ts.dataset.k, v=clamp(D[k]), dis=!roomOn||(k==='send_amp'&&!ampOn);
+      ts.classList.toggle('dis',dis);
+      ts.querySelector('.tval small').textContent=fmtPct(v);
+      ts.querySelector('.tfill').style.width=v<=0.001?'0%':`calc(${(v*100).toFixed(2)}% - ${(v*12-6).toFixed(2)}px)`;
+      ts.querySelector('.tcap').style.left=`calc(${(v*100).toFixed(2)}% - ${(v*12).toFixed(2)}px)`;
+      ts.querySelector('.tfad').setAttribute('aria-valuetext',fmtPct(v));
+    });
     $('.pname span').textContent=curName();
     $('.preset').classList.toggle('edited',!!S.dirty[curName()]);
     $('.undo').classList.toggle('off',!canUndo()); $('.redo').classList.toggle('off',!fut.length);
@@ -765,7 +780,6 @@ function plugin(el,opt={}){
       <div class="grp"><b>Window size</b>${segs('size_ui',['75%','100%','125%','150%','200%'],S.size_ui)}<p class="note" style="margin-top:6px">Only the sizes that fit on your screen are offered. On a touch screen, 125% or more is easier to hit.</p></div>
       <div class="grp"><b>Theme</b>${segs('theme',['Light','Dark','Follow the computer'],S.themeMode==='system'?2:S.theme==='light'?0:1)}<p class="note" style="margin-top:6px">A tap on the Noise Meld logo also switches light and dark.</p></div>
       <div class="grp"><b>Style</b>${segs('style',['Screen','Soft'],S.style==='soft'?1:0)}<p class="note" style="margin-top:6px">Screen has hard edges and dark screens where the layers glow. Soft has raised tiles with soft shadows. The layout stays the same.</p></div>
-      <div class="grp"><b>The room hears</b>${segs('feed',['The amp','The amp and the clean sound'],S.feed)}<p class="note" style="margin-top:6px">The room is fed before the Amp bar (pre-fader), so the Amp bar and Amp Mute do not change it.</p></div>
       <div class="grp"><b>Extra outputs</b>${sw('clean','Clean on outputs 3 and 4')}${sw('amp','Amp on outputs 5 and 6')}${sw('room','Room on outputs 7 and 8')}<p class="note">The main mix is always on outputs 1 and 2. Your DAW must show the extra outputs too. Some DAWs, such as Logic and Live, only show the main mix.</p></div>
       <div class="grp"><b>MIDI control</b>${linked.length?linked.map(k=>`<div class="tg rowk"><div><b>${clabel(k)}</b><span>CC ${S.midi[k]}</span></div><button class="link" data-m="${k}">Clear</button></div>`).join('')+`<button class="link" data-m="*">Clear all</button>`:''}
         <p class="note">${linked.length?'':'Nothing is linked yet. '}To link a tile, press and hold it (or right click it), then tap Learn. To link a mix bar, tap its name. Every control is also a plugin parameter, so your DAW can automate and map it.</p></div>
@@ -783,7 +797,7 @@ function plugin(el,opt={}){
     sheet.querySelector('[data-about]').onclick=about;
     sheet.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       const key=g.dataset.g, v=+b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-      if(key==='feed'){mark(); S.feed=v; dirty(); paint();} else if(key==='size_ui') S.size_ui=v;
+      if(key==='size_ui') S.size_ui=v;
       else if(key==='theme'){ S.themeMode=['light','dark','system'][v]; if(v<2) S.theme=S.themeMode; paint(); }
       else if(key==='style'){ S.style=['screen','soft'][v]; paint(); }
     }));
@@ -898,7 +912,29 @@ function plugin(el,opt={}){
     h.addEventListener('contextmenu',e=>{e.preventDefault(); d=null; ctlSheet(k);});
     f.closest('.io').querySelector('.iolab').onclick=()=>ctlSheet(k);
   });
-  $('.feed').onclick=()=>{ if(!slotOn('room')) return; if(!slotOn('amp')){toast('The amp is off, so the room hears the clean sound.'); return;} mark(); S.feed=S.feed?0:1; dirty(); paint();};
+  /* Room send throw faders (Clean and Amp): direct drag for fast throws, Shift for fine steps, double-click resets, right-click or value pill opens sheet. */
+  $$('.tsend').forEach(ts=>{const k=ts.dataset.k, tf=ts.querySelector('.tfad'), tr=ts.querySelector('.ttrack'), bub=tf.querySelector('.bub');
+    let drag=false, lastX=0, lastTap=0, moved=false, hide;
+    const show=()=>{bub.textContent=fmtPct(S[k]); bub.classList.add('show'); clearTimeout(hide); hide=setTimeout(()=>bub.classList.remove('show'),900);};
+    const atX=x=>{const r=tr.getBoundingClientRect(); return clamp((x-r.left-6)/Math.max(1,r.width-12));};
+    holdable(tf,()=>{drag=false; ctlSheet(k);});
+    tf.addEventListener('pointerdown',e=>{if(e.button>0) return; mark(); drag=true; moved=false; tf._held=false; lastX=e.clientX;
+      tf.setPointerCapture(e.pointerId); if(!e.shiftKey){cset(k,atX(e.clientX)); paint();} show();});
+    tf.addEventListener('pointermove',e=>{if(!drag) return; if(!moved&&Math.abs(e.clientX-lastX)>3) moved=true;
+      const r=tr.getBoundingClientRect();
+      if(e.shiftKey) cset(k,S[k]+(e.clientX-lastX)/Math.max(1,r.width-12)*0.25);
+      else cset(k,atX(e.clientX));
+      lastX=e.clientX; paint(); show();});
+    const end=()=>{if(!drag) return; drag=false; if(tf._held) return;
+      if(!moved){const now=Date.now(); if(now-lastTap<320){cset(k,T[k].def); paint(); show(); lastTap=0; return;} lastTap=now;}};
+    tf.addEventListener('pointerup',end); tf.addEventListener('pointercancel',end);
+    tf.addEventListener('contextmenu',e=>{e.preventDefault(); drag=false; ctlSheet(k);});
+    tf.addEventListener('wheel',e=>{e.preventDefault(); mark(); cset(k,S[k]-e.deltaY*0.0012); paint(); show();},{passive:false});
+    tf.addEventListener('keydown',e=>{const st={ArrowRight:.02,ArrowUp:.02,ArrowLeft:-.02,ArrowDown:-.02,PageUp:.1,PageDown:-.1}[e.key];
+      if(st==null&&e.key!=='Home'&&e.key!=='End') return; e.preventDefault(); mark();
+      cset(k,st!=null?S[k]+st:e.key==='Home'?0:1); paint(); show();});
+    ts.querySelector('.tval').onclick=()=>ctlSheet(k);
+  });
   $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; S.themeMode=S.theme; paint();};
   $('.wm').onclick=about;
   $('.band').onclick=()=>{S.view=S.view==='hist'?'scope':'hist'; paint();};
@@ -948,7 +984,7 @@ function plugin(el,opt={}){
   $$('.unit').forEach(u=>{const k=u.dataset.s;
     u.addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; const s=S.slots[k];
       if(b.classList.contains('pwr')){ if(s.state!=='loaded'){picker(k); return;} mark(); s.on=!s.on; dirty(); paint();
-        toast(k==='amp'?(s.on?'The amp is on.':'The amp is off. The room now hears the clean sound.'):(s.on?'The room is on.':'The room is off, so that layer is silent.')); return;}
+        toast(k==='amp'?(s.on?'The amp is on.':'The amp is off.'):(s.on?'The room is on.':'The room is off, so that layer is silent.')); return;}
       if(b.classList.contains('flip')){ mark(); S.flip[k]=!S.flip[k]; dirty(); paint(); return; }
       const a=b.dataset.a;
       if(a==='chg') picker(k);

@@ -19,7 +19,7 @@ namespace splitmix
 //
 //   in -> Input -+-- (wait for the amp and the room) ------------------------------------ Clean
 //                +-- Filter low cut -> Drive -> amp -> Tone -> Cab -> Filter high cut -+- (wait for the room) -- Amp
-//                       room feed: the amp before its bar (+ clean waited for the amp; clean alone if the amp is off)
+//                       room feed: independent pre-fader throws (amp * roomSendAmp + clean * roomSendClean; amp throw is 0 when amp is off)
 //                       -> Distance -> room -> Tone -> Filter ---------------------------- Room
 //   each layer -> Flip -> Width -> Pan -> bar, Mute, Solo -> sum -> Level match -> Output
 //
@@ -142,9 +142,10 @@ private:
         float blindDrive = 0;
         std::array<float, numLayers> pan {}, width {};
         float ampFilter = 0, ampTone = 0, roomSize = 0, roomTone = 0, roomFilter = 0, roomStretch = 0;
+        float roomSendClean = 0, roomSendAmp = 1;
         int cab = 0, ampVoice = 0, roomVoice = 0, swaps = 0, morphBucket = 0;
         Source ampSource = Source::builtIn, roomSource = Source::builtIn;
-        bool cabFileLoaded = false, ampFlip = false, ampStereo = false, roomFlip = false, roomHearsClean = false, ampOn = true, roomOn = true;
+        bool cabFileLoaded = false, ampFlip = false, ampStereo = false, roomFlip = false, ampOn = true, roomOn = true;
         unsigned int soundStamp = 0;
     };
     Unpredicted lastUnpredicted;
@@ -178,7 +179,7 @@ private:
     std::array<juce::SmoothedValue<float>, numLayers> barGain, heardGain, flip, panL, panR, width;
 
     std::vector<float> ampGain, ampUnscale, ampCorrelation, crossUnscale, roomGain, roomUnscale;
-    float roomPower = -1.0f, roomEase = 0.0f;
+    float roomPower = -1.0f, roomAttackEase = 0.0f;
 
     std::array<std::atomic<float>, 2> inputPeak { 0.0f, 0.0f }, outputPeak { 0.0f, 0.0f };
     std::array<std::array<std::atomic<float>, 2>, numLayers> layerPeak {};

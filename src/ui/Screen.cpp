@@ -15,10 +15,23 @@ namespace
 constexpr float messageWidth = 480.0f;
 
 const char* const unitTitles[] { "Amp", "Room" };
-const float unitTop[] { 176.0f, 478.0f };   // the top of the Amp panel and of the Room panel
+const float unitTop[] { 176.0f, 508.0f };   // the top of the Amp panel and of the Room panel
 constexpr float topBandY = 68.0f, topBandHeight = 96.0f;
 constexpr float ioPanelHeight = 656.0f;
-constexpr float panelTop = 176.0f, panelHeight = 548.0f, unitHeight = 246.0f;
+constexpr float panelTop = 176.0f, panelHeight = 548.0f, unitHeight = 216.0f;
+constexpr float sendPanelY = 404.0f, sendPanelHeight = 92.0f;
+
+// One head for every panel (2026-12-05, design/README.md "The head of a panel"): In, A/B Morph,
+// Amp, Room send, Room, Mix and Out. The head is a row 24 tall that starts 9 under the panel's
+// top edge, so the middle of the name is 21 under the edge. The name, or the mark before it,
+// starts 17 from the panel's left edge. A mark takes 8, then 7 to the name. A note follows the
+// name after 8. Keys and values sit at the right, with their middle on the name's middle.
+// The body starts 41 under the top edge (Room send: 36).
+constexpr float headTop = 9.0f, headHeight = 24.0f, headLeft = 17.0f, headMark = 15.0f, bodyTop = 41.0f;
+juce::Rectangle<float> headRow (float panelX, float panelY, float width, bool marked = false)
+{
+    return { panelX + headLeft + (marked ? headMark : 0.0f), panelY + headTop, width, headHeight };
+}
 
 int layerOfUnit (int unit) { return unit == 0 ? ampLayer : roomLayer; }
 }
@@ -182,7 +195,10 @@ Screen::Screen (juce::AudioProcessorValueTreeState& s, Host& h)
       roomFilterTile (*this, id::roomFilter, 44.0f, roomLayer),
       sizeTile (*this, id::roomSize, 44.0f, roomLayer), distanceTile (*this, id::roomDistance, 44.0f, roomLayer),
       stretchTile (*this, id::roomStretch, 44.0f, roomLayer),
-      feedButton (*this), matchButton (*this), bars (*this), sheets (*this)
+      cleanSendFader (*this, id::roomSendClean, cleanLayer),
+      ampSendFader (*this, id::roomSendAmp, ampLayer),
+      cleanSendValue (*this), ampSendValue (*this),
+      matchButton (*this), bars (*this), sheets (*this)
 {
     paramSet.slots = &hostRef.slots();
     setSize (width, height);
@@ -516,9 +532,9 @@ void Screen::build()
         const auto flipped = [this, u] () -> Param& { return u == 0 ? paramSet.ampFlip : paramSet.roomFlip; };
         const auto model = [this, u] () -> Param& { return u == 0 ? paramSet.ampModel : paramSet.roomModel; };
 
-        unit.flip.radius = 16.0f;
+        unit.flip.radius = 14.0f;
         unit.flip.helpKey = "flip_" + what;
-        unit.flip.setSlop (3.0f, 6.0f);
+        unit.flip.setSlop (3.0f, 8.0f);
         unit.flip.setTitle ("Flip the " + what + " sound upside down");
         unit.flip.onPaint = [this, flipped] (juce::Graphics& g, const Button& self)
         {
@@ -549,7 +565,7 @@ void Screen::build()
             }
             on().toggle();
             const bool nowOn = on().on();
-            toast (u == 0 ? (nowOn ? "The amp is on." : "The amp is off. The room now hears the clean sound.")
+            toast (u == 0 ? (nowOn ? "The amp is on." : "The amp is off.")
                           : (nowOn ? "The room is on." : "The room is off, so that layer is silent."));
             tick();
         };
@@ -619,40 +635,42 @@ void Screen::build()
                 addAndMakeVisible (*t);
             }
 
-            // The button between the panels says what the room hears.
-            feedButton.radius = 18.0f;
-            feedButton.helpKey = "feed";
-            feedButton.setSlop (0.0f, 4.0f);
-            feedButton.setTitle ("Choose what the room hears");
-            feedButton.onPaint = [this] (juce::Graphics& g, const Button& self)
+            // Room send panel (phase 5c): two pre-fader throw faders (Clean and Amp) with value pills.
+            addAndMakeVisible (cleanSendFader);
+            addAndMakeVisible (ampSendFader);
+            const auto sendPill = [this] (Button& b, ThrowFader& f, const char* paramId, int sendLayer)
             {
-                const auto b = self.box();
-                const bool roomOn = paramSet.roomOn.on(), ampOn = paramSet.ampOn.on();
-                box::raised (g, shadowCache, pal(), b, self.radius, self.isDown());
-
-                const juce::String text = ! roomOn ? "The room is off"
-                                        : ! ampOn  ? "Room hears the clean sound"
-                                        : paramSet.roomHears.index() == 1 ? "Room hears the amp and the clean sound"
-                                                                          : "Room hears the amp";
-                icons::line (g, { b.getX() + 12.0f, b.getCentreY() - 6.5f, 13.0f, 13.0f }, icons::Line::into, roomOn ? pal().roomLine : pal().dim);
-                drawText (g, fontSet.text (12.0f, 500), roomOn ? pal().ink : pal().dim, text,
-                          { b.getX() + 31.0f, b.getY(), b.getWidth() - 31.0f - 80.0f, b.getHeight() }, juce::Justification::centredLeft, true);
-                if (roomOn && ampOn)
-                    drawText (g, fontSet.text (12.0f), pal().muted, "pre-fader", b.withTrimmedRight (14.0f), juce::Justification::centredRight);
-            };
-            feedButton.onClick = [this]
-            {
-                if (! paramSet.roomOn.on())
-                    return;
-                if (! paramSet.ampOn.on())
+                const auto& info = control (paramId);
+                b.radius = 10.0f;
+                b.helpKey = info.help;
+                b.setTitle (juce::String (info.longLabel) + ": exact steps and MIDI learn");
+                b.onPaint = [this, &f, paramId, sendLayer] (juce::Graphics& g, const Button& self)
                 {
-                    toast ("The amp is off, so the room hears the clean sound.");
-                    return;
-                }
-                paramSet.roomHears.setReal (paramSet.roomHears.index() == 1 ? 0.0f : 1.0f);
-                tick();
+                    const auto& p = self.pal();
+                    const auto pillBox = self.box().removeFromBottom (19.0f);
+                    const auto text = valueText (control (paramId), f.shownReal());
+                    const bool dim = f.isQuiet();
+                    if (p.valueWindows)
+                    {
+                        const auto font = fontSet.text (12.0f, 600);
+                        const auto w = textWidth (font, text) + 18.0f;
+                        const juce::Rectangle<float> line (pillBox.getRight() - w, pillBox.getCentreY() - 7.5f, w, 15.0f);
+                        drawValue (g, p, fontSet, text, line, sendLayer, dim ? ValueTone::dim : ValueTone::normal);
+                    }
+                    else
+                    {
+                        drawText (g, fontSet.text (12.0f, 500), dim ? p.dim : p.muted, text, pillBox.withTrimmedRight (2.0f), juce::Justification::centredRight);
+                    }
+                };
+                b.onClick = [this, &f, paramId]
+                {
+                    if (! f.isQuiet())
+                        openSheet (Sheet::tile, paramId);
+                };
+                addAndMakeVisible (b);
             };
-            addAndMakeVisible (feedButton);
+            sendPill (cleanSendValue, cleanSendFader, id::roomSendClean, cleanLayer);
+            sendPill (ampSendValue, ampSendFader, id::roomSendAmp, ampLayer);
         }
         else
         {
@@ -747,16 +765,16 @@ void Screen::layout()
 
     // A/B Morph panel (above Amp) and Scope/Blend display (above Mix).
     morphValue.place ({ 409.0f, 77.0f, 56.0f, 24.0f });
-    morphA.place ({ 153.0f, 115.0f, 44.0f, 36.0f });
-    morphFader.place ({ 205.0f, 111.0f, 208.0f, 44.0f });
-    morphB.place ({ 421.0f, 115.0f, 44.0f, 36.0f });
+    morphA.place ({ 153.0f, 113.0f, 44.0f, 36.0f });
+    morphFader.place ({ 205.0f, topBandY + bodyTop, 208.0f, 44.0f });
+    morphB.place ({ 421.0f, 113.0f, 44.0f, 36.0f });
     display.place ({ 490.0f, 68.0f, 330.0f, 96.0f });
 
     // Full-height In and Out rails (y = 68..724), measured in design/mockup/built/1-plugin.html.
-    inputFader.place ({ 34.5f, 117.0f, 83.0f, 519.0f });
+    inputFader.place ({ 34.5f, topBandY + bodyTop, 83.0f, 527.0f });
     inMeter.place ({ 36.0f, 691.0f, 80.0f, 21.0f });
     inputName.place ({ 37.0f, 642.0f, 78.0f, 44.0f });
-    outputFader.place ({ 842.5f, 117.0f, 83.0f, 519.0f });
+    outputFader.place ({ 842.5f, topBandY + bodyTop, 83.0f, 527.0f });
     outMeter.place ({ 844.0f, 691.0f, 80.0f, 21.0f });
     outputName.place ({ 845.0f, 642.0f, 78.0f, 44.0f });
 
@@ -764,20 +782,28 @@ void Screen::layout()
     {
         auto& unit = units[(size_t) u];
         const auto y = unitTop[u];
-        unit.flip.place ({ 355.6f, y + 9.0f, 45.4f, 32.0f });
-        unit.power.place ({ 411.0f, y + 10.0f, 54.0f, 30.0f });
+        // Both keys have their middle on the middle of the panel's name (21 under the top edge).
+        unit.flip.place ({ 355.6f, y + 7.0f, 45.4f, 28.0f });
+        unit.power.place ({ 411.0f, y + 6.0f, 54.0f, 30.0f });
     }
     placeUnits();
 
     int i = 0;
     for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
-        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[0] + 117.5f, 68.0f, 68.0f });
+        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[0] + 90.5f, 68.0f, 68.0f });
     i = 0;
     for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &stretchTile })
-        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[1] + 117.5f, 68.0f, 68.0f });
+        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[1] + 90.5f, 68.0f, 68.0f });
 
-    feedButton.place ({ 140.0f, 432.0f, 338.0f, 36.0f });
-    matchButton.place ({ 600.0f, 187.0f, 207.0f, 32.0f });
+    // Room send panel (phase 5c): non-overlapping 44 pt touch zones (value pills y=415..459, throws y=459..503).
+    // A throw's track is 26 tall, as the A/B Morph slider's, at y=463..489.
+    cleanSendFader.place ({ 153.0f, 459.0f, 150.0f, 44.0f });
+    ampSendFader.place ({ 315.0f, 459.0f, 150.0f, 44.0f });
+    cleanSendValue.place ({ 247.0f, 415.0f, 56.0f, 44.0f });
+    ampSendValue.place ({ 409.0f, 415.0f, 56.0f, 44.0f });
+    // Level match: a 32 tall key with its middle on the middle of "Mix" (the mockup's is 24 tall
+    // with 10 of touch above and below; this one is 32 with 6, the same 44).
+    matchButton.place ({ 600.0f, 181.0f, 207.0f, 32.0f });
     bars.layout();
 
     sheets.setBounds (getLocalBounds());
@@ -803,18 +829,18 @@ void Screen::placeUnits()
         unit.open.setVisible (plugin);
         if (builtIn)
         {
-            unit.previous.place ({ 153.0f, y + 47.0f, 44.0f, 44.0f });
-            unit.name.place ({ 203.0f, y + 47.0f, 212.0f, 44.0f });
-            unit.next.place ({ 421.0f, y + 47.0f, 44.0f, 44.0f });
+            unit.previous.place ({ 153.0f, y + bodyTop, 44.0f, 44.0f });
+            unit.name.place ({ 203.0f, y + bodyTop, 212.0f, 44.0f });
+            unit.next.place ({ 421.0f, y + bodyTop, 44.0f, 44.0f });
         }
         else if (plugin)
         {
-            unit.name.place ({ 153.0f, y + 47.0f, 199.1f, 44.0f });
-            unit.open.place ({ 358.1f, y + 47.0f, 106.9f, 44.0f });
+            unit.name.place ({ 153.0f, y + bodyTop, 199.1f, 44.0f });
+            unit.open.place ({ 358.1f, y + bodyTop, 106.9f, 44.0f });
         }
         else
         {
-            unit.name.place ({ 153.0f, y + 47.0f, 312.0f, 44.0f });
+            unit.name.place ({ 153.0f, y + bodyTop, 312.0f, 44.0f });
         }
         unit.name.repaint();
     }
@@ -890,6 +916,7 @@ void Screen::paint (juce::Graphics& g)
     box::panel (g, shadowCache, p, { 24.0f, topBandY, 104.0f, ioPanelHeight }, radius);
     box::panel (g, shadowCache, p, { 140.0f, topBandY, 338.0f, topBandHeight }, radius);
     box::panel (g, shadowCache, p, { 140.0f, unitTop[0], 338.0f, unitHeight }, radius);
+    box::panel (g, shadowCache, p, { 140.0f, sendPanelY, 338.0f, sendPanelHeight }, radius);
     box::panel (g, shadowCache, p, { 140.0f, unitTop[1], 338.0f, unitHeight }, radius);
     if (p.screen())
         box::darkScreen (g, shadowCache, p, mixScreenPalette (p.dark).bg, mixScreenPalette (p.dark).edge, { 490.0f, panelTop, 330.0f, panelHeight }, radius);
@@ -897,30 +924,60 @@ void Screen::paint (juce::Graphics& g)
         box::panel (g, shadowCache, p, { 490.0f, panelTop, 330.0f, panelHeight }, radius);
     box::panel (g, shadowCache, p, { 832.0f, topBandY, 104.0f, ioPanelHeight }, radius);
 
-    // The panel names: Unbounded in capitals (Screen), or quiet text (Soft).
+    // The panel names: Unbounded in capitals (Screen), or plain text (Soft). All in the text color.
     const auto titleFont = p.screen() ? fontSet.title (12.0f) : fontSet.text (14.0f, 500);
     const auto titleText = [&] (const char* name) { return p.screen() ? juce::String (name).toUpperCase() : juce::String (name); };
-    const auto titleColour = p.screen() ? p.ink : p.muted;
-    drawText (g, titleFont, titleColour, titleText ("In"),        { 41.0f, 79.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
-    drawText (g, titleFont, titleColour, titleText ("A/B Morph"), { 155.0f, 77.0f, 160.0f, 24.0f }, juce::Justification::centredLeft);
-    drawText (g, titleFont, titleColour, titleText ("Out"),       { 849.0f, 79.0f, 60.0f, 32.0f }, juce::Justification::centredLeft);
-    drawText (g, titleFont, p.screen() ? mixScreenPalette (p.dark).ink : p.muted, titleText ("Mix"), { 507.0f, 192.0f, 60.0f, 22.0f }, juce::Justification::centredLeft);
+    const auto titleColour = p.ink;
+    // Every panel's name sits in the same place: see headRow at the top of this file.
+    drawText (g, titleFont, titleColour, titleText ("In"),        headRow (24.0f, topBandY, 60.0f), juce::Justification::centredLeft);
+    drawText (g, titleFont, titleColour, titleText ("A/B Morph"), headRow (140.0f, topBandY, 160.0f), juce::Justification::centredLeft);
+    drawText (g, titleFont, titleColour, titleText ("Out"),       headRow (832.0f, topBandY, 60.0f), juce::Justification::centredLeft);
+    drawText (g, titleFont, p.screen() ? mixScreenPalette (p.dark).ink : p.ink, titleText ("Mix"), headRow (490.0f, panelTop, 60.0f), juce::Justification::centredLeft);
 
-    // Each panel's top row: a dot in the panel's color, its name, and what is loaded.
-    const auto unitFont = p.screen() ? fontSet.title (12.0f) : fontSet.text (14.0f, 500);
+    // A head with a mark before its name, and a note after it. It returns where the note starts.
+    const auto markedHead = [&] (float panelY, const juce::String& name, juce::Colour nameColour, const juce::String& note, juce::Colour noteColour, float noteRight)
+    {
+        const auto row = headRow (140.0f, panelY, 160.0f, true);
+        drawText (g, titleFont, nameColour, name, row, juce::Justification::centredLeft);
+        const auto noteLeft = row.getX() + textWidth (titleFont, name) + 8.0f;
+        drawText (g, fontSet.text (12.0f), noteColour, note, { noteLeft, row.getY(), noteRight - noteLeft, row.getHeight() }, juce::Justification::centredLeft, true);
+    };
+
+    // Amp and Room: a dot in the panel's color, the name, and what is loaded.
     for (int u = 0; u < 2; ++u)
     {
         const auto layer = layerOfUnit (u);
-        const auto y = unitTop[u] + 14.0f;
         const bool on = paramSet.panelOn (layer);
+        const auto row = headRow (140.0f, unitTop[u], 8.0f);
 
         g.setColour (on ? p.layer (layer) : p.dim);
-        g.fillEllipse (157.0f, y + 7.0f, 8.0f, 8.0f);
+        g.fillEllipse (row.getX(), row.getCentreY() - 4.0f, 8.0f, 8.0f);
+        markedHead (unitTop[u], titleText (unitTitles[u]), p.ink, unitNote (layer), p.muted, 347.6f);
+    }
 
-        const auto name = titleText (unitTitles[u]);
-        drawText (g, unitFont, p.ink, name, { 172.0f, y, 80.0f, 22.0f }, juce::Justification::centredLeft);
-        const auto noteLeft = 172.0f + textWidth (unitFont, name) + 8.0f;
-        drawText (g, fontSet.text (12.0f), p.muted, unitNote (layer), { noteLeft, y, 347.6f - noteLeft, 22.0f }, juce::Justification::centredLeft, true);
+    // Room send panel (phase 5c): the head (an arrow, the name, and "pre-fader" as its note),
+    // then the Clean and Amp throw labels.
+    {
+        const bool roomOn = paramSet.panelOn (roomLayer);
+        const bool ampOn = paramSet.panelOn (ampLayer);
+        // The arrow is drawn in a 12 box around the 8 wide mark, so it is 2 to the left of it.
+        const auto row = headRow (140.0f, sendPanelY, 8.0f);
+        icons::line (g, { row.getX() - 2.0f, row.getCentreY() - 6.0f, 12.0f, 12.0f }, icons::Line::into, roomOn ? p.roomLine : p.dim);
+        markedHead (sendPanelY, titleText ("Room send"), roomOn ? p.ink : p.dim,
+                    roomOn ? "pre-fader" : "Room is off", roomOn ? p.muted : p.dim, 465.0f);
+
+        // Clean throw label (left)
+        g.setColour (roomOn ? p.clean : p.dim);
+        g.fillEllipse (153.0f, 446.5f, 6.0f, 6.0f);
+        drawText (g, fontSet.text (12.0f, 500), roomOn ? p.ink : p.dim, "Clean",
+                  { 165.0f, 440.0f, 76.0f, 19.0f }, juce::Justification::centredLeft);
+
+        // Amp throw label (right)
+        const bool ampThrowOn = roomOn && ampOn;
+        g.setColour (ampThrowOn ? p.amp : p.dim);
+        g.fillEllipse (315.0f, 446.5f, 6.0f, 6.0f);
+        drawText (g, fontSet.text (12.0f, 500), ampThrowOn ? p.ink : p.dim, "Amp",
+                  { 327.0f, 440.0f, 76.0f, 19.0f }, juce::Justification::centredLeft);
     }
 }
 
@@ -944,7 +1001,7 @@ juce::String Screen::stateSignature() const
     auto& ses = hostRef.session();
     juce::String s;
     s << (int) p.bypass.on() << (int) p.ampOn.on() << (int) p.roomOn.on() << (int) p.ampFlip.on() << (int) p.roomFlip.on()
-      << (int) p.ampStereo.on() << p.ampModel.index() << p.roomModel.index() << p.roomHears.index() << (int) p.levelMatch.on()
+      << (int) p.ampStereo.on() << p.ampModel.index() << p.roomModel.index() << (int) p.levelMatch.on()
       << (int) helpOn << "|" << ses.getSessionChangeCount() << "|" << ses.getHeardSide() << "|" << (int) ses.hasSideB()
       << "|" << (int) ses.canUndo() << (int) ses.canRedo() << "|" << (int) ses.isCurrentPresetEdited();
     return s;
@@ -988,6 +1045,8 @@ void Screen::tick()
         sizeTile.setDisplayReal (morphReal (id::roomSize));
         distanceTile.setDisplayReal (morphReal (id::roomDistance));
         stretchTile.setDisplayReal (morphReal (id::roomStretch, true));
+        cleanSendFader.setDisplayReal (morphReal (id::roomSendClean));
+        ampSendFader.setDisplayReal (morphReal (id::roomSendAmp));
         bars.setDisplayLevels (
             std::array<float, 3> {
                 morphReal (id::cleanLevel) / 100.0f,
@@ -1011,6 +1070,8 @@ void Screen::tick()
         sizeTile.setDisplayReal (std::nullopt);
         distanceTile.setDisplayReal (std::nullopt);
         stretchTile.setDisplayReal (std::nullopt);
+        cleanSendFader.setDisplayReal (std::nullopt);
+        ampSendFader.setDisplayReal (std::nullopt);
         bars.setDisplayLevels (std::nullopt);
     }
 
@@ -1046,6 +1107,20 @@ void Screen::tick()
         t->setQuiet (! paramSet.panelOn (ampLayer));
     for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &stretchTile })
         t->setQuiet (! paramSet.panelOn (roomLayer));
+
+    const bool roomOnNow = paramSet.panelOn (roomLayer);
+    cleanSendFader.setQuiet (! roomOnNow);
+    ampSendFader.setQuiet (! roomOnNow || ! paramSet.panelOn (ampLayer));
+    cleanSendFader.refresh();
+    ampSendFader.refresh();
+    const auto sendText = juce::String (cleanSendFader.shownReal(), 1) + "|" + juce::String (ampSendFader.shownReal(), 1)
+                        + "|" + juce::String ((int) cleanSendFader.isQuiet()) + juce::String ((int) ampSendFader.isQuiet());
+    if (sendText != shownSendText)
+    {
+        shownSendText = sendText;
+        cleanSendValue.repaint();
+        ampSendValue.repaint();
+    }
 
     // The slots (phase 4): what is loaded changes the name rows, the notes and Size.
     auto& slots = hostRef.slots();

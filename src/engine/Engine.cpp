@@ -199,10 +199,11 @@ Engine::Unpredicted::Unpredicted (const SideEngineParams& eff, const EngineParam
     : blindDrive (ampCurveKnown ? 0.0f : eff.driveDb), pan (eff.pan), width (eff.width),
       ampFilter (eff.ampFilter), ampTone (eff.ampTone), roomSize (eff.roomSize), roomTone (eff.roomTone),
       roomFilter (eff.roomFilter), roomStretch (eff.roomStretch),
+      roomSendClean (eff.roomSendClean), roomSendAmp (eff.roomSendAmp),
       cab (eff.cab), ampVoice (eff.ampVoice), roomVoice (eff.roomVoice), swaps (swapCount), morphBucket (mBucket),
       ampSource (eff.ampSource), roomSource (eff.roomSource),
       cabFileLoaded (eff.cabFileLoaded), ampFlip (eff.ampFlip), ampStereo (eff.ampStereo), roomFlip (eff.roomFlip),
-      roomHearsClean (eff.roomHearsClean), ampOn (eff.ampOn), roomOn (eff.roomOn),
+      ampOn (eff.ampOn), roomOn (eff.roomOn),
       soundStamp (full.soundStamp)
 {
 }
@@ -215,10 +216,11 @@ bool Engine::Unpredicted::operator== (const Unpredicted& o) const noexcept
             return false;
     return same (blindDrive, o.blindDrive) && same (ampFilter, o.ampFilter) && same (ampTone, o.ampTone) && same (roomSize, o.roomSize)
         && same (roomTone, o.roomTone) && same (roomFilter, o.roomFilter) && same (roomStretch, o.roomStretch)
+        && same (roomSendClean, o.roomSendClean) && same (roomSendAmp, o.roomSendAmp)
         && cab == o.cab && ampVoice == o.ampVoice && roomVoice == o.roomVoice && swaps == o.swaps && morphBucket == o.morphBucket
         && ampSource == o.ampSource && roomSource == o.roomSource
         && cabFileLoaded == o.cabFileLoaded && ampFlip == o.ampFlip && ampStereo == o.ampStereo && roomFlip == o.roomFlip
-        && roomHearsClean == o.roomHearsClean && ampOn == o.ampOn && roomOn == o.roomOn
+        && ampOn == o.ampOn && roomOn == o.roomOn
         && soundStamp == o.soundStamp;
 }
 
@@ -308,6 +310,8 @@ SideEngineParams Engine::blendParams (const SideEngineParams& a, const SideEngin
     out.roomDistanceMs = lerp (a.roomDistanceMs, b.roomDistanceMs);
     out.roomTone       = lerp (a.roomTone,       b.roomTone);
     out.roomFilter     = lerp (a.roomFilter,     b.roomFilter);
+    out.roomSendClean  = lerp (a.roomSendClean,  b.roomSendClean);
+    out.roomSendAmp    = lerp (a.roomSendAmp,    b.roomSendAmp);
 
     const float logA = std::log2 (juce::jlimit (0.5f, 2.0f, a.roomStretch));
     const float logB = std::log2 (juce::jlimit (0.5f, 2.0f, b.roomStretch));
@@ -428,8 +432,8 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
     setUp (bypassMix, params.bypass ? 1.0f : 0.0f);
     setUp (ampPanel, initEff.ampOn ? 1.0f : 0.0f);
     setUp (roomPanel, initEff.roomOn ? 1.0f : 0.0f);
-    setUp (feedAmp, initEff.ampOn ? 1.0f : 0.0f);
-    setUp (feedClean, (! initEff.ampOn || initEff.roomHearsClean) ? 1.0f : 0.0f);
+    setUp (feedAmp, initEff.ampOn ? initEff.roomSendAmp : 0.0f);
+    setUp (feedClean, initEff.roomSendClean);
 
     const auto bars = barTargets (initEff);
     const auto heard = heardTargets (initEff);
@@ -450,7 +454,7 @@ void Engine::prepare (double sampleRate, int numInputChannels, int numOutputChan
     crossUnscale.assign ((size_t) maxChunk, 1.0f);
     roomGain.assign ((size_t) maxChunk, 1.0f);
     roomUnscale.assign ((size_t) maxChunk, 1.0f);
-    roomEase = 1.0f - std::exp (-1.0f / (0.1f * (float) rate));
+    roomAttackEase = 1.0f - std::exp (-1.0f / (0.03f * (float) rate));
     roomPower = -1.0f;
 
     for (int s = 0; s < 2; ++s)
@@ -834,12 +838,13 @@ void Engine::processChunk (const float* const* in, float* const* out,
         }
     }
 
-    // 4. Room stage(s): hears the aligned amp before its bar, plus clean if asked (or clean alone if amp is off).
+    // 4. Room stage(s): hears the aligned amp and clean signals via independent pre-fader throws.
+    //    When the amp is off, the amp throw goes to 0 and the clean throw stays wherever set.
     roomPanel.setTargetValue (eff.roomOn ? 1.0f : 0.0f);
     const bool roomRunning = eff.roomOn || roomPanel.getCurrentValue() > 0.0f;
     roomPanel.skip (n);
-    feedAmp.setTargetValue (eff.ampOn ? 1.0f : 0.0f);
-    feedClean.setTargetValue ((! eff.ampOn || eff.roomHearsClean) ? 1.0f : 0.0f);
+    feedAmp.setTargetValue (eff.ampOn ? eff.roomSendAmp : 0.0f);
+    feedClean.setTargetValue (eff.roomSendClean);
 
     if (! roomDual)
     {
@@ -1006,6 +1011,10 @@ void Engine::processChunk (const float* const* in, float* const* out,
             ampCurveKnown = ! amp[(size_t) activeSingleAmp].activeCurve().isEmpty();
 
         driveDb.setTargetValue (eff.driveDb);
+        const float sa = eff.ampOn ? eff.roomSendAmp : 0.0f;
+        const float sc = eff.roomSendClean;
+        const float tailSec = juce::jlimit (0.15f, 1.5f, getRoomTailSeconds() * 0.35f);
+        const float roomReleaseEase = 1.0f - std::exp (-1.0f / (tailSec * (float) rate));
         for (int i = 0; i < n; ++i)
         {
             driveWait.push (0, driveDb.getNextValue());
@@ -1043,9 +1052,10 @@ void Engine::processChunk (const float* const* in, float* const* out,
             ampCorrelation[(size_t) i] = rho;
             crossUnscale[(size_t) i] = 1.0f / rho;
 
-            const auto target = ! eff.ampOn ? 1.0f : eff.roomHearsClean ? 0.5f * (g * g + 1.0f) : g * g;
-            roomPower = roomPower < 0.0f ? target : roomPower + roomEase * (target - roomPower);
-            const auto rg = std::sqrt (juce::jmax (roomPower, 1.0e-8f));
+            const float target = juce::jmax (sa * sa * g * g + sc * sc, 0.01f);
+            const float ease = target > roomPower ? roomAttackEase : roomReleaseEase;
+            roomPower = roomPower < 0.0f ? target : roomPower + ease * (target - roomPower);
+            const auto rg = std::sqrt (juce::jmax (roomPower, 1.0e-4f));
             roomGain[(size_t) i] = rg;
             roomUnscale[(size_t) i] = 1.0f / rg;
         }

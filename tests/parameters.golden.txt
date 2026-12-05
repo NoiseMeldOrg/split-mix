@@ -51,3 +51,5 @@
 50 | room_filter | v2 | Room filter | label '' | range -100.000 to 100.000 | steps 2147483647 | default 0.000 (Off) | at 0, 0.25, 0.5, 1: High cut 1.0 kHz; High cut 4.8 kHz; Off; Low cut 500 Hz
 51 | room_stretch | v3 | Room stretch | label '%' | range 50.000 to 200.000 | steps 2147483647 | default 100.000 (100%) | at 0, 0.25, 0.5, 1: 50%; 71%; 100%; 200%
 52 | ab_morph | v4 | A/B morph | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+53 | room_send_clean | v5 | Room send clean | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 0.000 (0%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%
+54 | room_send_amp | v5 | Room send amp | label '%' | range 0.000 to 100.000 | steps 2147483647 | default 100.000 (100%) | at 0, 0.25, 0.5, 1: 0%; 25%; 50%; 100%

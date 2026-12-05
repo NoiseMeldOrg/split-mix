@@ -91,11 +91,22 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
    68 header + 656 columns + 12 at the bottom = 736. Columns never change width. */
 .grid{ display:grid; grid-template-columns:104px 338px 330px 104px; gap:12px; padding:0 24px 12px; height:656px; }
 .col-mid{ display:grid; grid-template-rows:96px minmax(0,1fr); gap:12px; min-height:0; min-width:0; }
-.panel{ border-radius:22px; border:1px solid var(--line); padding:10px 12px 12px; position:relative; min-height:0; min-width:0;
+.panel{ border-radius:22px; border:1px solid var(--line); padding:8px 12px 12px; position:relative; min-height:0; min-width:0;
   box-shadow:inset 2px 2px 6px var(--ilo), inset -2px -2px 6px var(--ihi); }
-.panel h3{ margin:0 0 8px 4px; font-size:14px; font-weight:500; color:var(--muted); line-height:22px; }
-.ph{ display:flex; justify-content:space-between; align-items:center; height:32px; margin:0 0 6px 0; }
-.ph h3{ margin:0 0 0 4px; }
+/* One head for every panel (Michael, 2026-12-05: "let's be consistent"). In, A/B Morph, Amp, Room send, Room, Mix
+   and Out all use it. The display is not a panel and keeps its own small label.
+   - The head is a row 24 tall. It starts 8 under the panel's top edge, so the middle of the name is 21 under the
+     edge (with the 1 point edge line).
+   - The name starts 17 from the panel's left edge. A mark before the name (a dot or an arrow) takes 8, then 7.
+   - A note (what is loaded, "pre-fader") follows the name after 8, in 12 point gray.
+   - Keys and values sit at the right, 13 from the panel's right edge, with their middle on the name's middle.
+   - The body starts 8 under the head: 41 under the panel's top edge. (Room send: 3, so its value windows fit.)
+   - Every name has the text color, in both styles. (In Soft, four names were gray and three were not.) */
+.ph{ display:flex; align-items:center; height:24px; margin:0 0 8px 0; flex:none; min-width:0; }
+.panel h3{ display:flex; align-items:center; gap:7px; flex:none; margin:0 0 0 4px; font-size:14px; font-weight:500; color:var(--ink); line-height:24px; white-space:nowrap; }
+.ph h3 .dot{ width:8px; height:8px; border-radius:50%; display:block; flex:none; }
+.ph h3 svg{ width:12px; height:12px; margin:0 -2px; flex:none; }
+.ph .meta{ flex:1; min-width:0; margin:0 8px; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* Raised tile */
 .tile{ background:var(--tile); border-radius:20px; position:relative; touch-action:none;
@@ -122,7 +133,7 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
    The meter fills the track. The fader is a handle across it. Under the handle the track is filled and the meter is
    brighter, as on every bar. A tap on the bar clears its clip light. */
 .io{ display:flex; flex-direction:column; align-items:center; }
-.io h3{ align-self:flex-start; line-height:32px; margin-bottom:6px; }
+.io .ph{ align-self:stretch; }
 .iorow{ flex:1; min-height:0; width:100%; display:flex; justify-content:center; }
 .fad{ display:flex; flex-direction:column; width:83px; flex:none; }
 .ft{ flex:1; width:83px; border-radius:20px; position:relative; }
@@ -166,14 +177,12 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .io .read{ text-align:center; margin-top:6px; white-space:nowrap; padding:2px 9px; line-height:15px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .io.clipd .read{ color:var(--red); font-weight:600; }
 
-/* The Amp and Room panels: what is loaded, and three controls each */
-.rigcol{ display:grid; grid-template-rows:minmax(0,1fr) auto minmax(0,1fr); gap:10px; min-height:0; min-width:0; }
-.unit{ display:flex; flex-direction:column; padding:8px 12px 12px; }
-.unit h3{ display:flex; align-items:center; gap:7px; color:var(--ink); flex:none; }
-.unit h3 .dot{ width:8px; height:8px; border-radius:50%; display:block; background:var(--amp); }
+/* The Amp and Room panels: what is loaded, and four controls each */
+.rigcol{ display:grid; grid-template-rows:minmax(0,1fr) 92px minmax(0,1fr); gap:12px; min-height:0; min-width:0; }
+.unit{ display:flex; flex-direction:column; padding:8px 12px 9px; }
+.unit h3 .dot{ background:var(--amp); }
 .unit.room h3 .dot{ background:var(--room-line); }
 .unit.quiet h3 .dot{ background:var(--dimc); }
-.unit .meta{ flex:1; min-width:0; margin:0 8px; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sel{ display:flex; align-items:center; gap:6px; height:44px; min-width:0; }
 .sel .step{ flex:none; width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--muted); }
 .sel .step svg{ width:14px; height:14px; pointer-events:none; }
@@ -185,8 +194,8 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .unit .ctl .tile{ width:68px; height:68px; border-radius:17px; }
 .unit .ctl .tile .ic svg{ width:44px; height:44px; }
 /* Flip turns a layer's sound upside down */
-.flip{ flex:none; height:32px; padding:0 13px!important; border-radius:16px; margin-right:10px; font-size:12px!important; font-weight:500!important; color:var(--muted)!important; }
-.flip::before{ content:''; position:absolute; inset:-6px -3px; }
+.flip{ flex:none; height:28px; padding:0 13px!important; border-radius:14px; margin-right:10px; font-size:12px!important; font-weight:500!important; color:var(--muted)!important; }
+.flip::before{ content:''; position:absolute; inset:-8px -3px; }
 .flip.on{ background:var(--ink)!important; color:var(--bg)!important; box-shadow:none; }
 .unit.quiet .uname span{ color:var(--muted); }
 .unit.empty .uname span{ color:var(--muted); font-weight:400; }
@@ -200,21 +209,44 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .unit .pwr.on i{ background:var(--amp); }
 .unit.room .pwr.on i{ background:var(--room-line); }
 
-/* The button between the panels says what the room hears */
-.feed{ display:flex; align-items:center; justify-content:space-between; gap:8px; height:36px; padding:0 14px 0 12px!important; border-radius:18px; font-size:12px!important; }
-.feed::before{ content:''; position:absolute; inset:-4px 0; }
-.feed .ft{ display:flex; align-items:center; gap:6px; white-space:nowrap; font-weight:500; min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.feed .ft svg{ width:13px; height:13px; color:var(--room-line); flex:none; }
-.feed .pre{ color:var(--muted); white-space:nowrap; }
-.feed.dis{ color:var(--dimc); }
-.feed.dis .ft svg, .feed.dis .pre{ color:var(--dimc); }
+/* Room send panel (phase 5c): sits between Amp and Room (338 x 92), with independent pre-fader Clean and Amp throws.
+   Its head is the head of every panel. "pre-fader" is its note, after the name.
+   A throw is drawn like the A/B Morph slider (Michael, 2026-12-05): a track 26 tall and a handle 12 by 26. */
+.rsend{ box-sizing:border-box; height:92px; padding:8px 12px 6px; display:flex; flex-direction:column; }
+.rsend .ph{ margin-bottom:3px; }
+.rsend h3 svg{ color:var(--room-line); }
+.rsend-bars{ display:grid; grid-template-columns:1fr 1fr; gap:12px; height:49px; }
+.tsend{ display:flex; flex-direction:column; justify-content:space-between; min-width:0; position:relative; }
+.tsend-top{ display:flex; align-items:center; justify-content:space-between; height:19px; gap:6px; }
+.tsend-lbl{ display:flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:var(--ink); line-height:1; }
+.tsend-lbl .dot{ width:6px; height:6px; border-radius:50%; flex:none; background:var(--clean); }
+.tsend[data-k="send_amp"] .tsend-lbl .dot{ background:var(--amp); }
+.tval{ flex:none; height:19px; border-radius:10px; display:flex; align-items:center; justify-content:center; }
+.tval::before{ content:''; position:absolute; inset:-25px -8px 0; }
+.tval small{ display:block; font-size:12px; font-weight:500; color:var(--muted); padding:2px 8px; line-height:15px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tfad{ position:relative; width:100%; height:26px; display:flex; align-items:center; cursor:ew-resize; touch-action:none; }
+.tfad::before{ content:''; position:absolute; inset:-4px 0 -14px; }
+.ttrack{ position:relative; width:100%; height:26px; border-radius:13px; overflow:hidden;
+  box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
+.tfill{ position:absolute; left:0; top:0; bottom:0; background:var(--clean-m); }
+.tsend[data-k="send_amp"] .tfill{ background:var(--amp-m); }
+.tcap{ position:absolute; top:0; width:12px; height:26px; border-radius:6px; background:var(--ink); z-index:3; pointer-events:none; box-shadow:0 2px 0 rgba(0,0,0,.3); }
+.tcap::after{ content:''; position:absolute; top:26%; bottom:26%; left:5.5px; width:1px; background:var(--bg); opacity:.8; }
+.tfad .bub{ top:-26px; }
+.rsend.dis h3, .rsend.dis h3 svg, .rsend.dis .ph .meta{ color:var(--dimc); }
+.rsend.dis .tsend, .tsend.dis{ pointer-events:none; }
+.rsend.dis .tsend-lbl, .tsend.dis .tsend-lbl{ color:var(--dimc); }
+.rsend.dis .tsend-lbl .dot, .tsend.dis .tsend-lbl .dot{ background:var(--dimc); }
+.rsend.dis .tfill, .tsend.dis .tfill{ background:var(--mute-fill); }
+.rsend.dis .tcap, .tsend.dis .tcap{ background:var(--dimc); }
+.rsend.dis .tval small, .tsend.dis .tval small{ color:var(--dimc); }
 
 /* Mix bars */
 .mix{ display:flex; flex-direction:column; }
-.match{ display:flex; align-items:center; gap:9px; height:32px; font-weight:500!important; }
-.match::before{ content:''; position:absolute; inset:-6px 0; }
+.match{ display:flex; align-items:center; gap:9px; height:24px; margin-left:auto; font-weight:500!important; }
+.match::before{ content:''; position:absolute; inset:-10px 0; }
 .match .mg{ font-size:12px; font-weight:400; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.bars{ flex:1; min-height:0; display:flex; justify-content:space-around; align-items:stretch; padding:4px 2px 0; }
+.bars{ flex:1; min-height:0; display:flex; justify-content:space-around; align-items:stretch; padding:0 2px; }
 .barc{ display:flex; flex-direction:column; align-items:center; gap:4px; width:98px; }
 .bt{ flex:1; width:92px; border-radius:24px; position:relative; }
 .bt .track{ position:absolute; left:10px; right:10px; top:74px; bottom:10px; border-radius:16px; overflow:hidden;
@@ -326,10 +358,8 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .band .bl{ position:absolute; left:14px; top:8px; font-size:12px; color:var(--scr-label); pointer-events:none; }
 
 /* A/B Morph panel (phase 5b): sits at the top of the Amp/Room column (338 x 96). */
-.abm{ box-sizing:border-box; height:96px; padding:8px 12px; display:flex; flex-direction:column; justify-content:space-between; }
-.abm-head{ display:flex; align-items:center; justify-content:space-between; height:24px; }
-.abm-head h3{ margin:0 0 0 2px; line-height:24px; }
-.mval{ flex:none; height:24px; border-radius:10px; display:flex; align-items:center; justify-content:center; }
+.abm{ box-sizing:border-box; height:96px; padding:8px 12px 10px; display:flex; flex-direction:column; }
+.mval{ flex:none; height:24px; margin-left:auto; border-radius:10px; display:flex; align-items:center; justify-content:center; }
 .mval::before{ content:''; position:absolute; inset:-10px -8px; }
 .mval small{ display:block; font-size:12px; font-weight:500; color:var(--muted); padding:2px 9px; line-height:15px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .abm-body{ display:flex; align-items:center; gap:8px; height:44px; }
@@ -359,10 +389,11 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .st-screen .raised, .st-screen .tile, .st-screen .rowp.sel, .st-screen .seg button.on{
   background:var(--tile)!important; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge), 0 2px 0 var(--lip); }
 .st-screen .raised:active, .st-screen .ctl .tile.press{ box-shadow:inset 0 0 0 1px var(--edge); transform:translateY(2px); }
-.st-screen .inset, .st-screen .ft .track, .st-screen .mtrack, .st-screen .sw, .st-screen .clip{ background:var(--well); box-shadow:inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge); }
+.st-screen .inset, .st-screen .ft .track, .st-screen .mtrack, .st-screen .ttrack, .st-screen .sw, .st-screen .clip{ background:var(--well); box-shadow:inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge); }
 .st-screen .clipd .clip{ background:var(--lamp); box-shadow:0 0 9px var(--lamp); }
 .st-screen .panel{ background:var(--panel); border-color:transparent; border-radius:18px; box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
 .st-screen .panel h3{ font-family:'Unbounded','Outfit',system-ui,sans-serif; font-weight:400; font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink); }
+.st-screen .rsend.dis h3{ color:var(--dimc); }
 .st-screen .sw i{ box-shadow:inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px var(--edge); }
 .st-screen .sw.on i{ box-shadow:0 0 8px var(--amp); }
 .st-screen .match .sw.on i, .st-screen .sheet .sw.on i{ box-shadow:0 0 8px var(--ink); }   /* a lit knob glows in its own color */
@@ -386,26 +417,28 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .st-screen .ft .lit, .st-screen .bt .lit{ -webkit-mask-image:repeating-linear-gradient(to top, #000 0, #000 5px, transparent 5px, transparent 7px);
   mask-image:repeating-linear-gradient(to top, #000 0, #000 5px, transparent 5px, transparent 7px); }
 /* Values in small dark windows, in the layer's color */
-.st-screen .ctl .lab small, .st-screen .barc .lab small, .st-screen .iolab small, .st-screen .io .read, .st-screen .mval small{
+.st-screen .ctl .lab small, .st-screen .barc .lab small, .st-screen .iolab small, .st-screen .io .read, .st-screen .mval small, .st-screen .tval small{
   display:block; width:fit-content; margin:4px auto 0; padding:2px 9px; border-radius:10px;
   background:#0A0B0E; color:#E7E8ED; font-weight:600; box-shadow:inset 0 1px 0 #000; }
-.st-screen .mval small{ margin:0; }
+.st-screen .mval small, .st-screen .tval small{ margin:0; }
 .st-screen .io .read{ margin-top:6px; }
 /* In the light theme the value windows are charcoal, like the screens (Michael, 2026-12-02: near-black was too much).
    On the Mix panel's charcoal screen they are a little darker, so they still show. */
-.st-screen.th-light .ctl .lab small, .st-screen.th-light .iolab small, .st-screen.th-light .io .read, .st-screen.th-light .mval small{ background:#2B2E36; box-shadow:inset 0 1px 0 #1B1D22; }
+.st-screen.th-light .ctl .lab small, .st-screen.th-light .iolab small, .st-screen.th-light .io .read, .st-screen.th-light .mval small, .st-screen.th-light .tval small{ background:#2B2E36; box-shadow:inset 0 1px 0 #1B1D22; }
 .st-screen.th-light .barc .lab small{ background:#20232A; box-shadow:inset 0 1px 0 #1B1D22; }
 .st-screen.th-light .ctl.dis .lab small, .st-screen.th-light .unit.quiet .ctl .lab small{ color:#62656F; }
-.st-screen .unit.amp .ctl .lab small{ color:#EF7A4C; }
+.st-screen .unit.amp .ctl .lab small, .st-screen .tsend[data-k="send_amp"] .tval small{ color:#EF7A4C; }
 .st-screen .unit.room .ctl .lab small{ color:#6F92F5; }
-.st-screen .in .iolab small, .st-screen .in .read, .st-screen .barc[data-k="clean"] .lab small{ color:#2CCB98; }
+.st-screen .in .iolab small, .st-screen .in .read, .st-screen .barc[data-k="clean"] .lab small, .st-screen .tsend[data-k="send_clean"] .tval small{ color:#2CCB98; }
 .st-screen .barc[data-k="amp"] .lab small{ color:#EF7A4C; }
 .st-screen .barc[data-k="room"] .lab small{ color:#6F92F5; }
-.st-screen .ctl.dis .lab small, .st-screen .unit.quiet .ctl .lab small{ color:#4B4D56; }
+.st-screen .ctl.dis .lab small, .st-screen .unit.quiet .ctl .lab small,
+.st-screen .rsend.dis .tsend[data-k] .tval small, .st-screen .tsend.dis[data-k] .tval small{ color:#4B4D56; }
+.st-screen.th-light .rsend.dis .tsend[data-k] .tval small, .st-screen.th-light .tsend.dis[data-k] .tval small{ color:#62656F; }
 .st-screen .barc.muted .lab small, .st-screen .barc.poff .lab small{ color:#8A8D98; }
 .st-screen .io.clipd .read{ color:#FF7A7F; }
 .st-screen .ft{ border-radius:16px; }
-.st-screen .ft .track, .st-screen .mtrack{ border-radius:8px; }
+.st-screen .ft .track, .st-screen .mtrack, .st-screen .ttrack{ border-radius:8px; }
 .st-screen .band{ border-radius:18px; }
 .st-screen.th-light{ --scr-bg:#2B2E36; --scr-grid:#353842; }
 .st-screen.th-light .band{ box-shadow:inset 0 2px 0 #1B1D22, inset 0 0 0 1px #1B1D22, 0 1px 0 #F7F8FA; }
@@ -414,7 +447,7 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 
 /* A crop of one sheet, or one panel alone, for the design pages */
 .pl.demo{ width:auto; height:auto; border-radius:18px; padding:12px; }
-.pl.demo .unit{ height:214px; }
+.pl.demo .unit{ height:216px; }
 .crop{ position:relative; overflow:hidden; border-radius:24px; }
 
 /* Stage scaling */
@@ -622,6 +655,8 @@ const T={
   rtone:{label:'Tone',aria:'Room tone',icon:v=>IC.tilt(v,'var(--room-line)'),text:toneText,def:.5,fine:.01},
   stretch:{label:'Stretch',aria:'Room stretch',icon:v=>IC.stretch(v,'var(--room-line)'),text:stretchText,def:.5,fine:.01},
   rfilt:{label:'Filter',name:filtName,aria:'Room filter',icon:v=>IC.filt(v,'var(--room-line)'),text:filtText,def:.5,fine:.01},
+  send_clean:{label:'Clean',aria:'Room send clean',icon:()=>'',text:fmtPct,def:0,fine:.01},
+  send_amp:{label:'Amp',aria:'Room send amp',icon:()=>'',text:fmtPct,def:1,fine:.01},
   abm:{label:'A/B morph',aria:'A/B morph',icon:()=>'',text:v=>v<=0.004?'A':v>=0.996?'B':Math.round(v*100)+'%',def:0,fine:.01}
 };
 const DEF={clean:.7,amp:.6,room:.35};
@@ -644,7 +679,7 @@ const H={
   output:'Output is the last volume, after Level match. Drag the handle up or down: it moves with your finger and never jumps. The glow is the level going out: green is fine, yellow is loud, red is too hot. The line holds the loudest moment, and the number under the name shows it. The light stays red after a clip: tap the bar to clear it.',
   lab_io:'Tap for exact steps, a reset and MIDI learn.',
   band:'The display. Scope shows the wave of each layer and, in white, the sound going out. Blend shows the last 8 seconds, split into the three layers. Tap to switch.',
-  pwr_amp:'Turns the amp off or on. With the amp off, the room hears the clean sound.',
+  pwr_amp:'Turns the amp off or on. With the amp off, the Amp throw dims and only the Clean throw feeds the room.',
   pwr_room:'Turns the room off or on.',
   flip_amp:'Flip turns the amp sound upside down. Try it when the blend with Clean sounds thin or hollow.',
   flip_room:'Flip turns the room sound upside down. Try it when the blend sounds thin or hollow.',
@@ -661,7 +696,8 @@ const H={
   rtone:'Tone makes the room layer darker or brighter.',
   stretch:'Stretch plays the room recording slower or faster, from 50% to 200%. Slower makes it bigger and darker; faster makes it smaller and brighter.',
   rfilt:'Filter. Turn it up to cut the lows of the room, or down to cut its highs. The middle is off.',
-  feed:'What the room hears. It hears the amp before the Amp bar (pre-fader). Tap to add the clean sound.',
+  send_clean:'How much of the clean sound feeds the room, before the Clean bar (pre-fader). Drag or tap to throw into the room. Double-click resets to 0%. Tap the value or right click for exact steps and MIDI learn.',
+  send_amp:'How much of the amp sound feeds the room, before the Amp bar (pre-fader). Drag or tap to throw into the room. Double-click resets to 100%. Tap the value or right click for exact steps and MIDI learn.',
   match:'Level match keeps the mix as loud as the input while you move the bars, the amp and the room. The number shows what it adds. Switch it off, and Output takes over that gain, so the level does not jump. Switch it on, and Output gives it back.',
   bar_clean:'How much clean synth is in the mix. The handle is the level you set. The glow is how loud this layer is in the mix right now: it is brighter under the handle, and a line holds the loudest moment. Touch to set. Slide sideways across the bars to set all three.',
   bar_amp:'How much amp is in the mix. The handle is the level you set. The glow is how loud this layer is in the mix right now: it is brighter under the handle, and a line holds the loudest moment. Touch to set. Slide sideways across the bars to set all three.',
@@ -679,7 +715,7 @@ function initState(){
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',abm:0,otherSlots:null,chIn:2,chOut:2,
     slots:{amp:builtin('amp',0),room:builtin('room',0)},ampStereo:false,cabFile:null,cabFromFile:false,cabKeep:null,
     presets:FACTORY.map(p=>({name:p[0],own:p[1]})),preset:0,dirty:{},
-    outs:{clean:false,amp:false,room:false},feed:0,size_ui:1,style:'screen',view:'scope',
+    outs:{clean:false,amp:false,room:false},size_ui:1,style:'screen',view:'scope',
     midi:{},learn:null,learnHint:false,links:{amp:Array(8).fill(null),room:Array(8).fill(null)},linking:null,
     folders:[],renaming:null,
     scan:false,q:''};
@@ -687,7 +723,7 @@ function initState(){
   return S;
 }
 /* The sound settings. Undo, redo, and A and B work on these. */
-const SOUND=['lv','pan','wid','mute','solo','flip','match','feed','ampStereo','slots','cabFile','cabFromFile','cabKeep'].concat(Object.keys(T));
+const SOUND=['lv','pan','wid','mute','solo','flip','match','ampStereo','slots','cabFile','cabFromFile','cabKeep'].concat(Object.keys(T));
 
 const tileText=(k,S)=>k==='cab'&&S.cabFromFile?'File':T[k].text(S[k]);
 const ctlTpl=(k,live)=>`<div class="ctl" data-k="${k}"><div class="tile" data-help="${k}" tabindex="${live?0:-1}" role="slider" aria-label="${T[k].aria||T[k].label}"><div class="ic"></div><div class="bub"></div></div><div class="lab"><span class="ln">${T[k].label}</span><small></small></div></div>`;
@@ -747,7 +783,7 @@ function tickSound(S,st,t,dt){
   const inG=Math.pow(10,inDb(S.input)/20), drG=Math.pow(10,inDb(S.drive)/20), outG=Math.pow(10,outDbOf(S.output)/20);
   const e=0.42*env(t)*inG;
   const ea=on('amp')?0.5*Math.tanh(3*e*drG)*(1-fCut(S.afilt)):0;
-  const src=on('amp')?ea+(S.feed?e:0):e;
+  const src=(on('amp')?ea*S.send_amp:0)+e*S.send_clean;
   const tgt=on('room')?0.8*src*(1-fCut(S.rfilt)):0, rel=0.25+1.6*S.size;
   st.er+=(tgt-st.er)*Math.min(1,dt/(tgt>st.er?0.03:rel));
   st.k=2+8*clamp(S.drive*1.2);
@@ -881,24 +917,30 @@ function plugin(el,opt={}){
     </div>
   </header>
   <main class="grid">
-    <section class="panel io in"><h3>In</h3><div class="iorow">${fader('input',S.chIn)}</div>${ioLab('input')}<div class="read" data-help="input"></div></section>
+    <section class="panel io in"><div class="ph"><h3>In</h3></div><div class="iorow">${fader('input',S.chIn)}</div>${ioLab('input')}<div class="read" data-help="input"></div></section>
     <div class="col-mid">
       <section class="panel abm" aria-label="A/B Morph">
-        <div class="abm-head"><h3>A/B Morph</h3><button class="mval" data-help="abm" aria-label="A/B morph: exact steps and MIDI learn"><small></small></button></div>
+        <div class="ph"><h3>A/B Morph</h3><button class="mval" data-help="abm" aria-label="A/B morph: exact steps and MIDI learn"><small></small></button></div>
         <div class="abm-body">
           <button class="abb raised" data-ab="A" data-help="ab" aria-label="Select A">A</button>
           <div class="mfad" data-help="abm" tabindex="${live?0:-1}" role="slider" aria-label="A/B morph"><div class="mtrack"><div class="mfill"></div><i class="mmid"></i></div><i class="mcap"></i><div class="bub"></div></div>
           <button class="abb raised" data-ab="B" data-help="ab" aria-label="Select B">B</button>
         </div>
       </section>
-      <div class="rigcol">${unitTpl('amp',live)}<button class="feed raised" data-help="feed" aria-label="Choose what the room hears"><span class="ft"></span><span class="pre"></span></button>${unitTpl('room',live)}</div>
+      <div class="rigcol">${unitTpl('amp',live)}<section class="panel rsend" aria-label="Room send">
+        <div class="ph"><h3>${UI.into}Room send</h3><span class="meta">pre-fader</span></div>
+        <div class="rsend-bars">
+          <div class="tsend" data-k="send_clean"><div class="tsend-top"><span class="tsend-lbl"><i class="dot"></i>Clean</span><button class="tval" data-help="send_clean" aria-label="Room send clean: exact steps and MIDI learn"><small></small></button></div><div class="tfad" data-help="send_clean" tabindex="${live?0:-1}" role="slider" aria-label="Room send clean"><div class="ttrack"><div class="tfill"></div></div><i class="tcap"></i><div class="bub"></div></div></div>
+          <div class="tsend" data-k="send_amp"><div class="tsend-top"><span class="tsend-lbl"><i class="dot"></i>Amp</span><button class="tval" data-help="send_amp" aria-label="Room send amp: exact steps and MIDI learn"><small></small></button></div><div class="tfad" data-help="send_amp" tabindex="${live?0:-1}" role="slider" aria-label="Room send amp"><div class="ttrack"><div class="tfill"></div></div><i class="tcap"></i><div class="bub"></div></div></div>
+        </div>
+      </section>${unitTpl('room',live)}</div>
     </div>
     <div class="col-mid">
       <div class="band" data-help="band" role="button" aria-label="The display. Tap to switch between the scope and the blend."><canvas></canvas><span class="bl"></span></div>
       <section class="panel mix"><div class="ph"><h3>Mix</h3><button class="match" role="switch" data-help="match"><span class="mg"></span><span>Level match</span><span class="sw"><i></i></span></button></div>
         <div class="bars" role="group" aria-label="Mix bars">${KEYS.map(bar).join('')}</div></section>
     </div>
-    <section class="panel io out"><h3>Out</h3><div class="iorow">${fader('output',S.chOut)}</div>${ioLab('output')}<div class="read" data-help="output"></div></section>
+    <section class="panel io out"><div class="ph"><h3>Out</h3></div><div class="iorow">${fader('output',S.chOut)}</div>${ioLab('output')}<div class="read" data-help="output"></div></section>
   </main>
   <div class="sheet-wrap"><div class="sheet"></div></div>
   <div class="toast" role="status"></div>
@@ -936,7 +978,7 @@ function plugin(el,opt={}){
     const A=S.ab==='A'?S:O, Bside=S.ab==='B'?S:O;
     const lerp=(a,b)=>a+(b-a)*m;
     const D=Object.assign({},S,{lv:{clean:lerp(A.lv.clean,Bside.lv.clean),amp:lerp(A.lv.amp,Bside.lv.amp),room:lerp(A.lv.room,Bside.lv.room)}});
-    ['input','output','afilt','drive','atone','rfilt','size','dist','stretch'].forEach(k=>{D[k]=lerp(A[k],Bside[k]);});
+    ['input','output','afilt','drive','atone','rfilt','size','dist','stretch','send_clean','send_amp'].forEach(k=>{D[k]=lerp(A[k],Bside[k]);});
     return {D, otherSlots:O.slots};
   }
 
@@ -1002,10 +1044,16 @@ function plugin(el,opt={}){
     $('.match .sw').classList.toggle('on',S.match); $('.match').setAttribute('aria-checked',S.match);
     $('.match .mg').textContent=S.match&&L.gain!=null?fmtDb(L.gain):'';
     $('.band .bl').textContent=S.view==='hist'?'Blend, last 8 seconds':'Scope';
-    const fd=$('.feed'), roomOn=slotOn('room');
-    fd.classList.toggle('dis',!roomOn);
-    fd.querySelector('.ft').innerHTML=UI.into+'<span>'+(!roomOn?'The room is off':!slotOn('amp')?'Room hears the clean sound':S.feed?'Room hears the amp and the clean sound':'Room hears the amp')+'</span>';
-    fd.querySelector('.pre').textContent=roomOn&&slotOn('amp')?'pre-fader':'';
+    const rs=$('.rsend'), roomOn=slotOn('room'), ampOn=slotOn('amp');
+    rs.classList.toggle('dis',!roomOn);
+    rs.querySelector('.meta').textContent=roomOn?'pre-fader':'Room is off';
+    $$('.tsend').forEach(ts=>{const k=ts.dataset.k, v=clamp(D[k]), dis=!roomOn||(k==='send_amp'&&!ampOn);
+      ts.classList.toggle('dis',dis);
+      ts.querySelector('.tval small').textContent=fmtPct(v);
+      ts.querySelector('.tfill').style.width=v<=0.001?'0%':`calc(${(v*100).toFixed(2)}% - ${(v*12-6).toFixed(2)}px)`;
+      ts.querySelector('.tcap').style.left=`calc(${(v*100).toFixed(2)}% - ${(v*12).toFixed(2)}px)`;
+      ts.querySelector('.tfad').setAttribute('aria-valuetext',fmtPct(v));
+    });
     $('.pname span').textContent=curName();
     $('.preset').classList.toggle('edited',!!S.dirty[curName()]);
     $('.undo').classList.toggle('off',!canUndo()); $('.redo').classList.toggle('off',!fut.length);
@@ -1203,7 +1251,6 @@ function plugin(el,opt={}){
       <div class="grp"><b>Window size</b>${segs('size_ui',['75%','100%','125%','150%','200%'],S.size_ui)}<p class="note" style="margin-top:6px">Only the sizes that fit on your screen are offered. On a touch screen, 125% or more is easier to hit.</p></div>
       <div class="grp"><b>Theme</b>${segs('theme',['Light','Dark','Follow the computer'],S.themeMode==='system'?2:S.theme==='light'?0:1)}<p class="note" style="margin-top:6px">A tap on the Noise Meld logo also switches light and dark.</p></div>
       <div class="grp"><b>Style</b>${segs('style',['Screen','Soft'],S.style==='soft'?1:0)}<p class="note" style="margin-top:6px">Screen has hard edges and dark screens where the layers glow. Soft has raised tiles with soft shadows. The layout stays the same.</p></div>
-      <div class="grp"><b>The room hears</b>${segs('feed',['The amp','The amp and the clean sound'],S.feed)}<p class="note" style="margin-top:6px">The room is fed before the Amp bar (pre-fader), so the Amp bar and Amp Mute do not change it.</p></div>
       <div class="grp"><b>Extra outputs</b>${sw('clean','Clean on outputs 3 and 4')}${sw('amp','Amp on outputs 5 and 6')}${sw('room','Room on outputs 7 and 8')}<p class="note">The main mix is always on outputs 1 and 2. Your DAW must show the extra outputs too. Some DAWs, such as Logic and Live, only show the main mix.</p></div>
       <div class="grp"><b>MIDI control</b>${linked.length?linked.map(k=>`<div class="tg rowk"><div><b>${clabel(k)}</b><span>CC ${S.midi[k]}</span></div><button class="link" data-m="${k}">Clear</button></div>`).join('')+`<button class="link" data-m="*">Clear all</button>`:''}
         <p class="note">${linked.length?'':'Nothing is linked yet. '}To link a tile, press and hold it (or right click it), then tap Learn. To link a mix bar, tap its name. Every control is also a plugin parameter, so your DAW can automate and map it.</p></div>
@@ -1221,7 +1268,7 @@ function plugin(el,opt={}){
     sheet.querySelector('[data-about]').onclick=about;
     sheet.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       const key=g.dataset.g, v=+b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-      if(key==='feed'){mark(); S.feed=v; dirty(); paint();} else if(key==='size_ui') S.size_ui=v;
+      if(key==='size_ui') S.size_ui=v;
       else if(key==='theme'){ S.themeMode=['light','dark','system'][v]; if(v<2) S.theme=S.themeMode; paint(); }
       else if(key==='style'){ S.style=['screen','soft'][v]; paint(); }
     }));
@@ -1336,7 +1383,29 @@ function plugin(el,opt={}){
     h.addEventListener('contextmenu',e=>{e.preventDefault(); d=null; ctlSheet(k);});
     f.closest('.io').querySelector('.iolab').onclick=()=>ctlSheet(k);
   });
-  $('.feed').onclick=()=>{ if(!slotOn('room')) return; if(!slotOn('amp')){toast('The amp is off, so the room hears the clean sound.'); return;} mark(); S.feed=S.feed?0:1; dirty(); paint();};
+  /* Room send throw faders (Clean and Amp): direct drag for fast throws, Shift for fine steps, double-click resets, right-click or value pill opens sheet. */
+  $$('.tsend').forEach(ts=>{const k=ts.dataset.k, tf=ts.querySelector('.tfad'), tr=ts.querySelector('.ttrack'), bub=tf.querySelector('.bub');
+    let drag=false, lastX=0, lastTap=0, moved=false, hide;
+    const show=()=>{bub.textContent=fmtPct(S[k]); bub.classList.add('show'); clearTimeout(hide); hide=setTimeout(()=>bub.classList.remove('show'),900);};
+    const atX=x=>{const r=tr.getBoundingClientRect(); return clamp((x-r.left-6)/Math.max(1,r.width-12));};
+    holdable(tf,()=>{drag=false; ctlSheet(k);});
+    tf.addEventListener('pointerdown',e=>{if(e.button>0) return; mark(); drag=true; moved=false; tf._held=false; lastX=e.clientX;
+      tf.setPointerCapture(e.pointerId); if(!e.shiftKey){cset(k,atX(e.clientX)); paint();} show();});
+    tf.addEventListener('pointermove',e=>{if(!drag) return; if(!moved&&Math.abs(e.clientX-lastX)>3) moved=true;
+      const r=tr.getBoundingClientRect();
+      if(e.shiftKey) cset(k,S[k]+(e.clientX-lastX)/Math.max(1,r.width-12)*0.25);
+      else cset(k,atX(e.clientX));
+      lastX=e.clientX; paint(); show();});
+    const end=()=>{if(!drag) return; drag=false; if(tf._held) return;
+      if(!moved){const now=Date.now(); if(now-lastTap<320){cset(k,T[k].def); paint(); show(); lastTap=0; return;} lastTap=now;}};
+    tf.addEventListener('pointerup',end); tf.addEventListener('pointercancel',end);
+    tf.addEventListener('contextmenu',e=>{e.preventDefault(); drag=false; ctlSheet(k);});
+    tf.addEventListener('wheel',e=>{e.preventDefault(); mark(); cset(k,S[k]-e.deltaY*0.0012); paint(); show();},{passive:false});
+    tf.addEventListener('keydown',e=>{const st={ArrowRight:.02,ArrowUp:.02,ArrowLeft:-.02,ArrowDown:-.02,PageUp:.1,PageDown:-.1}[e.key];
+      if(st==null&&e.key!=='Home'&&e.key!=='End') return; e.preventDefault(); mark();
+      cset(k,st!=null?S[k]+st:e.key==='Home'?0:1); paint(); show();});
+    ts.querySelector('.tval').onclick=()=>ctlSheet(k);
+  });
   $('.nm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light'; S.themeMode=S.theme; paint();};
   $('.wm').onclick=about;
   $('.band').onclick=()=>{S.view=S.view==='hist'?'scope':'hist'; paint();};
@@ -1386,7 +1455,7 @@ function plugin(el,opt={}){
   $$('.unit').forEach(u=>{const k=u.dataset.s;
     u.addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; const s=S.slots[k];
       if(b.classList.contains('pwr')){ if(s.state!=='loaded'){picker(k); return;} mark(); s.on=!s.on; dirty(); paint();
-        toast(k==='amp'?(s.on?'The amp is on.':'The amp is off. The room now hears the clean sound.'):(s.on?'The room is on.':'The room is off, so that layer is silent.')); return;}
+        toast(k==='amp'?(s.on?'The amp is on.':'The amp is off.'):(s.on?'The room is on.':'The room is off, so that layer is silent.')); return;}
       if(b.classList.contains('flip')){ mark(); S.flip[k]=!S.flip[k]; dirty(); paint(); return; }
       const a=b.dataset.a;
       if(a==='chg') picker(k);
@@ -1460,7 +1529,7 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
 
   <h2>DAW and MIDI control</h2>
   <ul>
-    <li>Every control is a plugin parameter: the three levels, Pan, Width, Mute and Solo for each layer, Input, Output, Level match, Bypass, the Amp panel (Filter, Drive, Tone, Cab, Flip, mono or stereo), the Room panel (Filter, Size, Distance, Stretch, Room tone, Flip), the Amp and Room switches, what the room hears, the built-in amp and room choice, and A/B morph. A DAW can automate each one and map it to a controller.</li>
+    <li>Every control is a plugin parameter: the three levels, Pan, Width, Mute and Solo for each layer, Input, Output, Level match, Bypass, the Amp panel (Filter, Drive, Tone, Cab, Flip, mono or stereo), the Room panel (Filter, Size, Distance, Stretch, Room tone, Flip), the Amp and Room switches, Room send clean and Room send amp, the built-in amp and room choice, and A/B morph. A DAW can automate each one and map it to a controller.</li>
     <li>Split Mix also has its own MIDI learn. Press and hold a tile, or tap the name under a bar. Tap Learn, then move a knob on your controller. Nothing is linked until you do. Settings lists every link, and each one can be cleared.</li>
     <li>A DAW cannot see inside a plugin you load in a panel. So Split Mix gives the DAW 8 knobs for the amp plugin and 8 for the room plugin. You link each knob to a control in that plugin.</li>
     <li>Timing: the clean sound waits so it lines up with the amp, and Split Mix tells the DAW its total delay. The built-in amp and room add no delay.</li>
@@ -1494,7 +1563,7 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
     <tr><td>Turn the amp or the room off</td><td>Tap the switch on its panel</td><td>Click the switch on its panel</td></tr>
     <tr><td>Next built-in sound</td><td>Tap the arrows beside the name</td><td>Click the arrows beside the name</td></tr>
     <tr><td>Choose a sound or a plugin</td><td>Tap the name</td><td>Click the name</td></tr>
-    <tr><td>What the room hears</td><td>Tap the button between the panels</td><td>Click the button between the panels</td></tr>
+    <tr><td>Room send (Clean and Amp throws)</td><td>Touch or drag either throw bar between Amp and Room; tap the value or hold for steps and MIDI learn</td><td>Click or drag either throw bar, scroll, double-click to reset, click the value or right click for steps and MIDI learn</td></tr>
     <tr><td>Clear a clip light</td><td>Tap the In or the Out bar</td><td>Click the In or the Out bar</td></tr>
     <tr><td>Preset list</td><td>Tap the preset name</td><td>Click the preset name</td></tr>
     <tr><td>Undo, redo</td><td>Tap the two arrows at the top</td><td>Click the two arrows at the top</td></tr>

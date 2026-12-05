@@ -48,6 +48,8 @@ public:
     Meter& getMeter (bool output) noexcept { return output ? outMeter : inMeter; }
     Fader& getFader (bool output) noexcept { return output ? outputFader : inputFader; }
     MorphFader& getMorphFader() noexcept { return morphFader; }
+    ThrowFader& getCleanSendFader() noexcept { return cleanSendFader; }
+    ThrowFader& getAmpSendFader() noexcept { return ampSendFader; }
     MixBars& getBars() noexcept { return bars; }
     Display& getDisplay() noexcept { return display; }
     std::array<float, 3> getLogoWaves() const noexcept { return logoWaves; }
@@ -116,7 +118,9 @@ private:
     };
     std::array<Unit, 2> units;
     Tile ampFilterTile, driveTile, ampToneTile, cabTile, roomFilterTile, sizeTile, distanceTile, stretchTile;
-    Button feedButton;
+    // Room send panel between Amp and Room (phase 5c).
+    ThrowFader cleanSendFader, ampSendFader;
+    Button cleanSendValue, ampSendValue;
 
     // Mix
     Button matchButton;
@@ -129,7 +133,7 @@ private:
 
     bool helpOn = false;
     Widget* helpTarget = nullptr;
-    juce::String shownSignature, shownMatch, shownGains, shownSlots, shownMorphText, shownMorphNotes;
+    juce::String shownSignature, shownMatch, shownGains, shownSlots, shownMorphText, shownMorphNotes, shownSendText;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Screen)
 };

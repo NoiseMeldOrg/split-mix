@@ -288,6 +288,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                                         return juce::jlimit (0.0f, 100.0f, firstNumber (s));
                                                     })));
 
+    // Phase 5c. Independent pre-fader room throw faders: Clean (0% default) and Amp (100% default).
+    layout.add (std::make_unique<Float> (pid (id::roomSendClean, phase5cVersion), "Room send clean",
+                                         juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+                                         FloatAttr().withLabel ("%").withStringFromValueFunction (percentText)
+                                                    .withValueFromStringFunction ([] (const String& t) { return juce::jlimit (0.0f, 100.0f, firstNumber (t)); })),
+                std::make_unique<Float> (pid (id::roomSendAmp, phase5cVersion), "Room send amp",
+                                         juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
+                                         FloatAttr().withLabel ("%").withStringFromValueFunction (percentText)
+                                                    .withValueFromStringFunction ([] (const String& t) { return juce::jlimit (0.0f, 100.0f, firstNumber (t)); })));
+
     return layout;
 }
 
@@ -312,6 +322,8 @@ juce::StringArray allIdsInOrder()
     ids.add (id::roomFilter);
     ids.add (id::roomStretch);
     ids.add (id::abMorph);
+    ids.add (id::roomSendClean);
+    ids.add (id::roomSendAmp);
     return ids;
 }
 } // namespace splitmix::params

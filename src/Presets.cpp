@@ -162,7 +162,7 @@ const std::vector<Presets::BuiltIn>& Presets::builtIns()
         { "Clean with a little air", {
             { id::cleanLevel, 85.0f }, { id::ampLevel, 20.0f }, { id::roomLevel, 45.0f },
             { id::ampModel, 1.0f }, { id::ampDrive, -4.0f }, { id::ampTone, 15.0f }, { id::ampCab, 1.0f },
-            { id::roomModel, 1.0f }, { id::roomSize, 55.0f }, { id::roomFilter, 35.0f }, { id::roomHears, 1.0f }
+            { id::roomModel, 1.0f }, { id::roomSize, 55.0f }, { id::roomFilter, 35.0f }, { id::roomSendClean, 100.0f }
         } },
         // 4. Big amp, big hall
         { "Big amp, big hall", {
@@ -204,7 +204,7 @@ const std::vector<Presets::BuiltIn>& Presets::builtIns()
             { id::cleanLevel, 65.0f }, { id::ampLevel, 45.0f }, { id::roomLevel, 60.0f },
             { id::cleanWidth, 125.0f }, { id::roomWidth, 135.0f },
             { id::ampModel, 1.0f }, { id::ampCab, 2.0f },
-            { id::roomModel, 4.0f }, { id::roomHears, 1.0f }, { id::roomSize, 65.0f }, { id::roomDistance, 14.0f }
+            { id::roomModel, 4.0f }, { id::roomSendClean, 100.0f }, { id::roomSize, 65.0f }, { id::roomDistance, 14.0f }
         } },
     };
     return list;

@@ -1640,6 +1640,164 @@ static void testAbMorphHost (const juce::File& presetFolder, const juce::File& m
     }
 }
 
+static void testPhase5cRoomThrows (const juce::File& midiFile)
+{
+    std::cout << "\nRoom send throws (phase 5c host)\n";
+
+    // 1. State v6 save/reload preserves Clean and Amp throws on both Side A and Side B.
+    {
+        SplitMixProcessor a;
+        prepare (a);
+        gestureReal (a, id::roomSendClean, 62.5f);
+        gestureReal (a, id::roomSendAmp, 40.0f);
+        pump (40);
+        a.hearSide (1);
+        pump (40);
+        gestureReal (a, id::roomSendClean, 15.0f);
+        gestureReal (a, id::roomSendAmp, 85.0f);
+        a.hearSide (0);
+        pump (40);
+
+        juce::MemoryBlock saved;
+        a.getStateInformation (saved);
+
+        SplitMixProcessor b;
+        prepare (b);
+        b.setStateInformation (saved.getData(), (int) saved.getSize());
+        pump (60);
+        check (about (getReal (b, id::roomSendClean), 62.5f, 0.2f) && about (getReal (b, id::roomSendAmp), 40.0f, 0.2f),
+               "state v6 restores Side A Clean (62.5%) and Amp (40%) room throws");
+        check (about (b.getSideParamValue (1, id::roomSendClean), 15.0f, 0.2f)
+               && about (b.getSideParamValue (1, id::roomSendAmp), 85.0f, 0.2f),
+               "state v6 restores Side B Clean (15%) and Amp (85%) room throws");
+    }
+
+    // 2. Legacy v5 migration: room_hears=1 or amp_on=0 migrates missing room_send_clean to 100%.
+    {
+        SplitMixProcessor a;
+        prepare (a);
+        gestureReal (a, id::roomHears, 1.0f);
+        juce::MemoryBlock saved;
+        a.getStateInformation (saved);
+        auto xml = SplitMixProcessor::readProject (saved.getData(), (int) saved.getSize(), nullptr);
+        check (xml != nullptr, "readProject parses saved v6 state");
+        if (xml != nullptr)
+        {
+            xml->setAttribute ("stateVersion", 5);
+            for (auto* c = xml->getFirstChildElement(); c != nullptr;)
+            {
+                auto* next = c->getNextElement();
+                const auto pid = c->getStringAttribute ("id");
+                if (c->hasTagName ("PARAM") && (pid == id::roomSendClean || pid == id::roomSendAmp))
+                    xml->removeChildElement (c, true);
+                c = next;
+            }
+            juce::MemoryBlock v5;
+            juce::AudioProcessor::copyXmlToBinary (*xml, v5);
+
+            SplitMixProcessor migrated;
+            prepare (migrated);
+            migrated.setStateInformation (v5.getData(), (int) v5.getSize());
+            pump (60);
+            check (about (getReal (migrated, id::roomSendClean), 100.0f, 0.2f)
+                   && about (getReal (migrated, id::roomSendAmp), 100.0f, 0.2f),
+                   "v5 state with room_hears=1 migrates room_send_clean to 100% and room_send_amp to 100%");
+        }
+    }
+
+    // 2b. Legacy v5 migration: amp_on=0 on Side A and room_hears=1 on unheard Side B (<SIDE>) both migrate;
+    //     v6 state with amp_on=0 and explicit room_send_clean=0 is never overwritten.
+    {
+        SplitMixProcessor a;
+        prepare (a);
+        gestureReal (a, id::ampOn, 0.0f);
+        gestureReal (a, id::roomSendClean, 0.0f);
+        a.hearSide (1);
+        pump (40);
+        gestureReal (a, id::roomHears, 1.0f);
+        a.hearSide (0);
+        pump (40);
+
+        juce::MemoryBlock savedV6;
+        a.getStateInformation (savedV6);
+
+        // v6 reload must preserve explicit room_send_clean = 0% even though amp_on = 0.
+        {
+            SplitMixProcessor reloaded;
+            prepare (reloaded);
+            reloaded.setStateInformation (savedV6.getData(), (int) savedV6.getSize());
+            pump (60);
+            check (about (getReal (reloaded, id::roomSendClean), 0.0f, 0.2f),
+                   "v6 state with amp_on=0 and explicit room_send_clean=0 keeps 0%");
+        }
+
+        // Strip room_send_* from both heard and unheard <SIDE> to simulate a v5 project.
+        auto xml = SplitMixProcessor::readProject (savedV6.getData(), (int) savedV6.getSize(), nullptr);
+        if (xml != nullptr)
+        {
+            xml->setAttribute ("stateVersion", 5);
+            const auto stripThrows = [] (juce::XmlElement& el)
+            {
+                for (auto* c = el.getFirstChildElement(); c != nullptr;)
+                {
+                    auto* next = c->getNextElement();
+                    const auto pid = c->getStringAttribute ("id");
+                    if (c->hasTagName ("PARAM") && (pid == id::roomSendClean || pid == id::roomSendAmp))
+                        el.removeChildElement (c, true);
+                    c = next;
+                }
+            };
+            stripThrows (*xml);
+            if (auto* sideXml = xml->getChildByName ("SIDE"))
+                stripThrows (*sideXml);
+
+            juce::MemoryBlock v5;
+            juce::AudioProcessor::copyXmlToBinary (*xml, v5);
+
+            SplitMixProcessor migrated;
+            prepare (migrated);
+            migrated.setStateInformation (v5.getData(), (int) v5.getSize());
+            pump (60);
+            check (about (getReal (migrated, id::roomSendClean), 100.0f, 0.2f),
+                   "v5 state with amp_on=0 migrates missing room_send_clean to 100%");
+            check (about (migrated.getSideParamValue (1, id::roomSendClean), 100.0f, 0.2f),
+                   "v5 unheard Side B with room_hears=1 migrates missing room_send_clean to 100%");
+        }
+    }
+
+    // 3. MIDI learn works on room_send_clean and room_send_amp.
+    {
+        midiFile.deleteFile();
+        SplitMixProcessor p;
+        prepare (p);
+        p.startMidiLearn (id::roomSendClean);
+        juce::AudioBuffer<float> buf (2, 256);
+        juce::MidiBuffer midi;
+        buf.clear();
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 28, 64), 0);
+        p.processBlock (buf, midi);
+        waitFor ([&] { return p.getMidiLinkLabel (id::roomSendClean).contains ("CC 28"); }, 500);
+        check (p.getMidiLinkLabel (id::roomSendClean).contains ("CC 28"), "MIDI learn links CC 28 to room_send_clean");
+
+        midi.clear();
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 28, 127), 0);
+        p.processBlock (buf, midi);
+        waitFor ([&] { return getReal (p, id::roomSendClean) > 95.0f; }, 500);
+        check (about (getReal (p, id::roomSendClean), 100.0f, 1.0f), "MIDI CC 28 throws room_send_clean to 100%");
+        p.clearAllMidiLinks();
+    }
+
+    // 4. Factory preset "Clean with a little air" sets Clean throw to 100% and Amp throw to 100%.
+    {
+        SplitMixProcessor p;
+        prepare (p);
+        p.loadPreset ("builtin:Clean with a little air");
+        pump (60);
+        check (about (getReal (p, id::roomSendClean), 100.0f, 0.2f) && about (getReal (p, id::roomSendAmp), 100.0f, 0.2f),
+               "factory preset 'Clean with a little air' loads with Clean throw 100% and Amp throw 100%");
+    }
+}
+
 int main (int argc, char* argv[])
 {
     std::cout << std::unitbuf;   // each line shows at once, so a crash shows where it was
@@ -1668,6 +1826,7 @@ int main (int argc, char* argv[])
     testPluginFolders();
     testReviewHostFixes();
     testAbMorphHost (presetDir, midiFile);
+    testPhase5cRoomThrows (midiFile);
 
     pump (200);
     splitmix::Presets::clearTestOptions();

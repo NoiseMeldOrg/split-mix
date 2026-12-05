@@ -44,7 +44,8 @@ struct SideEngineParams
     int roomVoice = 0;          // built-in room choice, 0 to 5
     float roomFilter = 0.0f;    // the Room's Filter knob, -100 to +100
     float roomStretch = 1.0f;   // 0.5 (half length, octave up) to 2.0 (double length, octave down)
-    bool roomHearsClean = false;
+    float roomSendClean = 0.0f; // pre-fader Clean throw into Room, 0 to 1 (default 0%)
+    float roomSendAmp = 1.0f;   // pre-fader Amp throw into Room, 0 to 1 (default 100%)
 
     // Phase 4: the user's own plugins and files. A slot with nothing playing (empty, missing, or a
     // plugin that did not load) comes with ampOn or roomOn false, so it acts as switched off.

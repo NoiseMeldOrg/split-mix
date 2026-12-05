@@ -1024,8 +1024,8 @@ std::unique_ptr<SheetPage> knobsPage (Ui& ui, int layer)
 }
 
 //==============================================================================
-// The settings that already work: window size, theme, what the room hears and the extra
-// outputs. In the standalone app, the sound and MIDI devices come first.
+// Settings: window size, theme, style, extra outputs, MIDI links, plugin knobs, folders, About.
+// In the standalone app, the sound and MIDI devices come first.
 std::unique_ptr<SheetPage> settingsPage (Ui& ui)
 {
     auto page = std::make_unique<SheetPage> (ui, "Settings");
@@ -1125,14 +1125,6 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     style.onChange = [&host] (int i) { host.localSettings().setStyle (i == 1 ? Style::soft : Style::screen); };
     y += 48.0f;
     note ("Screen has hard edges and dark screens where the layers glow. Soft has raised tiles with soft shadows. The layout stays the same.", 6.0f);
-    endGroup();
-
-    label ("The room hears");
-    auto& hears = page->segmented (inner, { 2.0f, y, 543.0f, 48.0f }, { "The amp", "The amp and the clean sound" });
-    hears.setTitle ("The room hears");
-    hears.onChange = [&ui] (int i) { ui.params().roomHears.setReal ((float) i); };
-    y += 48.0f;
-    note ("The room is fed before the Amp bar (pre-fader), so the Amp bar and Amp Mute do not change it.", 6.0f);
     endGroup();
 
     label ("Extra outputs");
@@ -1264,12 +1256,11 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
         return s;
     }();
 
-    page->onSync = [&ui, &host, &ses, &pluginList, &theme, &style, &hears, raw, builtListSig]
+    page->onSync = [&host, &ses, &pluginList, &theme, &style, raw, builtListSig]
     {
         const auto t = host.localSettings().getTheme();
         theme.setSelected (t == LocalSettings::Theme::light ? 0 : t == LocalSettings::Theme::dark ? 1 : 2);
         style.setSelected (host.localSettings().getStyle() == Style::soft ? 1 : 0);
-        hears.setSelected (ui.params().roomHears.index());
 
         juce::String cur;
         cur << juce::String (host.latencyMs(), 1) << "|";

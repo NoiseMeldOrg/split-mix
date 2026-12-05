@@ -265,7 +265,7 @@ void MixBars::layout()
     {
         const auto i = (size_t) k;
         const auto x = 506.0f + 100.0f * (float) k;
-        bars[i]->place ({ x + 3.0f, 229.0f, 92.0f, 386.0f });
+        bars[i]->place ({ x + 3.0f, 217.0f, 92.0f, 398.0f });   // 41 under the Mix panel's top edge, as every panel's body
         names[i]->place ({ x, 619.0f, 98.0f, 44.0f });
         // M and S sit 4 points apart, so a pair reads as one; the pairs are 8 apart.
         mutes[i]->place ({ x + 3.0f, 667.0f, 44.0f, 44.0f });
