@@ -843,7 +843,9 @@ void Engine::processChunk (const float* const* in, float* const* out,
     }
 
     // 4. Room stage(s): hears the aligned amp and clean signals via independent pre-fader throws.
-    //    When the amp is off, the amp throw goes to 0 and the clean throw stays wherever set.
+    //    Input crossfade + output sum gives true reverb spillover across A/B switches and morphs:
+    //    the departing room stops receiving new input and rings out naturally until silent (< -80 dBFS
+    //    for 100 ms, capped at 6 s for hosted plugins or IR tail length), then parks at 0% CPU.
     roomPanel.setTargetValue (eff.roomOn ? 1.0f : 0.0f);
     const bool roomRunning = eff.roomOn || roomPanel.getCurrentValue() > 0.0f;
     roomPanel.skip (n);
@@ -865,11 +867,12 @@ void Engine::processChunk (const float* const* in, float* const* out,
     const bool heardRoom0 = roomRunning && (roomDual || activeSingleRoom == 0);
     const bool heardRoom1 = roomRunning && (roomDual || activeSingleRoom == 1);
     const int silentStopSamples = juce::jmax (1, (int) std::ceil (0.1 * rate));
+    const int drainFadeSamples = juce::jmax (1, (int) std::ceil (0.05 * rate));
     const auto drainBudgetSamples = [this] (int side) noexcept
     {
         const float sec = roomStage[(size_t) side].isPluginActive()
                         ? 6.0f
-                        : juce::jlimit (0.5f, 8.0f, roomStage[(size_t) side].getTailSeconds() + 0.1f);
+                        : juce::jlimit (0.5f, 8.0f, roomStage[(size_t) side].getTailSeconds() + 0.15f);
         return (int) std::ceil (rate * (double) sec);
     };
     if (! roomRunning)
@@ -913,14 +916,17 @@ void Engine::processChunk (const float* const* in, float* const* out,
         {
             const auto a = feedAmp.getNextValue();
             const auto c = feedClean.getNextValue();
+            const float m = morphBuf[(size_t) i];
+            const float inA = roomDual ? (roomLinearFade ? (1.0f - m) : std::cos (m * halfPi))
+                                       : (activeSingleRoom == 0 ? 1.0f : 0.0f);
+            const float inB = roomDual ? (roomLinearFade ? m : std::sin (m * halfPi))
+                                       : (activeSingleRoom == 1 ? 1.0f : 0.0f);
             for (int ch = 0; ch < 2; ++ch)
             {
                 const float sample = a * ampBuf.getSample (ch, i) + c * cleanForRoom.getSample (ch, i);
-                roomBuf.getWritePointer (ch)[i] = heardRoom0 ? sample : 0.0f;
-                if (heardRoom1)
-                    roomBufB.getWritePointer (ch)[i] = sample;
-                else if (drainRoom1)
-                    roomBufB.getWritePointer (ch)[i] = 0.0f;
+                roomBuf.getWritePointer (ch)[i] = runRoom0 ? (inA * sample) : 0.0f;
+                if (runRoom1)
+                    roomBufB.getWritePointer (ch)[i] = inB * sample;
             }
         }
     }
@@ -932,62 +938,38 @@ void Engine::processChunk (const float* const* in, float* const* out,
         roomBufB.clear (0, n);
     }
 
-    constexpr float drainSilenceThreshold = 1.0e-4f;   // -80 dBFS
-
     if (runRoom0)
     {
         roomStage[0].process (roomBuf, n, roomParamsA, offset);
-        if (drainRoom0)
-        {
-            const float peak = juce::jmax (roomBuf.getMagnitude (0, 0, n), roomBuf.getMagnitude (1, 0, n));
-            roomSilentSamples[0] = peak < drainSilenceThreshold ? roomSilentSamples[0] + n : 0;
-            roomDrainRemaining[0] -= n;
-            if (roomSilentSamples[0] >= silentStopSamples || roomDrainRemaining[0] <= 0)
-            {
-                roomDrainRemaining[0] = 0;
-                roomSilentSamples[0] = 0;
-                roomStage[0].clearAudioState();
-            }
-        }
-        wasRoomRunning[0] = ! drainRoom0 || roomDrainRemaining[0] > 0;
     }
     else
     {
         if (wasRoomRunning[0])
+        {
             roomStage[0].clearAudioState();
+            roomPad[0].reset();
+        }
         roomStage[0].pollMailbox (roomParamsA);
         roomBuf.clear (0, n);
-        wasRoomRunning[0] = false;
     }
 
     if (runRoom1)
     {
         roomStage[1].process (roomBufB, n, roomParamsB, offset);
-        if (drainRoom1)
-        {
-            const float peak = juce::jmax (roomBufB.getMagnitude (0, 0, n), roomBufB.getMagnitude (1, 0, n));
-            roomSilentSamples[1] = peak < drainSilenceThreshold ? roomSilentSamples[1] + n : 0;
-            roomDrainRemaining[1] -= n;
-            if (roomSilentSamples[1] >= silentStopSamples || roomDrainRemaining[1] <= 0)
-            {
-                roomDrainRemaining[1] = 0;
-                roomSilentSamples[1] = 0;
-                roomStage[1].clearAudioState();
-            }
-        }
-        wasRoomRunning[1] = ! drainRoom1 || roomDrainRemaining[1] > 0;
     }
     else
     {
         if (wasRoomRunning[1])
+        {
             roomStage[1].clearAudioState();
+            roomPad[1].reset();
+        }
         if (params.hasSideB)
             roomStage[1].pollMailbox (roomParamsB);
         roomBufB.clear (0, n);
-        wasRoomRunning[1] = false;
     }
 
-    // Pad EACH room stage individually to alignRoom BEFORE crossfading.
+    // Pad EACH room stage individually to alignRoom BEFORE summing.
     for (int i = 0; i < n; ++i)
     {
         for (int ch = 0; ch < 2; ++ch)
@@ -1004,7 +986,41 @@ void Engine::processChunk (const float* const* in, float* const* out,
         roomPad[1].advance();
     }
 
-    if (roomDual)
+    // Track post-pad tail decay for any draining room; fade smoothly at the hard cap so an infinite
+    // reverb never clicks, and park cleanly once silent.
+    constexpr float drainSilenceThreshold = 1.0e-4f;   // -80 dBFS
+    const auto updateDrain = [&] (int side, bool draining, juce::AudioBuffer<float>& buf) noexcept
+    {
+        if (! draining)
+            return;
+        if (roomDrainRemaining[(size_t) side] < drainFadeSamples)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < n; ++i)
+            {
+                const float g = (float) juce::jmax (0, roomDrainRemaining[(size_t) side] - i) / (float) drainFadeSamples;
+                l[i] *= g;
+                r[i] *= g;
+            }
+        }
+        const float peak = juce::jmax (buf.getMagnitude (0, 0, n), buf.getMagnitude (1, 0, n));
+        roomSilentSamples[(size_t) side] = peak < drainSilenceThreshold ? roomSilentSamples[(size_t) side] + n : 0;
+        roomDrainRemaining[(size_t) side] -= n;
+        if (roomSilentSamples[(size_t) side] >= silentStopSamples || roomDrainRemaining[(size_t) side] <= 0)
+        {
+            roomDrainRemaining[(size_t) side] = 0;
+            roomSilentSamples[(size_t) side] = 0;
+            roomStage[(size_t) side].clearAudioState();
+            roomPad[(size_t) side].reset();
+        }
+    };
+    updateDrain (0, drainRoom0, roomBuf);
+    updateDrain (1, drainRoom1, roomBufB);
+    wasRoomRunning[0] = runRoom0 && (! drainRoom0 || roomDrainRemaining[0] > 0);
+    wasRoomRunning[1] = runRoom1 && (! drainRoom1 || roomDrainRemaining[1] > 0);
+
+    if (runRoom0 && runRoom1)
     {
         auto* l0 = roomBuf.getWritePointer (0);
         auto* r0 = roomBuf.getWritePointer (1);
@@ -1012,17 +1028,14 @@ void Engine::processChunk (const float* const* in, float* const* out,
         const auto* r1 = roomBufB.getReadPointer (1);
         for (int i = 0; i < n; ++i)
         {
-            const float m = morphBuf[(size_t) i];
-            const float gA = roomLinearFade ? (1.0f - m) : std::cos (m * halfPi);
-            const float gB = roomLinearFade ? m : std::sin (m * halfPi);
             const float hg = roomHandGain.getNextValue();
-            l0[i] = (gA * l0[i] + gB * l1[i]) * hg;
-            r0[i] = (gA * r0[i] + gB * r1[i]) * hg;
+            l0[i] = (l0[i] + l1[i]) * hg;
+            r0[i] = (r0[i] + r1[i]) * hg;
         }
     }
     else
     {
-        if (activeSingleRoom == 1)
+        if (runRoom1)
         {
             roomBuf.copyFrom (0, 0, roomBufB, 0, 0, n);
             roomBuf.copyFrom (1, 0, roomBufB, 1, 0, n);

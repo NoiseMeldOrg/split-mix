@@ -1798,6 +1798,106 @@ static void testPhase5cRoomThrows (const juce::File& midiFile)
     }
 }
 
+//==============================================================================
+// Full-processor harness: hitting the A or B button while a long room reverb tail is ringing
+// must let the departing room's tail spill over naturally instead of cutting off abruptly.
+static void testAbReverbSpillover()
+{
+    std::cout << "\nA/B button reverb spillover (full processor harness)\n";
+
+    SplitMixProcessor p;
+    prepare (p);
+
+    // Side A: Stairwell (index 5), Room only, Size 100%, Clean throw 100%, Level match off.
+    gestureReal (p, id::cleanLevel, 0.0f);
+    gestureReal (p, id::ampLevel, 0.0f);
+    gestureReal (p, id::roomLevel, 100.0f);
+    gestureReal (p, id::ampOn, 0.0f);
+    gestureReal (p, id::roomOn, 1.0f);
+    gestureReal (p, id::roomSendClean, 100.0f);
+    gestureReal (p, id::roomSendAmp, 0.0f);
+    gestureReal (p, id::roomSize, 100.0f);
+    gestureReal (p, id::roomModel, 5.0f);   // Stairwell
+    gestureReal (p, id::levelMatch, 0.0f);
+
+    // Side B: Large hall (index 4), different room so A and B use two stages.
+    p.hearSide (1);
+    pump (60);
+    gestureReal (p, id::roomModel, 4.0f);   // Large hall
+    p.hearSide (0);
+    pump (120);
+
+    const auto renderRmsDb = [&p] (int totalSamples, bool withBurst, float& maxStep) -> double
+    {
+        juce::AudioBuffer<float> buf (8, 256);
+        juce::MidiBuffer midi;
+        double sumSq = 0.0;
+        float prevL = 0.0f;
+        bool hasPrev = false;
+        maxStep = 0.0f;
+        int done = 0;
+        while (done < totalSamples)
+        {
+            const int n = juce::jmin (256, totalSamples - done);
+            buf.setSize (8, n, false, false, true);
+            buf.clear();
+            if (withBurst)
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    const float t = (float) (done + i) / 48000.0f;
+                    const float s = 0.5f * std::sin (2.0f * juce::MathConstants<float>::pi * 220.0f * t)
+                                  + 0.3f * std::sin (2.0f * juce::MathConstants<float>::pi * 660.0f * t);
+                    buf.setSample (0, i, s);
+                    buf.setSample (1, i, s);
+                }
+            }
+            midi.clear();
+            p.processBlock (buf, midi);
+            const auto* l = buf.getReadPointer (0);
+            for (int i = 0; i < n; ++i)
+            {
+                sumSq += (double) l[i] * (double) l[i];
+                if (hasPrev)
+                    maxStep = juce::jmax (maxStep, std::abs (l[i] - prevL));
+                prevL = l[i];
+                hasPrev = true;
+            }
+            done += n;
+        }
+        return 10.0 * std::log10 (juce::jmax (sumSq / (double) juce::jmax (1, totalSamples), 1.0e-12));
+    };
+
+    // Let IrWorker AND JUCE's background Convolution FFT builder finish loading Stairwell (11 s) and Large hall.
+    float step = 0.0f;
+    for (int i = 0; i < 6; ++i)
+    {
+        renderRmsDb (4800, false, step);
+        pump (120);
+    }
+
+    // Direction 1: Hit a 60 ms note on A, let Stairwell ring for 400 ms, then press B button!
+    renderRmsDb (2880, true, step);
+    const double beforeBDb = renderRmsDb (19200, false, step);
+    p.hearSide (1);   // exact B button action (setEditSide(1, true) -> ab_morph = 100%)
+    pump (20);
+    const double afterBDb = renderRmsDb (14400, false, step);   // next 300 ms after pressing B
+    check (beforeBDb > -45.0 && afterBDb > beforeBDb - 18.0 && step < 0.25f,
+           "pressing B while A's Stairwell rings spills over smoothly (" + juce::String (beforeBDb, 1)
+           + " dBFS before -> " + juce::String (afterBDb, 1) + " dBFS after, max step " + juce::String (step, 4) + ")");
+
+    // Direction 2: Wait for A to quiet down, hit a 60 ms note on B, let Large hall ring 400 ms, then press A button!
+    renderRmsDb (96000, false, step);
+    renderRmsDb (2880, true, step);
+    const double beforeADb = renderRmsDb (19200, false, step);
+    p.hearSide (0);   // exact A button action (setEditSide(0, true) -> ab_morph = 0%)
+    pump (20);
+    const double afterADb = renderRmsDb (14400, false, step);   // next 300 ms after pressing A
+    check (beforeADb > -45.0 && afterADb > beforeADb - 18.0 && step < 0.25f,
+           "pressing A while B's Large hall rings spills over smoothly (" + juce::String (beforeADb, 1)
+           + " dBFS before -> " + juce::String (afterADb, 1) + " dBFS after, max step " + juce::String (step, 4) + ")");
+}
+
 int main (int argc, char* argv[])
 {
     std::cout << std::unitbuf;   // each line shows at once, so a crash shows where it was
@@ -1827,6 +1927,7 @@ int main (int argc, char* argv[])
     testReviewHostFixes();
     testAbMorphHost (presetDir, midiFile);
     testPhase5cRoomThrows (midiFile);
+    testAbReverbSpillover();
 
     pump (200);
     splitmix::Presets::clearTestOptions();
