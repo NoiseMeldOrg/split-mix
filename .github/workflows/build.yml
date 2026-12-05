@@ -1,41 +1,26 @@
-# Builds and checks Split Mix on Mac, Windows and Linux after each code change.
+# Builds and checks Split Mix on Mac, Windows and Linux.
 #
-# The repo is private until phase 6, so build time is limited. To save it:
-# - Only code changes start a build. Docs, cycles and the design do not.
-# - A newer push stops the older run.
+# While the repo is private, this workflow is manual (workflow_dispatch) so normal commits burn
+# 0 billed GitHub Actions minutes (macOS runners cost 10x on private repos). Once the repo goes
+# public, re-enable push/pull_request triggers.
 # - ccache keeps compiled files between runs on Mac and Linux, and sccache on Windows.
-# - Windows builds with Ninja, as Mac and Linux do. (Until phase 3b it used the Visual Studio
-#   generator with no cache: 42 minutes to build, 4.5 to configure.)
+# - Windows builds with Ninja, as Mac and Linux do.
 
 name: Build
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "tests/**"
-      - "tools/render/**"
-      - "tools/scanner/**"
-      - "resources/**"
-      - "libs/**"
-      - "CMakeLists.txt"
-      - "VERSION"
-      - ".gitmodules"
-      - ".github/workflows/build.yml"
-  pull_request:
-    paths:
-      - "src/**"
-      - "tests/**"
-      - "tools/render/**"
-      - "tools/scanner/**"
-      - "resources/**"
-      - "libs/**"
-      - "CMakeLists.txt"
-      - "VERSION"
-      - ".gitmodules"
-      - ".github/workflows/build.yml"
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Platforms to build (default skips 10x private macOS runner)"
+        type: choice
+        default: windows-linux
+        options:
+          - windows-linux
+          - all
+          - windows
+          - linux
+          - macos
 
 concurrency:
   group: build-${{ github.ref }}
@@ -56,19 +41,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Mac
-            os: macos-15
-            pluginval_zip: pluginval_macOS.zip
-            pluginval: ./pluginval/pluginval.app/Contents/MacOS/pluginval
-          - name: Windows
-            os: windows-2025
-            pluginval_zip: pluginval_Windows.zip
-            pluginval: ./pluginval/pluginval.exe
-          - name: Linux
-            os: ubuntu-24.04
-            pluginval_zip: pluginval_Linux.zip
-            pluginval: ./pluginval/pluginval
+        include: >-
+          ${{ fromJSON(
+            inputs.platforms == 'all' && '[{"name":"Mac","os":"macos-15","pluginval_zip":"pluginval_macOS.zip","pluginval":"./pluginval/pluginval.app/Contents/MacOS/pluginval"},{"name":"Windows","os":"windows-2025","pluginval_zip":"pluginval_Windows.zip","pluginval":"./pluginval/pluginval.exe"},{"name":"Linux","os":"ubuntu-24.04","pluginval_zip":"pluginval_Linux.zip","pluginval":"./pluginval/pluginval"}]'
+            || inputs.platforms == 'windows' && '[{"name":"Windows","os":"windows-2025","pluginval_zip":"pluginval_Windows.zip","pluginval":"./pluginval/pluginval.exe"}]'
+            || inputs.platforms == 'linux' && '[{"name":"Linux","os":"ubuntu-24.04","pluginval_zip":"pluginval_Linux.zip","pluginval":"./pluginval/pluginval"}]'
+            || inputs.platforms == 'macos' && '[{"name":"Mac","os":"macos-15","pluginval_zip":"pluginval_macOS.zip","pluginval":"./pluginval/pluginval.app/Contents/MacOS/pluginval"}]'
+            || '[{"name":"Windows","os":"windows-2025","pluginval_zip":"pluginval_Windows.zip","pluginval":"./pluginval/pluginval.exe"},{"name":"Linux","os":"ubuntu-24.04","pluginval_zip":"pluginval_Linux.zip","pluginval":"./pluginval/pluginval"}]'
+          ) }}
 
     steps:
       - name: Get the code
