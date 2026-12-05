@@ -2,8 +2,8 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 5c (independent Clean and Amp room throw faders) built, reviewed, and locally validated (`ctest` 4/4, `pluginval` strictness 10 VST3 & AU, `auval`). After the review, on 2026-12-05, the panel heads were made the same (Michael's ask), with no second review. On 2026-12-05 a Room send throw also got the height of the A/B Morph slider. All of that is in commit `8e3b895`, which is not pushed yet, so GitHub has not built it on Windows and Linux. A layout review of all four looks followed the same day (see Decisions); its fixes are in the working files and not committed. Waiting for Michael's go before Phase 6.
-**Next step:** Michael looks at the new heads, tests the room throws in Bitwig/Reaper and gives "go" to start Phase 6 (Installers and release).
+**Status:** Phase 5c (independent Clean and Amp room throw faders) built, reviewed, and locally validated (`ctest` 4/4, `pluginval` strictness 10 VST3 & AU, `auval`). After the review, on 2026-12-05 and on Michael's asks: one head for every panel, throws as tall as the A/B Morph slider, and a layout review of all four looks (see Decisions). No second reviewer looked at those three. Everything is pushed: commits `8e3b895` and `c6fed0a`. GitHub Actions run 47534425526 on `c6fed0a` was started on 2026-12-05; its result on Mac, Windows and Linux is not recorded here yet. Michael has not said go on phase 5c in so many words.
+**Next step:** A new session checks that run 47534425526 is green on all three systems and fixes what failed. Then it has a separate agent review the three layout changes made after the phase 5c review (`00ad69e..c6fed0a`, the files under `src/ui/` and `design/mockup/`), and plans Phase 6 (Installers and release) for Michael's go.
 
 ## Goal
 
