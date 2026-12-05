@@ -22,7 +22,8 @@ Phases 1 to 5 of 6 are built: Split Mix has its sound engine, its screen, hostin
 | `resources/` | The fonts, the logo and the test sounds built into the plugin. |
 | `libs/` | JUCE, the CLAP add-on and the amp engine, as git submodules. |
 | `design/mockup/built/` | The design as web pages you can open and use. Start with `1-plugin.html`. |
-| `design/` | The mockup's source, the logo file and the record of sounds we may ship. |
+| `design/` | The UI bible (`ui-bible.md`), mockup source, logo file, and sound permissions. |
+| `docs/` | The audio DSP bible (`dsp-bible.md`) and system architecture (`architecture.md`). |
 | `cycles/` | One dated folder per job, with the plan, the phase briefs, the logs and the reviews. |
 | `agent-os/product/` | The mission, the roadmap, the tech stack, and the story behind the plugin. |
 | `AGENTS.md` | The rules for any agent working here. |

@@ -312,7 +312,7 @@ void Tile::openSheet()
 
 void Tile::mouseDown (const juce::MouseEvent& e)
 {
-    if (isOff())
+    if (isLocked())
         return;
 
     if (e.mods.isPopupMenu())
@@ -413,7 +413,7 @@ void Tile::timerCallback()
 
 void Tile::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (isOff() || juce::approximatelyEqual (wheel.deltaY, 0.0f))
+    if (isLocked() || juce::approximatelyEqual (wheel.deltaY, 0.0f))
         return;
 
     const auto dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
@@ -437,7 +437,7 @@ bool Tile::keyPressed (const juce::KeyPress& key)
 {
     if (ui.keyGoesToHelp (*this, key))
         return true;
-    if (isOff())
+    if (isLocked())
         return false;
 
     const bool stepped = info.kind == Control::Kind::cab;
@@ -1142,13 +1142,6 @@ void ThrowFader::setQuiet (bool shouldBeQuiet)
     if (quiet != shouldBeQuiet)
     {
         quiet = shouldBeQuiet;
-        if (quiet && pressed)
-        {
-            stopTimer();
-            pressed = false;
-            dragged = false;
-            param.end();
-        }
         repaint();
     }
 }
@@ -1225,9 +1218,6 @@ void ThrowFader::paint (juce::Graphics& g)
 
 void ThrowFader::mouseDown (const juce::MouseEvent& e)
 {
-    if (quiet)
-        return;
-
     if (e.mods.isPopupMenu())
     {
         if (pressed)
@@ -1279,7 +1269,7 @@ void ThrowFader::mouseDown (const juce::MouseEvent& e)
 
 void ThrowFader::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! pressed || quiet)
+    if (! pressed)
         return;
 
     if (e.position.getDistanceFrom (start) > 6.0f)
@@ -1342,8 +1332,6 @@ void ThrowFader::timerCallback()
 
 void ThrowFader::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (quiet)
-        return;
     const float rawDelta = ! juce::approximatelyEqual (wheel.deltaX, 0.0f) ? -wheel.deltaX : wheel.deltaY;
     if (juce::approximatelyEqual (rawDelta, 0.0f))
         return;
@@ -1357,8 +1345,6 @@ bool ThrowFader::keyPressed (const juce::KeyPress& key)
 {
     if (ui.keyGoesToHelp (*this, key))
         return true;
-    if (quiet)
-        return false;
 
     float to = param.norm();
     if (key == juce::KeyPress::rightKey || key == juce::KeyPress::upKey)         to += 0.02f;

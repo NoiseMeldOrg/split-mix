@@ -125,7 +125,8 @@
 .ctl .lab{ white-space:nowrap; }
 .unit .ctl{ width:68px; }
 /* A control that does nothing right now. Its colors are plain values, not see-through. */
-.ctl.dis, .unit.quiet .row3{ --amp:var(--dimc); --room-line:var(--dimc); --ink:var(--dimc); --muted:var(--dimc); color:var(--dimc); pointer-events:none; }
+.ctl.dis, .unit.quiet .row3{ --amp:var(--dimc); --room-line:var(--dimc); --ink:var(--dimc); --muted:var(--dimc); color:var(--dimc); }
+.ctl.dis{ pointer-events:none; }
 .bub{ position:absolute; top:-12px; left:50%; transform:translate(-50%,-6px); opacity:0; pointer-events:none;
   font-size:12px; font-weight:600; padding:4px 9px; border-radius:11px; background:var(--ink); color:var(--bg);
   font-variant-numeric:tabular-nums; white-space:nowrap; transition:opacity .15s, transform .15s; z-index:3; }
@@ -243,7 +244,6 @@
 .tcap::after{ content:''; position:absolute; top:26%; bottom:26%; left:5.5px; width:1px; background:var(--bg); opacity:.8; }
 .tfad .bub{ top:-26px; }
 .rsend.dis h3, .rsend.dis h3 svg, .rsend.dis .ph .meta{ color:var(--dimc); }
-.rsend.dis .tsend, .tsend.dis{ pointer-events:none; }
 .rsend.dis .tsend-lbl, .tsend.dis .tsend-lbl{ color:var(--dimc); }
 .rsend.dis .tsend-lbl .dot, .tsend.dis .tsend-lbl .dot{ background:var(--dimc); }
 .rsend.dis .tfill, .tsend.dis .tfill{ background:var(--mute-fill); }

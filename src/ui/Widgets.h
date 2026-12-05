@@ -135,11 +135,12 @@ public:
 
     void refresh();            // called by the screen's timer: redraws when the value changed
     void setDisplayReal (std::optional<float>);  // live morphed display value (phase 5b); empty shows active side
-    void setQuiet (bool);      // its panel is off: drawn dim, and it takes no touch
-    // A note in place of the value ("In plugin": Size with the user's own reverb plugin). The tile
-    // is drawn dim and takes no touch while it has one.
+    void setQuiet (bool);      // its panel is off: drawn dim, still editable (dimmed, not locked)
+    // A note in place of the value ("In plugin": Size and Stretch with a hosted reverb). The tile
+    // is drawn dim and locked while it has one.
     void setNote (const juce::String&);
     bool isOff() const noexcept { return quiet || note.isNotEmpty(); }
+    bool isLocked() const noexcept { return note.isNotEmpty(); }
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;

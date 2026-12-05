@@ -677,10 +677,9 @@ void Screen::build()
                         drawText (g, fontSet.text (12.0f, 500), dim ? p.dim : p.muted, text, pillBox.withTrimmedRight (8.0f), juce::Justification::centredRight);
                     }
                 };
-                b.onClick = [this, &f, paramId]
+                b.onClick = [this, paramId]
                 {
-                    if (! f.isQuiet())
-                        openSheet (Sheet::tile, paramId);
+                    openSheet (Sheet::tile, paramId);
                 };
                 addAndMakeVisible (b);
             };

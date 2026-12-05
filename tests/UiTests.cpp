@@ -653,10 +653,12 @@ void testTiles()
     check (r.value (id::ampTone) > 10.0f && r.value (id::roomDistance) > 9.5f && r.value (id::roomStretch) < 92.0f,
            "Amp Tone, Distance and Room Stretch each follow a drag");
 
-    // A tile of a panel that is off takes no touch.
+    // Dimmed, not locked: a tile on an off panel draws dim yet stays editable.
     r.set (id::roomOn, 0.0f);
+    auto* szTile = dynamic_cast<Tile*> (r.part ("Room size"));
     r.drag (sizeTile, sizeTile + Pt (0.0f, -60.0f));
-    check (about (r.value (id::roomSize), 50.0f, 0.01f), "with the Room off, its tiles do nothing");
+    check (szTile != nullptr && szTile->isOff() && ! szTile->isLocked() && r.value (id::roomSize) > 65.0f,
+           "with the Room off, its tiles draw dim yet stay editable");
 }
 
 //==============================================================================
@@ -716,10 +718,10 @@ void testFilter()
     check (about (r.value (id::roomFilter), 2.0f, 0.01f), "plus moves it one step up");
     r.tapButton ("Done");
 
-    // Off with its panel, like the others.
+    // Dimmed, not locked: Amp Filter draws dim when Amp is off yet stays editable.
     r.set (id::ampOn, 0.0f);
     r.drag (ampFilterTile, ampFilterTile + Pt (0.0f, -55.0f));
-    check (about (r.value (id::ampFilter), 0.0f, 0.01f), "with the Amp off, its Filter does nothing");
+    check (r.value (id::ampFilter) > 30.0f, "with the Amp off, its Filter draws dim yet stays editable");
 }
 
 //==============================================================================
@@ -979,7 +981,9 @@ void testPanelsAndHeader()
     r.set (id::roomSendClean, 0.0f);
     r.set (id::ampOn, 0.0f);
     r.tap (ampSendTrack);
-    check (about (r.value (id::roomSendAmp), 100.0f, 0.5f), "with the amp off, the Amp throw bar is dimmed and ignores clicks");
+    check (r.screen.getAmpSendFader().isQuiet() && about (r.value (id::roomSendAmp), 50.0f, 5.0f),
+           "with the amp off, the Amp throw bar draws dim yet stays editable");
+    r.set (id::roomSendAmp, 100.0f);
     r.set (id::ampOn, 1.0f);
 
     r.tap (matchLabel);
@@ -1624,7 +1628,10 @@ void testSlots()
         r.proc.loadPlugin (splitmix::room, *d);
         r.screen.tick();
         auto* size = dynamic_cast<Tile*> (r.part ("Room size"));
-        check (size != nullptr && size->isOff(), "Size says \"In plugin\" for the user's own room plugin");
+        r.set (id::roomSize, 50.0f);
+        r.drag (sizeTile, sizeTile + Pt (0.0f, -60.0f));
+        check (size != nullptr && size->isOff() && size->isLocked() && about (r.value (id::roomSize), 50.0f, 0.01f),
+               "Size says \"In plugin\" and stays locked for the user's own room plugin");
     }
 
     // From a file: the host's file chooser hands over a capture.
@@ -2416,10 +2423,22 @@ int main (int argc, char* argv[])
         r.tap (cleanSendTrack);
         check (r.value (id::roomSendClean) > 35.0f, "Clean throw still drags when Amp is off");
 
-        // Room off dims both throws.
+        // Room off dims both throws, yet keeps both throws, their pills, and Room tiles editable (dimmed, not locked).
         r.set (id::roomOn, 0.0f);
         check (r.screen.getAmpSendFader().isQuiet() && r.screen.getCleanSendFader().isQuiet(),
                "Room off dims both Clean and Amp throws");
+        r.set (id::roomSendClean, 10.0f);
+        r.tap (cleanSendTrack);
+        check (r.value (id::roomSendClean) > 35.0f, "dimmed Clean throw stays editable when Room is off");
+        r.set (id::roomSendAmp, 10.0f);
+        r.tap (ampSendTrack);
+        check (r.value (id::roomSendAmp) > 35.0f, "dimmed Amp throw stays editable when Room is off");
+        r.tap (cleanSendPill);
+        check (r.screen.getSheets().getKind() == Sheet::tile, "dimmed Clean send value pill still opens its sheet when Room is off");
+        r.tapButton ("Done");
+        r.set (id::roomSize, 50.0f);
+        r.drag (sizeTile, { sizeTile.x, sizeTile.y - 55.0f });
+        check (r.value (id::roomSize) > 65.0f, "dimmed Room Size tile stays editable when Room is off");
         r.set (id::ampOn, 1.0f);
         r.set (id::roomOn, 1.0f);
 
