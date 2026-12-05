@@ -2,7 +2,7 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 5c (independent Clean and Amp room throw faders) built, reviewed, and locally validated (`ctest` 4/4, `pluginval` strictness 10 VST3 & AU, `auval`). After the review, on 2026-12-05, the panel heads were made the same (Michael's ask), with no second review. Nothing of phase 5c or of the heads is committed yet. Waiting for Michael's go before Phase 6.
+**Status:** Phase 5c (independent Clean and Amp room throw faders) built, reviewed, and locally validated (`ctest` 4/4, `pluginval` strictness 10 VST3 & AU, `auval`). After the review, on 2026-12-05, the panel heads were made the same (Michael's ask), with no second review. On 2026-12-05 a Room send throw also got the height of the A/B Morph slider. All of it is in commit `8e3b895`, which is not pushed yet, so GitHub has not built it on Windows and Linux. Waiting for Michael's go before Phase 6.
 **Next step:** Michael looks at the new heads, tests the room throws in Bitwig/Reaper and gives "go" to start Phase 6 (Installers and release).
 
 ## Goal
