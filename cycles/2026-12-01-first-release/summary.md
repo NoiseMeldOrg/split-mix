@@ -2,7 +2,7 @@
 
 **Started:** 2026-12-01
 **Size:** big
-**Status:** Phase 5b (the A/B crossfader) built, reviewed, and locally validated (`ctest` 4/4, `pluginval` strictness 10 VST3 & AU, `auval`). Waiting for Michael's go before Phase 5c.
+**Status:** Phase 5b (the A/B crossfader) built (`dea2f25`), reviewed, locally validated (`ctest` 4/4, `pluginval` strictness 10 VST3 & AU, `auval`), and green on Mac, Windows, and Linux CI (run `47481486493`). Waiting for Michael's go before Phase 5c.
 **Next step:** Michael listens in Bitwig/Reaper and gives "go" to start Phase 5c (independent Clean and Amp room throw faders, mockup first).
 
 ## Goal

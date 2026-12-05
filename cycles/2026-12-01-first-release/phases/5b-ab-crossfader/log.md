@@ -1,6 +1,6 @@
 # Phase 5b log: The A/B crossfader
 
-**Built:** 2026-12-04. Mockup and plan locked in `d9c46ad`. The approved plan is `plan.md` in this folder.
+**Built:** 2026-12-04. Mockup and plan locked in `d9c46ad`, Phase 5b built and verified in `dea2f25`. The approved plan is `plan.md` in this folder.
 
 ## What's new in the plugin
 
@@ -28,6 +28,7 @@
 |---|---|
 | `ctest --test-dir build` on the Mac | 4 of 4 passed: `engine`, `ui`, `host`, `parameter_list` (53 parameters, 1 new line appended). Zero compiler warnings. |
 | `scripts/check-local.sh` | `pluginval` 1.0.4 strictness 10: VST3 SUCCESS, AU SUCCESS. `auval -v aumf Spmx Nmld`: AU VALIDATION SUCCEEDED. |
+| GitHub Actions CI (run `47481486493` on `dea2f25`) | All 3 green: Mac (`8m 32s`), Windows (`20m 10s`), Linux (`23m 53s`, including `pluginval` and `clap-validator`). |
 | Independent review (`review.md`) | Round 1 found 8 must-fix defects and 9 nice-to-have items. All 8 must-fix items and 7 nice-to-have items were fixed with new regression tests. Round 2 verified all 8 must-fix items and noted 5 small edge-case warnings; all 5 were then fixed and re-verified with full `ctest`, `pluginval` strictness 10, and `auval`. |
 | Pictures | Mockup shots (`screenshots/mockup-*.png`, `screenshots/candidate-d-*.png`) and plugin shots (`screenshots/plugin/*.png`, including `main-light-100.png`, `main-dark-100.png`, `morph-42-dark.png`, `main-dark-100-soft.png`, `display-blend-dark.png`), visually inspected side by side. |
 
