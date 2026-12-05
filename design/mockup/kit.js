@@ -601,7 +601,7 @@ function plugin(el,opt={}){
   }
   const snd={st:newSound(),t:1,cv:$('.band canvas')};
   snd.ctx=snd.cv.getContext('2d'); snd.dpr=Math.min(2,window.devicePixelRatio||1);
-  snd.cv.width=330*snd.dpr; snd.cv.height=96*snd.dpr;
+  snd.cv.width=330*snd.dpr; snd.cv.height=90*snd.dpr;
   if(opt.live) startLive(root,S,snd);
 
   let tt; const tEl=$('.toast');

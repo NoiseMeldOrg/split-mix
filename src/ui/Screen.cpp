@@ -15,19 +15,30 @@ namespace
 constexpr float messageWidth = 480.0f;
 
 const char* const unitTitles[] { "Amp", "Room" };
-const float unitTop[] { 176.0f, 508.0f };   // the top of the Amp panel and of the Room panel
-constexpr float topBandY = 68.0f, topBandHeight = 96.0f;
+// The Amp column, top to bottom: A/B Morph 90, Amp 214, Room send 102, Room 214, each 12 apart.
+// The Mix column: the display 90, then Mix 554.
+const float unitTop[] { 170.0f, 510.0f };   // the top of the Amp panel and of the Room panel
+constexpr float topBandY = 68.0f, topBandHeight = 90.0f;
 constexpr float ioPanelHeight = 656.0f;
-constexpr float panelTop = 176.0f, panelHeight = 548.0f, unitHeight = 216.0f;
-constexpr float sendPanelY = 404.0f, sendPanelHeight = 92.0f;
+constexpr float panelTop = 170.0f, panelHeight = 554.0f, unitHeight = 214.0f;
+constexpr float sendPanelY = 396.0f, sendPanelHeight = 102.0f;
 
 // One head for every panel (2026-12-05, design/README.md "The head of a panel"): In, A/B Morph,
 // Amp, Room send, Room, Mix and Out. The head is a row 24 tall that starts 9 under the panel's
 // top edge, so the middle of the name is 21 under the edge. The name, or the mark before it,
 // starts 17 from the panel's left edge. A mark takes 8, then 7 to the name. A note follows the
 // name after 8. Keys and values sit at the right, with their middle on the name's middle.
-// The body starts 41 under the top edge (Room send: 36).
-constexpr float headTop = 9.0f, headHeight = 24.0f, headLeft = 17.0f, headMark = 15.0f, bodyTop = 41.0f;
+// The body starts 44 under the top edge in all seven panels: 8 under the tallest key in a head,
+// the switch. What starts there is the thing you see: a bar, the A and B keys, the name row, the
+// Clean and Amp labels. A row in the body goes from 13 inside the panel's left edge to 13 inside
+// its right edge: the In and Out bars, the name row, the four tiles, the three mix bars.
+constexpr float headTop = 9.0f, headHeight = 24.0f, headLeft = 17.0f, headMark = 15.0f, bodyTop = 44.0f;
+// The name row of Amp and of Room: keys 36 tall, like A and B, with 4 of touch above and below.
+constexpr float nameRowHeight = 36.0f, nameRowRadius = 18.0f, nameRowSlop = 4.0f;
+// The four tiles of a panel, edge to edge: 13, 14 and 13 apart, 88.5 under the panel's top edge
+// (8.5 under the name row).
+constexpr float tileLeft[] { 153.0f, 234.0f, 316.0f, 397.0f };
+constexpr float tileTop = 88.5f;
 juce::Rectangle<float> headRow (float panelX, float panelY, float width, bool marked = false)
 {
     return { panelX + headLeft + (marked ? headMark : 0.0f), panelY + headTop, width, headHeight };
@@ -574,7 +585,8 @@ void Screen::build()
         const auto count = u == 0 ? splitmix::params::numBuiltInAmps : splitmix::params::numBuiltInRooms;
         const auto stepButton = [this, model, what, count] (Button& b, int direction)
         {
-            b.radius = 22.0f;
+            b.radius = nameRowRadius;
+            b.setSlop (0.0f, nameRowSlop);
             b.helpKey = "step";
             b.setTitle (juce::String (direction < 0 ? "Previous" : "Next") + " built-in " + what);
             b.onPaint = [this, direction] (juce::Graphics& g, const Button& self)
@@ -592,7 +604,8 @@ void Screen::build()
 
         stepButton (unit.previous, -1);
 
-        unit.name.radius = 22.0f;
+        unit.name.radius = nameRowRadius;
+        unit.name.setSlop (0.0f, nameRowSlop);
         unit.name.helpKey = "name_" + what;
         unit.name.setTitle ("Choose the " + what);
         unit.name.onPaint = [this, layer, on] (juce::Graphics& g, const Button& self)
@@ -617,7 +630,8 @@ void Screen::build()
         stepButton (unit.next, 1);
 
         // The user's own plugin: its own window.
-        unit.open.radius = 22.0f;
+        unit.open.radius = nameRowRadius;
+        unit.open.setSlop (0.0f, nameRowSlop);
         unit.open.helpKey = "open";
         unit.open.setTitle ("Open the " + what + " plugin's own window");
         unit.open.onPaint = [this] (juce::Graphics& g, const Button& self)
@@ -765,16 +779,18 @@ void Screen::layout()
 
     // A/B Morph panel (above Amp) and Scope/Blend display (above Mix).
     morphValue.place ({ 409.0f, 77.0f, 56.0f, 24.0f });
-    morphA.place ({ 153.0f, 113.0f, 44.0f, 36.0f });
-    morphFader.place ({ 205.0f, topBandY + bodyTop, 208.0f, 44.0f });
-    morphB.place ({ 421.0f, 113.0f, 44.0f, 36.0f });
-    display.place ({ 490.0f, 68.0f, 330.0f, 96.0f });
+    // A and B are 36 tall and start at the body's top. The slider's track (26) has its middle on
+    // theirs; its touch box is 44 tall, so it starts 4 above them.
+    morphA.place ({ 153.0f, topBandY + bodyTop, 44.0f, 36.0f });
+    morphFader.place ({ 205.0f, topBandY + bodyTop - 4.0f, 208.0f, 44.0f });
+    morphB.place ({ 421.0f, topBandY + bodyTop, 44.0f, 36.0f });
+    display.place ({ 490.0f, topBandY, 330.0f, topBandHeight });
 
     // Full-height In and Out rails (y = 68..724), measured in design/mockup/built/1-plugin.html.
-    inputFader.place ({ 34.5f, topBandY + bodyTop, 83.0f, 527.0f });
+    inputFader.place ({ 37.0f, topBandY + bodyTop, 78.0f, 524.0f });
     inMeter.place ({ 36.0f, 691.0f, 80.0f, 21.0f });
     inputName.place ({ 37.0f, 642.0f, 78.0f, 44.0f });
-    outputFader.place ({ 842.5f, topBandY + bodyTop, 83.0f, 527.0f });
+    outputFader.place ({ 845.0f, topBandY + bodyTop, 78.0f, 524.0f });
     outMeter.place ({ 844.0f, 691.0f, 80.0f, 21.0f });
     outputName.place ({ 845.0f, 642.0f, 78.0f, 44.0f });
 
@@ -790,10 +806,10 @@ void Screen::layout()
 
     int i = 0;
     for (auto* t : { &ampFilterTile, &driveTile, &ampToneTile, &cabTile })
-        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[0] + 90.5f, 68.0f, 68.0f });
+        t->place ({ tileLeft[i++], unitTop[0] + tileTop, 68.0f, 68.0f });
     i = 0;
     for (auto* t : { &roomFilterTile, &sizeTile, &distanceTile, &stretchTile })
-        t->place ({ 158.0f + 78.0f * (float) i++, unitTop[1] + 90.5f, 68.0f, 68.0f });
+        t->place ({ tileLeft[i++], unitTop[1] + tileTop, 68.0f, 68.0f });
 
     // Room send panel (phase 5c): non-overlapping 44 pt touch zones (value pills y=415..459, throws y=459..503).
     // A throw's track is 26 tall, as the A/B Morph slider's, at y=463..489.
@@ -803,7 +819,7 @@ void Screen::layout()
     ampSendValue.place ({ 409.0f, 415.0f, 56.0f, 44.0f });
     // Level match: a 32 tall key with its middle on the middle of "Mix" (the mockup's is 24 tall
     // with 10 of touch above and below; this one is 32 with 6, the same 44).
-    matchButton.place ({ 600.0f, 181.0f, 207.0f, 32.0f });
+    matchButton.place ({ 600.0f, panelTop + headTop + headHeight * 0.5f - 16.0f, 207.0f, 32.0f });
     bars.layout();
 
     sheets.setBounds (getLocalBounds());
@@ -829,18 +845,18 @@ void Screen::placeUnits()
         unit.open.setVisible (plugin);
         if (builtIn)
         {
-            unit.previous.place ({ 153.0f, y + bodyTop, 44.0f, 44.0f });
-            unit.name.place ({ 203.0f, y + bodyTop, 212.0f, 44.0f });
-            unit.next.place ({ 421.0f, y + bodyTop, 44.0f, 44.0f });
+            unit.previous.place ({ 153.0f, y + bodyTop, 44.0f, nameRowHeight });
+            unit.name.place ({ 205.0f, y + bodyTop, 208.0f, nameRowHeight });   // as wide as the A/B Morph slider, 8 from each arrow
+            unit.next.place ({ 421.0f, y + bodyTop, 44.0f, nameRowHeight });
         }
         else if (plugin)
         {
-            unit.name.place ({ 153.0f, y + bodyTop, 199.1f, 44.0f });
-            unit.open.place ({ 358.1f, y + bodyTop, 106.9f, 44.0f });
+            unit.name.place ({ 153.0f, y + bodyTop, 197.1f, nameRowHeight });
+            unit.open.place ({ 358.1f, y + bodyTop, 106.9f, nameRowHeight });
         }
         else
         {
-            unit.name.place ({ 153.0f, y + bodyTop, 312.0f, 44.0f });
+            unit.name.place ({ 153.0f, y + bodyTop, 312.0f, nameRowHeight });
         }
         unit.name.repaint();
     }

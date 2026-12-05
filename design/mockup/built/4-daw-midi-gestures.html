@@ -87,10 +87,11 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .bypd .wm{ color:var(--muted); --logo:var(--muted); }
 
 /* Layout: the sound goes left to right. Four uninterrupted columns from the header to the bottom:
-   IN (104), A/B Morph over Amp and Room (338), Scope/Blend over Mix (330), OUT (104).
+   IN (104), A/B Morph (90 tall) over Amp, Room send and Room (338), Scope/Blend (90 tall) over Mix (330), OUT (104).
+   In the Amp column: A/B Morph 90, Amp 214, Room send 102, Room 214, each 12 apart = 656.
    68 header + 656 columns + 12 at the bottom = 736. Columns never change width. */
 .grid{ display:grid; grid-template-columns:104px 338px 330px 104px; gap:12px; padding:0 24px 12px; height:656px; }
-.col-mid{ display:grid; grid-template-rows:96px minmax(0,1fr); gap:12px; min-height:0; min-width:0; }
+.col-mid{ display:grid; grid-template-rows:90px minmax(0,1fr); gap:12px; min-height:0; min-width:0; }
 .panel{ border-radius:22px; border:1px solid var(--line); padding:8px 12px 12px; position:relative; min-height:0; min-width:0;
   box-shadow:inset 2px 2px 6px var(--ilo), inset -2px -2px 6px var(--ihi); }
 /* One head for every panel (Michael, 2026-12-05: "let's be consistent"). In, A/B Morph, Amp, Room send, Room, Mix
@@ -100,9 +101,15 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
    - The name starts 17 from the panel's left edge. A mark before the name (a dot or an arrow) takes 8, then 7.
    - A note (what is loaded, "pre-fader") follows the name after 8, in 12 point gray.
    - Keys and values sit at the right, 13 from the panel's right edge, with their middle on the name's middle.
-   - The body starts 8 under the head: 41 under the panel's top edge. (Room send: 3, so its value windows fit.)
+   - The body starts 44 under the panel's top edge, in all seven panels, with no exception. That is 11 under the
+     head, and 8 under the tallest key in a head (the switch, 30 tall). At 41 the switch was 5 from the mix bars and
+     from the name row, which was too close (Michael, 2026-12-05: "some of the controls are too close to each other").
+     What starts at 44 is the thing you see: a bar, the A and B keys, the name row, the Clean and Amp labels.
+   - Under the last thing in a panel: 9 or 10 to the bottom edge in the four short panels, 13 in In, Mix and Out.
+   - A row in the body goes from the left edge of the panel's inside to the right edge (13 from each panel edge):
+     the name row, the four tiles, the three mix bars. So the rows line up with each other and with the head's keys.
    - Every name has the text color, in both styles. (In Soft, four names were gray and three were not.) */
-.ph{ display:flex; align-items:center; height:24px; margin:0 0 8px 0; flex:none; min-width:0; }
+.ph{ display:flex; align-items:center; height:24px; margin:0 0 11px 0; flex:none; min-width:0; }
 .panel h3{ display:flex; align-items:center; gap:7px; flex:none; margin:0 0 0 4px; font-size:14px; font-weight:500; color:var(--ink); line-height:24px; white-space:nowrap; }
 .ph h3 .dot{ width:8px; height:8px; border-radius:50%; display:block; flex:none; }
 .ph h3 svg{ width:12px; height:12px; margin:0 -2px; flex:none; }
@@ -129,14 +136,15 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
   font-variant-numeric:tabular-nums; white-space:nowrap; transition:opacity .15s, transform .15s; z-index:3; }
 .bub.show{ opacity:1; transform:translate(-50%,-14px); }
 
-/* In and Out: one bar each, then the name, then the meter's held peak (2026-12-04; it was a slim fader beside a meter).
+/* In and Out: one bar each, 78 wide: the width of the panel's inside, like every row (it was 83, and stood 2.5 out
+   on each side). Then the name, then the meter's held peak (2026-12-04; it was a slim fader beside a meter).
    The meter fills the track. The fader is a handle across it. Under the handle the track is filled and the meter is
    brighter, as on every bar. A tap on the bar clears its clip light. */
 .io{ display:flex; flex-direction:column; align-items:center; }
 .io .ph{ align-self:stretch; }
 .iorow{ flex:1; min-height:0; width:100%; display:flex; justify-content:center; }
-.fad{ display:flex; flex-direction:column; width:83px; flex:none; }
-.ft{ flex:1; width:83px; border-radius:20px; position:relative; }
+.fad{ display:flex; flex-direction:column; width:78px; flex:none; }
+.ft{ flex:1; width:78px; border-radius:20px; position:relative; }
 .ft .ic{ position:absolute; top:9px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
 .ft .ic svg{ width:44px; height:44px; display:block; overflow:visible; }
 .ft .track{ position:absolute; left:10px; right:10px; top:62px; bottom:10px; border-radius:12px; overflow:hidden;
@@ -147,8 +155,10 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .fad[data-k="input"] .fill{ background:var(--clean-m); }
 .fad[data-k="output"] .fill{ background:var(--out-fill); }
 /* The meter: one column for a mono sound, two for stereo. Green, then yellow from -12 dB, then red from -3 dB, on the
-   scale of -60 to +6 dB. `.lit` is the whole lit part. `.lit.u` lies on top of it: the brighter part under the handle. */
-.ft .pair, .bt .pair{ position:absolute; inset:0; display:flex; gap:3px; }
+   scale of -60 to +6 dB. `.lit` is the whole lit part. `.lit.u` lies on top of it: the brighter part under the handle.
+   The two columns are 4 apart on all five bars, so each sits on whole pixels: 27 wide on In and Out (a track 58 wide),
+   34 wide on a mix bar (a track 72 wide). */
+.ft .pair, .bt .pair{ position:absolute; inset:0; display:flex; gap:4px; }
 .ft .groove, .bt .groove{ flex:1; position:relative; }
 .ft .lit, .bt .lit{ position:absolute; inset:0; }
 .ft .lit{
@@ -178,19 +188,24 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .io.clipd .read{ color:var(--red); font-weight:600; }
 
 /* The Amp and Room panels: what is loaded, and four controls each */
-.rigcol{ display:grid; grid-template-rows:minmax(0,1fr) 92px minmax(0,1fr); gap:12px; min-height:0; min-width:0; }
+.rigcol{ display:grid; grid-template-rows:minmax(0,1fr) 102px minmax(0,1fr); gap:12px; min-height:0; min-width:0; }
 .unit{ display:flex; flex-direction:column; padding:8px 12px 9px; }
 .unit h3 .dot{ background:var(--amp); }
 .unit.room h3 .dot{ background:var(--room-line); }
 .unit.quiet h3 .dot{ background:var(--dimc); }
-.sel{ display:flex; align-items:center; gap:6px; height:44px; min-width:0; }
-.sel .step{ flex:none; width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--muted); }
+/* The name row: its keys are 36 tall, like A and B in the A/B Morph panel, and take a touch 4 above and below
+   (44 in all). They were 44 tall, which left 5.5 between them and the tiles. Now 9.5. */
+.sel{ display:flex; align-items:center; gap:8px; height:36px; min-width:0; }
+.sel button::before{ content:''; position:absolute; inset:-4px 0; }
+.sel .step{ flex:none; width:44px; height:36px; border-radius:18px; display:grid; place-items:center; color:var(--muted); }
 .sel .step svg{ width:14px; height:14px; pointer-events:none; }
-.sel .uname{ flex:1; min-width:0; height:44px; border-radius:22px; display:flex; align-items:center; justify-content:center; gap:7px; padding:0 14px!important; font-weight:500!important; }
+.sel .uname{ flex:1; min-width:0; height:36px; border-radius:18px; display:flex; align-items:center; justify-content:center; gap:7px; padding:0 14px!important; font-weight:500!important; }
 .sel .uname span{ min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sel .uname svg{ width:12px; height:12px; flex:none; color:var(--muted); pointer-events:none; }
-.sel .open{ flex:none; height:44px; padding:0 16px!important; border-radius:22px; font-weight:500!important; }
-.row3{ flex:1; min-height:0; display:flex; justify-content:space-around; align-items:flex-end; }
+.sel .open{ flex:none; height:36px; padding:0 16px!important; border-radius:18px; font-weight:500!important; }
+/* Four tiles, from edge to edge of the panel's inside: 13, 14 and 13 apart, so each sits on whole pixels. */
+.row3{ flex:1; min-height:0; display:flex; justify-content:flex-start; gap:13px; align-items:flex-end; }
+.row3 .ctl:nth-child(3){ margin-left:1px; }
 .unit .ctl .tile{ width:68px; height:68px; border-radius:17px; }
 .unit .ctl .tile .ic svg{ width:44px; height:44px; }
 /* Flip turns a layer's sound upside down */
@@ -209,11 +224,10 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .unit .pwr.on i{ background:var(--amp); }
 .unit.room .pwr.on i{ background:var(--room-line); }
 
-/* Room send panel (phase 5c): sits between Amp and Room (338 x 92), with independent pre-fader Clean and Amp throws.
+/* Room send panel (phase 5c): sits between Amp and Room (338 x 102), with independent pre-fader Clean and Amp throws.
    Its head is the head of every panel. "pre-fader" is its note, after the name.
    A throw is drawn like the A/B Morph slider (Michael, 2026-12-05): a track 26 tall and a handle 12 by 26. */
-.rsend{ box-sizing:border-box; height:92px; padding:8px 12px 6px; display:flex; flex-direction:column; }
-.rsend .ph{ margin-bottom:3px; }
+.rsend{ box-sizing:border-box; height:102px; padding:8px 12px 8px; display:flex; flex-direction:column; }
 .rsend h3 svg{ color:var(--room-line); }
 .rsend-bars{ display:grid; grid-template-columns:1fr 1fr; gap:12px; height:49px; }
 .tsend{ display:flex; flex-direction:column; justify-content:space-between; min-width:0; position:relative; }
@@ -246,8 +260,10 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .match{ display:flex; align-items:center; gap:9px; height:24px; margin-left:auto; font-weight:500!important; }
 .match::before{ content:''; position:absolute; inset:-10px 0; }
 .match .mg{ font-size:12px; font-weight:400; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.bars{ flex:1; min-height:0; display:flex; justify-content:space-around; align-items:stretch; padding:0 2px; }
-.barc{ display:flex; flex-direction:column; align-items:center; gap:4px; width:98px; }
+/* Three bars, from edge to edge of the panel's inside, 14 apart (they were 8 apart: in the Soft style their
+   shadows joined). The name under a bar is 98 wide, so it reaches 3 past each side of its bar. */
+.bars{ flex:1; min-height:0; display:flex; justify-content:space-between; align-items:stretch; padding:0; }
+.barc{ display:flex; flex-direction:column; align-items:center; gap:6px; width:92px; }
 .bt{ flex:1; width:92px; border-radius:24px; position:relative; }
 .bt .track{ position:absolute; left:10px; right:10px; top:74px; bottom:10px; border-radius:16px; overflow:hidden;
   box-shadow:inset 3px 3px 7px var(--ilo), inset -3px -3px 7px var(--ihi); }
@@ -265,8 +281,6 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .barc[data-k="clean"] .lit{ background:var(--clean-o); } .barc[data-k="clean"] .lit.u{ background:var(--clean-u); }
 .barc[data-k="amp"] .lit{ background:var(--amp-o); }     .barc[data-k="amp"] .lit.u{ background:var(--amp-u); }
 .barc[data-k="room"] .lit{ background:var(--room-o); }   .barc[data-k="room"] .lit.u{ background:var(--room-u); }
-/* 4 between a mix bar's two columns, so each is 34 wide and its edges sit on whole pixels (the track is 72 wide). */
-.bt .pair{ gap:4px; }
 .bt .ic{ position:absolute; top:10px; left:0; right:0; display:grid; place-items:center; pointer-events:none; }
 .bt .ic svg{ width:52px; height:52px; overflow:visible; }
 .bt .bub{ top:-6px; }
@@ -324,11 +338,17 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .scan .pb{ height:8px; border-radius:4px; margin-top:8px; position:relative; overflow:hidden; }
 .scan .pb i{ position:absolute; inset:0 60% 0 0; border-radius:4px; background:var(--room-line); }
 .set{ display:grid; gap:16px; }
-.set .grp > b{ display:block; font-size:12px; font-weight:500; color:var(--muted); margin:0 0 6px 4px; }
+/* In a sheet, a group's name, its notes and the text of its rows all start at the same place: 12 in (2026-12-05;
+   they started 4, 6 and 12 in). */
+.set .grp > b{ display:block; font-size:12px; font-weight:500; color:var(--muted); margin:0 0 6px 12px; }
 .tg{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:46px; padding:0 8px 0 12px; }
-.tg .val{ height:44px; padding:0 16px!important; border-radius:22px; color:var(--ink)!important; font-variant-numeric:tabular-nums; min-width:96px; }
+/* A key in a row is 36 tall, with 4 of touch above and below (44 in all). Rows are 46 tall, so two keys one above
+   the other are 10 apart. They were 44 tall and 2 apart, and in the Soft style their shadows joined (2026-12-05). */
+.tg .val{ height:36px; padding:0 16px!important; border-radius:18px; color:var(--ink)!important; font-variant-numeric:tabular-nums; min-width:96px; }
+.tg .val::before, .tg .pm::before{ content:''; position:absolute; inset:-4px 0; }
+.tg .pm{ height:36px; border-radius:18px; }
 .tg .acts{ display:flex; gap:8px; align-items:center; }
-.note{ font-size:12px; color:var(--muted); padding:0 6px; line-height:1.45; margin:0; }
+.note{ font-size:12px; color:var(--muted); padding:0 12px; line-height:1.45; margin:0; }
 .note.skipped{ padding:12px 14px 4px; }
 .rowk b{ font-weight:500; }
 .rowk span{ display:block; font-size:12px; color:var(--muted); }
@@ -351,29 +371,31 @@ body{ margin:0 auto; padding:24px 16px 48px; max-width:1000px; }
 .toast.show{ opacity:1; transform:translate(-50%,0); }
 .toast.act{ pointer-events:auto; cursor:pointer; }
 
-/* The Scope/Blend display sits at the top of the Mix column (330 x 96). A tap switches. */
-.band{ margin:0; height:96px; border-radius:18px; background:var(--scr-bg); position:relative; overflow:hidden; cursor:pointer;
+/* The Scope/Blend display sits at the top of the Mix column (330 x 90). A tap switches. */
+.band{ margin:0; height:90px; border-radius:18px; background:var(--scr-bg); position:relative; overflow:hidden; cursor:pointer;
   box-shadow:inset 3px 3px 10px rgba(0,0,0,.7), inset -2px -2px 6px rgba(255,255,255,.07); }
 .band canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 .band .bl{ position:absolute; left:14px; top:8px; font-size:12px; color:var(--scr-label); pointer-events:none; }
 
-/* A/B Morph panel (phase 5b): sits at the top of the Amp/Room column (338 x 96). */
-.abm{ box-sizing:border-box; height:96px; padding:8px 12px 10px; display:flex; flex-direction:column; }
+/* A/B Morph panel (phase 5b): sits at the top of the Amp/Room column (338 x 90). Its row is 36 tall, as the name
+   row of Amp and of Room: A, the slider and B take a touch 4 above and below (44 in all). */
+.abm{ box-sizing:border-box; height:90px; padding:8px 12px 9px; display:flex; flex-direction:column; }
 .mval{ flex:none; height:24px; margin-left:auto; border-radius:10px; display:flex; align-items:center; justify-content:center; }
 .mval::before{ content:''; position:absolute; inset:-10px -8px; }
 .mval small{ display:block; font-size:12px; font-weight:500; color:var(--muted); padding:2px 9px; line-height:15px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.abm-body{ display:flex; align-items:center; gap:8px; height:44px; }
+.abm-body{ display:flex; align-items:center; gap:8px; height:36px; }
 .abm-body .abb{ width:44px; height:36px; border-radius:18px; font-size:14px!important; font-weight:600!important; color:var(--muted)!important; flex:none; }
 .abm-body .abb::before{ content:''; position:absolute; inset:-4px 0; }
 .abm-body .abb.on{ background:var(--ink)!important; color:var(--bg)!important; box-shadow:none!important; }
-.mfad{ position:relative; flex:1; min-width:0; height:44px; display:flex; align-items:center; cursor:ew-resize; touch-action:none; }
+.mfad{ position:relative; flex:1; min-width:0; height:36px; display:flex; align-items:center; cursor:ew-resize; touch-action:none; }
+.mfad::before{ content:''; position:absolute; inset:-4px 0; }
 .mtrack{ position:relative; width:100%; height:26px; border-radius:13px; overflow:hidden;
   box-shadow:inset 2px 2px 5px var(--ilo), inset -2px -2px 5px var(--ihi); }
 .mfill{ position:absolute; left:0; top:0; bottom:0; background:var(--out-fill); }
 .mmid{ position:absolute; left:calc(50% - 1px); top:0; bottom:0; width:2px; background:var(--tick); z-index:2; pointer-events:none; }
-.mcap{ position:absolute; top:9px; width:12px; height:26px; border-radius:6px; background:var(--ink); z-index:3; pointer-events:none; box-shadow:0 2px 0 rgba(0,0,0,.3); }
+.mcap{ position:absolute; top:5px; width:12px; height:26px; border-radius:6px; background:var(--ink); z-index:3; pointer-events:none; box-shadow:0 2px 0 rgba(0,0,0,.3); }
 .mcap::after{ content:''; position:absolute; top:26%; bottom:26%; left:5.5px; width:1px; background:var(--bg); opacity:.8; }
-.mfad .bub{ top:-18px; }
+.mfad .bub{ top:-22px; }
 
 /* ---------- The surface styles ----------
    A theme is a set of colors (light or dark) plus a surface style. The layout and the icons never change.
@@ -1072,7 +1094,7 @@ function plugin(el,opt={}){
   }
   const snd={st:newSound(),t:1,cv:$('.band canvas')};
   snd.ctx=snd.cv.getContext('2d'); snd.dpr=Math.min(2,window.devicePixelRatio||1);
-  snd.cv.width=330*snd.dpr; snd.cv.height=96*snd.dpr;
+  snd.cv.width=330*snd.dpr; snd.cv.height=90*snd.dpr;
   if(opt.live) startLive(root,S,snd);
 
   let tt; const tEl=$('.toast');

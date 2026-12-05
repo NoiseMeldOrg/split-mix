@@ -296,6 +296,11 @@ private:
 
 namespace
 {
+// A raised key in a row of a sheet is 36 tall, with 4 of touch above and below (44 in all).
+// Rows are 46 tall, so two keys one above the other are 10 apart. They were 44 tall and 2 apart,
+// and in the Soft style their shadows joined (2026-12-05).
+constexpr float rowKeyHeight = 36.0f, rowKeyInset = 4.0f, rowKeyRadius = 18.0f;
+
 // The minus and plus buttons of a row, and its live MIDI Learn link.
 void addSteps (SheetPage& page, juce::Component& parent, Ui& ui, const juce::String& paramId, float y)
 {
@@ -303,7 +308,8 @@ void addSteps (SheetPage& page, juce::Component& parent, Ui& ui, const juce::Str
     {
         const juce::String sign (direction < 0 ? minusSign : juce::String ("+"));
         auto& b = page.button (parent, juce::String (direction < 0 ? "A little less: " : "A little more: ") + control (paramId).longLabel,
-                               { direction < 0 ? 375.6f : 435.6f, y, 52.0f, 44.0f }, 22.0f);
+                               { direction < 0 ? 375.6f : 435.6f, y + rowKeyInset, 52.0f, rowKeyHeight }, rowKeyRadius);
+        b.setSlop (0.0f, rowKeyInset);
         b.onPaint = [&ui, sign] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, sign, ui.fonts().text (20.0f), ui.pal().ink); };
         b.onClick = [&ui, paramId, direction]
         {
@@ -405,7 +411,7 @@ std::unique_ptr<SheetPage> layerPage (Ui& ui, int layer)
 
         drawParagraph (&g, ui.fonts().text (12.0f), p.muted,
                        "Pan moves the layer left or right. Width makes it narrower or wider. On a mono track, Pan and Width do nothing.",
-                       { 8.0f, top + 16.0f, 546.0f, 40.0f }, 17.4f);
+                       { 14.0f, top + 16.0f, 540.0f, 40.0f }, 17.4f);
     };
 
     const juce::String resetText ("Reset this layer");
@@ -507,7 +513,7 @@ std::unique_ptr<SheetPage> tilePage (Ui& ui, const juce::String& paramId)
                                   : juce::String ("Link this control to a knob on your controller.");
 
         drawText (g, ui.fonts().text (38.0f, 300), p.ink, valueOf (ui, paramId), { 2.0f, 16.0f, 558.0f, 46.0f });
-        drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 6.0f, 204.0f, 200.0f, 15.0f }, juce::Justification::centredLeft);
+        drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 14.0f, 204.0f, 200.0f, 15.0f }, juce::Justification::centredLeft);
         drawRowText (&g, ui, 14.0f, 225.0f, heading, sub, 420.0f, learning ? p.ink : p.muted, learning ? 600 : 400);
     };
 
@@ -607,7 +613,7 @@ std::unique_ptr<SheetPage> cabinetPage (Ui& ui)
         auto& s = ui.host().session();
         const bool learning = s.getMidiLearningParam() == id::ampCab;
         const auto sub = midiSubText (s, id::ampCab, true, "Steps through the built-in cabinets");
-        drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 6.0f, midiTop, 200.0f, 15.0f }, juce::Justification::centredLeft);
+        drawText (g, ui.fonts().text (12.0f, 500), p.muted, "MIDI", { 14.0f, midiTop, 200.0f, 15.0f }, juce::Justification::centredLeft);
         drawRowText (&g, ui, 14.0f, midiTop + 21.0f, "Cabinet: " + cabName (ui.params().cab.index()), sub, 349.6f,
                      learning ? p.ink : p.muted, learning ? 600 : 400);
     };
@@ -944,7 +950,7 @@ std::unique_ptr<SheetPage> knobsPage (Ui& ui, int layer)
 
     const auto intro = has ? "A DAW cannot see inside " + pluginName + ". Link a knob to a control in the plugin, and the DAW can then automate it as \"" + title + " knob 1\" to \"" + title + " knob 8\"."
                            : "Load your own plugin in the " + title + " panel first. The built-in sounds need no linking, because their controls are already in the DAW.";
-    const auto introHeight = drawParagraph (nullptr, ui.fonts().text (12.0f), ui.pal().muted, intro, { 0.0f, 0.0f, 527.0f, 100.0f }, 17.4f);
+    const auto introHeight = drawParagraph (nullptr, ui.fonts().text (12.0f), ui.pal().muted, intro, { 0.0f, 0.0f, 521.0f, 100.0f }, 17.4f);
     const auto rowsTop = has ? 2.0f + introHeight + 16.0f : 0.0f;
 
     if (has)
@@ -952,7 +958,8 @@ std::unique_ptr<SheetPage> knobsPage (Ui& ui, int layer)
         for (int k = 0; k < 8; ++k)
         {
             const auto y = rowsTop + 46.0f * (float) k;
-            auto& link = page->button (inner, "Link knob " + juce::String (k + 1), { 441.0f, y + 1.0f, 96.0f, 44.0f }, 22.0f);
+            auto& link = page->button (inner, "Link knob " + juce::String (k + 1), { 441.0f, y + 1.0f + rowKeyInset, 96.0f, rowKeyHeight }, rowKeyRadius);
+            link.setSlop (0.0f, rowKeyInset);
             link.onPaint = [&ui, &slots, layer, k] (juce::Graphics& g, const Button& self)
             {
                 look::raisedText (g, ui, self, slots.getKnobInfo (layer, k).linking ? "Cancel" : "Link", ui.fonts().text (14.0f, 500), ui.pal().ink);
@@ -988,7 +995,7 @@ std::unique_ptr<SheetPage> knobsPage (Ui& ui, int layer)
     body.onPaint = [&ui, &slots, layer, has, intro, rowsTop, title, pluginName] (juce::Graphics& g)
     {
         const auto& p = ui.pal();
-        drawParagraph (&g, ui.fonts().text (12.0f), p.muted, intro, { 8.0f, has ? 2.0f : 14.0f, 527.0f, 100.0f }, 17.4f);
+        drawParagraph (&g, ui.fonts().text (12.0f), p.muted, intro, { 14.0f, has ? 2.0f : 14.0f, 521.0f, 100.0f }, 17.4f);
         if (! has)
             return;
         for (int k = 0; k < 8; ++k)
@@ -1050,7 +1057,7 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     {
         y += gapAbove;
         lines->push_back ({ y, text, false });
-        y += drawParagraph (nullptr, noteFont, ui.pal().muted, text, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f);
+        y += drawParagraph (nullptr, noteFont, ui.pal().muted, text, { 0.0f, 0.0f, 525.0f, 100.0f }, 17.4f);
     };
     const auto endGroup = [&] { y += 16.0f; };
 
@@ -1063,7 +1070,8 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
             rowLabels->push_back ({ y, row.label });
             const auto font = ui.fonts().text (14.0f);
             const auto w = juce::jlimit (96.0f, 300.0f, textWidth (font, row.value) + 34.0f);
-            auto& b = page->button (inner, row.label, { 537.0f - w, y + 1.0f, w, 44.0f }, 22.0f);
+            auto& b = page->button (inner, row.label, { 537.0f - w, y + 1.0f + rowKeyInset, w, rowKeyHeight }, rowKeyRadius);
+            b.setSlop (0.0f, rowKeyInset);
             b.onPaint = [&ui, value = row.value, font] (juce::Graphics& g, const Button& self)
             {
                 box::raised (g, ui.shadows(), ui.pal(), self.box(), self.radius, self.isDown());
@@ -1178,7 +1186,8 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     {
         const juce::String text (layer == ampLayer ? "Amp plugin" : "Room plugin");
         rowLabels->push_back ({ y, text });
-        auto& b = page->button (inner, text + " knobs", { 441.0f, y + 1.0f, 96.0f, 44.0f }, 22.0f);
+        auto& b = page->button (inner, text + " knobs", { 441.0f, y + 1.0f + rowKeyInset, 96.0f, rowKeyHeight }, rowKeyRadius);
+        b.setSlop (0.0f, rowKeyInset);
         b.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "8 knobs", ui.fonts().text (14.0f), ui.pal().ink); };
         b.onClick = [raw, layer] { raw->openNext (Sheet::knobs, juce::String (layer)); };
         y += 46.0f;
@@ -1198,7 +1207,8 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     }
     rowLabels->push_back ({ y, "Add another folder for VST3 plugins" });
     {
-        auto& add = page->button (inner, "Add a folder", { 419.0f, y + 1.0f, 118.0f, 44.0f }, 22.0f);
+        auto& add = page->button (inner, "Add a folder", { 419.0f, y + 1.0f + rowKeyInset, 118.0f, rowKeyHeight }, rowKeyRadius);
+        add.setSlop (0.0f, rowKeyInset);
         add.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "Add a folder", ui.fonts().text (14.0f), ui.pal().ink); };
         add.onClick = [&host, &pluginList, safePage = juce::Component::SafePointer<SheetPage> (raw)]
         {
@@ -1217,7 +1227,8 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
     label ("About");
     rowLabels->push_back ({ y, "Version, licenses, updates and support" });
     {
-        auto& ab = page->button (inner, "About Split Mix", { 401.0f, y + 1.0f, 136.0f, 44.0f }, 22.0f);
+        auto& ab = page->button (inner, "About Split Mix", { 401.0f, y + 1.0f + rowKeyInset, 136.0f, rowKeyHeight }, rowKeyRadius);
+        ab.setSlop (0.0f, rowKeyInset);
         ab.onPaint = [&ui] (juce::Graphics& g, const Button& self) { look::raisedText (g, ui, self, "About Split Mix", ui.fonts().text (14.0f), ui.pal().ink); };
         ab.onClick = [raw] { raw->openNext (Sheet::about, {}); };
         y += 46.0f;
@@ -1236,9 +1247,9 @@ std::unique_ptr<SheetPage> settingsPage (Ui& ui)
         for (const auto& line : *lines)
         {
             if (line.isLabel)
-                drawText (g, ui.fonts().text (12.0f, 500), p.muted, line.text, { 6.0f, line.y, 500.0f, 15.0f }, juce::Justification::centredLeft);
+                drawText (g, ui.fonts().text (12.0f, 500), p.muted, line.text, { 14.0f, line.y, 500.0f, 15.0f }, juce::Justification::centredLeft);
             else
-                drawParagraph (&g, noteFont, p.muted, line.text, { 8.0f, line.y, 531.0f, 80.0f }, 17.4f);
+                drawParagraph (&g, noteFont, p.muted, line.text, { 14.0f, line.y, 525.0f, 80.0f }, 17.4f);
         }
         for (const auto& row : *rowLabels)
             drawText (g, ui.fonts().text (14.0f), p.ink, row.text, { 14.0f, row.y, 380.0f, 46.0f }, juce::Justification::centredLeft, true);
@@ -1336,7 +1347,8 @@ std::unique_ptr<SheetPage> presetsPage (Ui& ui, const juce::String& what)
             page->search->onEscape = [raw] { raw->rebuildWith = "r"; };
             page->autoStartTyping = true;
 
-            auto& saveBtn = page->button (inner, "Save name", { 374.0f, y + 1.0f, 84.0f, 44.0f }, 22.0f);
+            auto& saveBtn = page->button (inner, "Save name", { 374.0f, y + 1.0f + rowKeyInset, 84.0f, rowKeyHeight }, rowKeyRadius);
+            saveBtn.setSlop (0.0f, rowKeyInset);
             saveBtn.onPaint = [&ui] (juce::Graphics& g, const Button& self)
             {
                 look::raisedText (g, ui, self, "Save", ui.fonts().text (14.0f, 500), ui.pal().ink);
@@ -1412,7 +1424,7 @@ std::unique_ptr<SheetPage> presetsPage (Ui& ui, const juce::String& what)
     {
         const juce::String emptyNote ("You have no presets yet. Tap Save as new to keep the sound you hear now.");
         texts->push_back ({ y, emptyNote, false });
-        y += drawParagraph (nullptr, noteFont, ui.pal().muted, emptyNote, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f) + 12.0f;
+        y += drawParagraph (nullptr, noteFont, ui.pal().muted, emptyNote, { 0.0f, 0.0f, 525.0f, 100.0f }, 17.4f) + 12.0f;
     }
     else
     {
@@ -1430,7 +1442,7 @@ std::unique_ptr<SheetPage> presetsPage (Ui& ui, const juce::String& what)
     const juce::String footNote ("A change you make is kept with its preset until you close the project, even when you step to another preset and back. "
                                  "Save keeps it for good. Each of your presets is one file, so you can copy and share it.");
     texts->push_back ({ y, footNote, false });
-    y += drawParagraph (nullptr, noteFont, ui.pal().muted, footNote, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f) + 10.0f;
+    y += drawParagraph (nullptr, noteFont, ui.pal().muted, footNote, { 0.0f, 0.0f, 525.0f, 100.0f }, 17.4f) + 10.0f;
     body.setContentHeight (y);
 
     body.onPaint = [&ui, texts, noteFont] (juce::Graphics& g)
@@ -1439,9 +1451,9 @@ std::unique_ptr<SheetPage> presetsPage (Ui& ui, const juce::String& what)
         for (const auto& t : *texts)
         {
             if (t.isLabel)
-                drawText (g, ui.fonts().text (12.0f, 500), p.muted, t.text, { 6.0f, t.y, 500.0f, 15.0f }, juce::Justification::centredLeft);
+                drawText (g, ui.fonts().text (12.0f, 500), p.muted, t.text, { 14.0f, t.y, 500.0f, 15.0f }, juce::Justification::centredLeft);
             else
-                drawParagraph (&g, noteFont, p.muted, t.text, { 8.0f, t.y, 531.0f, 100.0f }, 17.4f);
+                drawParagraph (&g, noteFont, p.muted, t.text, { 14.0f, t.y, 525.0f, 100.0f }, 17.4f);
         }
     };
 
@@ -1553,7 +1565,7 @@ std::unique_ptr<SheetPage> licensesPage (Ui& ui)
         rowsHeight += drawRowText (nullptr, ui, 14.0f, rowsHeight, e.name, e.note, 360.0f, ui.pal().muted);
     const float noteY = rowsHeight + 12.0f;
     const juce::String footerNote ("Split Mix itself is open source under the AGPLv3 license. Each built-in amp, cabinet and room is listed here with its maker.");
-    const auto noteH = drawParagraph (nullptr, ui.fonts().text (12.0f), ui.pal().muted, footerNote, { 0.0f, 0.0f, 531.0f, 100.0f }, 17.4f);
+    const auto noteH = drawParagraph (nullptr, ui.fonts().text (12.0f), ui.pal().muted, footerNote, { 0.0f, 0.0f, 525.0f, 100.0f }, 17.4f);
     body.setContentHeight (noteY + noteH + 10.0f);
 
     body.onPaint = [&ui, &code, &sounds, noteY, footerNote] (juce::Graphics& g)
@@ -1571,7 +1583,7 @@ std::unique_ptr<SheetPage> licensesPage (Ui& ui)
         for (const auto& e : sounds)
             drawEntry (e);
 
-        drawParagraph (&g, ui.fonts().text (12.0f), p.muted, footerNote, { 8.0f, noteY, 531.0f, 100.0f }, 17.4f);
+        drawParagraph (&g, ui.fonts().text (12.0f), p.muted, footerNote, { 14.0f, noteY, 525.0f, 100.0f }, 17.4f);
     };
 
     footLink (*page, ui, "Back to About", 18.0f).onClick = [raw] { raw->openNext (Sheet::about, {}); };

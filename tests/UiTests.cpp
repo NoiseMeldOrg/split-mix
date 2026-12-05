@@ -314,18 +314,18 @@ struct Rig
 };
 
 // Places on the layout (design/mockup/built/1-plugin.html, measured; see design/README.md).
-constexpr float barX[] { 555.0f, 655.0f, 755.0f };   // the middle of each bar
-constexpr float trackTop = 291.0f, trackHeight = 314.0f;
+constexpr float barX[] { 549.0f, 655.0f, 761.0f };   // the middle of each bar
+constexpr float trackTop = 288.0f, trackHeight = 313.0f;
 float trackY (float level) { return trackTop + (1.0f - level) * trackHeight; }
-constexpr float barIconY = 253.0f;                    // the icon above each track
-constexpr float barNameY = 630.0f, barNumberY = 652.0f; // the name under a bar, and its number
+constexpr float barIconY = 250.0f;                    // the icon above each track
+constexpr float barNameY = 628.0f, barNumberY = 650.0f; // the name under a bar, and its number
 constexpr float msY = 689.0f;                          // the middle of M and S
-float muteX (int k) { return 531.0f + 100.0f * (float) k; }
-float soloX (int k) { return 579.0f + 100.0f * (float) k; }
+float muteX (int k) { return 525.0f + 106.0f * (float) k; }
+float soloX (int k) { return 573.0f + 106.0f * (float) k; }
 
 // The panel tiles: Amp is Filter, Drive, Tone, Cab; Room is Filter, Size, Distance, Stretch.
-float tileX (int i) { return 192.0f + 78.0f * (float) i; }
-constexpr float ampTileY = 300.5f, roomTileY = 632.5f;
+float tileX (int i) { constexpr float x[] { 187.0f, 268.0f, 350.0f, 431.0f }; return x[i]; }   // the middle of each tile
+constexpr float ampTileY = 292.5f, roomTileY = 632.5f;
 const Pt ampFilterTile { tileX (0), ampTileY }, driveTile { tileX (1), ampTileY }, ampToneTile { tileX (2), ampTileY }, cabTile { tileX (3), ampTileY };
 const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTileY }, distanceTile { tileX (2), roomTileY }, stretchTile { tileX (3), roomTileY };
 
@@ -333,22 +333,22 @@ const Pt roomFilterTile { tileX (0), roomTileY }, sizeTile { tileX (1), roomTile
 const Pt inputTrack { 76.0f, 400.0f }, outputTrack { 884.0f, 400.0f };   // the middle of each bar's track
 const Pt inputName { 76.0f, 664.0f }, outputName { 884.0f, 664.0f };
 const Pt inPeakNumber { 76.0f, 701.0f }, outPeakNumber { 884.0f, 701.0f };   // the held peak, under each name
-constexpr float faderTrackHeight = 455.0f;
+constexpr float faderTrackHeight = 452.0f;
 
 // The Amp and Room panels' top rows (y: Amp, Room) and Room send panel (phase 5c).
 constexpr float switchX = 438.0f, flipX = 378.0f, nameX = 309.0f, leftX = 175.0f, rightX = 443.0f;
-constexpr float ampRowY = 197.0f, roomRowY = 529.0f, ampPickY = 239.0f, roomPickY = 571.0f;
+constexpr float ampRowY = 191.0f, roomRowY = 531.0f, ampPickY = 232.0f, roomPickY = 572.0f;
 const Pt cleanSendTrack { 228.0f, 476.0f }, ampSendTrack { 390.0f, 476.0f };
 const Pt cleanSendPill { 285.0f, 449.5f }, ampSendPill { 447.0f, 449.5f };
-const Pt matchLabel { 720.0f, 197.0f }, matchSwitch { 780.0f, 197.0f };
+const Pt matchLabel { 720.0f, 191.0f }, matchSwitch { 780.0f, 191.0f };
 const Pt display { 655.0f, 116.0f };
 const Pt nothing { 300.0f, 730.0f };   // the gap under the panels
 
 // The header and A/B Morph panel (phase 5b Candidate D).
 const Pt splitMixName { 100.0f, 34.0f }, presetPrev { 249.7f, 34.0f }, presetName { 397.7f, 34.0f }, presetNext { 545.7f, 34.0f };
 const Pt undoKey { 640.0f, 34.0f }, redoKey { 690.0f, 34.0f };
-const Pt sideA { 175.0f, 131.0f }, sideB { 443.0f, 131.0f };
-const Pt morphTrack { 309.0f, 131.0f }, morphReadout { 437.0f, 89.0f };
+const Pt sideA { 175.0f, 130.0f }, sideB { 443.0f, 130.0f };
+const Pt morphTrack { 309.0f, 130.0f }, morphReadout { 437.0f, 89.0f };
 const Pt help { 748.0f, 34.0f }, gear { 798.0f, 34.0f }, bypass { 856.0f, 34.0f }, logo { 914.0f, 34.0f };
 
 //==============================================================================
@@ -361,12 +361,12 @@ void testBars()
 
         // Only the track takes a touch. The name, the number, the icon and the gaps do nothing.
         r.tap ({ barX[1], barIconY });   // the icon above the Amp track
-        r.tap ({ barX[1], 273.0f });     // just under the icon, more than 12 points above the track
-        r.tap ({ 605.0f, 400.0f });      // the gap between Clean and Amp
-        r.tap ({ 504.0f, 400.0f });      // left of the Clean bar
-        r.tap ({ 605.0f, msY });         // between Clean's S and Amp's M
+        r.tap ({ barX[1], 270.0f });     // low on the icon, more than 12 points above the track
+        r.tap ({ 602.0f, 400.0f });      // the gap between Clean and Amp
+        r.tap ({ 498.0f, 400.0f });      // left of the Clean bar
+        r.tap ({ 602.0f, msY });         // between Clean's S and Amp's M
         r.tap ({ 655.0f, msY });         // the gap between M and S
-        r.tap ({ 705.0f, msY });         // between Amp's S and Room's M
+        r.tap ({ 708.0f, msY });         // between Amp's S and Room's M
         check (r.levelsAre (70, 60, 35), "taps on the icon, the gaps and around the buttons change no level: " + r.levelsText());
 
         r.tap ({ barX[1], barNameY });   // the name "Amp"
@@ -1047,7 +1047,7 @@ void testPanelsAndHeader()
 
     // The A/B Morph controls sit in the A/B Morph panel above Amp (phase 5b Candidate D).
     if (auto* mf = r.part ("A/B morph"))
-        check (mf->getShape() == juce::Rectangle<float> (205.0f, 109.0f, 208.0f, 44.0f), "the A/B morph crossfader is 208 by 44 in the A/B Morph panel");
+        check (mf->getShape() == juce::Rectangle<float> (205.0f, 108.0f, 208.0f, 44.0f), "the A/B morph crossfader is 208 by 44 in the A/B Morph panel");
     else
         check (false, "the screen has the A/B morph crossfader");
 
@@ -1828,7 +1828,7 @@ void testPhase5bUi()
            "tapping A switches editSide back to A and snaps A/B morph to 0%");
 
     // 2. Drag crossfader to ~50%: ab_morph moves, Clean bar displays live 50% while APVTS stays at 20%!
-    r.drag ({ 215.0f, 131.0f }, { 309.0f, 131.0f });
+    r.drag ({ 215.0f, 130.0f }, { 309.0f, 130.0f });
     r.screen.tick();
     check (about (r.value (id::abMorph), 50.0f, 4.0f),
            "dragging MorphFader to middle sets ab_morph near 50% (" + juce::String (r.value (id::abMorph), 1) + "%)");
@@ -1845,7 +1845,7 @@ void testPhase5bUi()
            "tapping active A while mid-morph snaps morph to 0% and stays on A");
 
     // 4. Dragging all the way to B end syncs editSide to B on release.
-    r.drag ({ 220.0f, 131.0f }, { 412.0f, 131.0f });
+    r.drag ({ 220.0f, 130.0f }, { 412.0f, 130.0f });
     r.screen.tick();
     check (about (r.value (id::abMorph), 100.0f, 0.5f) && r.proc.getHeardSide() == 1,
            "releasing MorphFader at right end syncs editSide to B");
@@ -1883,21 +1883,21 @@ void testPhase5bUi()
 
     // 8. Review regression (Finding 8): Shift mid-drag release never jumps, and double-click anywhere resets to A.
     r.tap (sideA);
-    r.down ({ 220.0f, 131.0f });
+    r.down ({ 220.0f, 130.0f });
     r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
     for (int i = 1; i <= 10; ++i)
-        r.move ({ 220.0f + 8.0f * (float) i, 131.0f });
+        r.move ({ 220.0f + 8.0f * (float) i, 130.0f });
     const auto beforeRel = r.value (id::abMorph);
     r.mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
-    r.move ({ 302.0f, 131.0f });
+    r.move ({ 302.0f, 130.0f });
     const auto afterRel = r.value (id::abMorph);
-    r.up ({ 302.0f, 131.0f });
+    r.up ({ 302.0f, 130.0f });
     check (beforeRel > 5.0f && std::abs (afterRel - beforeRel) < 3.0f,
            "releasing Shift mid-drag on MorphFader never jumps (" + juce::String (beforeRel, 1) + " -> " + juce::String (afterRel, 1) + ")");
 
     r.set (id::abMorph, 40.0f);
-    r.quickTap ({ 350.0f, 131.0f });
-    r.quickTap ({ 350.0f, 131.0f });
+    r.quickTap ({ 350.0f, 130.0f });
+    r.quickTap ({ 350.0f, 130.0f });
     r.screen.tick();
     check (about (r.value (id::abMorph), 0.0f, 0.5f) && r.proc.getHeardSide() == 0,
            "mouse double-click away from MorphFader handle resets to A");

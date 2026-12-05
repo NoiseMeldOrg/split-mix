@@ -264,12 +264,15 @@ void MixBars::layout()
     for (int k = 0; k < 3; ++k)
     {
         const auto i = (size_t) k;
-        const auto x = 506.0f + 100.0f * (float) k;
-        bars[i]->place ({ x + 3.0f, 217.0f, 92.0f, 398.0f });   // 41 under the Mix panel's top edge, as every panel's body
-        names[i]->place ({ x, 619.0f, 98.0f, 44.0f });
-        // M and S sit 4 points apart, so a pair reads as one; the pairs are 8 apart.
-        mutes[i]->place ({ x + 3.0f, 667.0f, 44.0f, 44.0f });
-        solos[i]->place ({ x + 51.0f, 667.0f, 44.0f, 44.0f });
+        // The three bars go from edge to edge of the Mix panel's inside (503 to 807), 14 apart,
+        // and start 44 under the panel's top edge, as every panel's body.
+        const auto x = 503.0f + 106.0f * (float) k;
+        bars[i]->place ({ x, 214.0f, 92.0f, 397.0f });
+        // The name is 6 under its bar, and M and S are 6 under the name, as under the In and Out bars.
+        names[i]->place ({ x - 3.0f, 617.0f, 98.0f, 44.0f });
+        // M and S sit 4 points apart, so a pair reads as one; the pairs are 14 apart.
+        mutes[i]->place ({ x, 667.0f, 44.0f, 44.0f });
+        solos[i]->place ({ x + 48.0f, 667.0f, 44.0f, 44.0f });
     }
 }
 

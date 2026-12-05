@@ -59,6 +59,32 @@ Files: `design/mockup/kit.css`, `design/mockup/kit.js`, `design/mockup/built/*.h
 
 Checks: `ctest` 4 of 4 (`ui` 321 of 321). `scripts/check-local.sh`: pluginval strictness 10 on the VST3 SUCCESS and on the AU SUCCESS, and auval "AU VALIDATION SUCCEEDED". No separate reviewer looked at this change.
 
+## After the review: a layout review of all four looks (2026-12-05)
+
+Michael asked: "please review the layout in both screen and soft and light and dark and make changes that you recommend. I see some of the controls are too close to each other in the soft mode, and there may be other issues". While it ran he added: "is the spacing consistent in the places it should be? spacing between headings and the controls below them the layout should be consistent as much as possible, or in ways that matter".
+
+How it was reviewed: sharp pictures of the mockup in all four looks (`shot.py --scale 2`), cut into close-ups, and every gap measured with `measure.py`. The layout is the same in every look, so a fault shows in all four. Soft shows it most, because its soft shadows fill a small gap.
+
+What was found, and what was done:
+
+| Found | Done |
+|---|---|
+| The name row was 5.5 from the tiles under it. Flip and the switch were 5 from the name row. | The name row's keys are 36 tall (were 44), with a 44 touch. Now 8 above the row and 8.5 under it. |
+| The Level match switch was 5 from the mix bars. | The body of every panel starts 44 under the top edge (was 41). |
+| The mix bars were 8 apart, and in Soft their shadows joined. The tiles were 10 apart. | The bars are 14 apart and the tiles 13, 14 and 13. Both rows now go from edge to edge of the panel's inside, as the name row does. |
+| The space under a heading was not the same everywhere: 11 in most panels, 15 in A/B Morph, 3 in Room send. | 11 in all seven. For this the A/B Morph panel and the display are 90 tall (were 96), Room send is 102 (was 92), Amp and Room are 214 (were 216), Mix is 554 (was 548). |
+| The In and Out bars were 83 wide, 2.5 wider than the panel's inside, on half pixels. | 78 wide, on whole pixels. Their meter columns are 4 apart, as on the mix bars. |
+| The name under a mix bar was 4 under it; under an In or Out bar, 6. | 6 on all five. |
+| The A/B slider row and the name row had gaps of 8 and of 6. | 8 in both. The slider and the name key are both 208 wide, one over the other. |
+| In a sheet, raised keys one above the other were 2 apart (minus and plus, "8 knobs", "Link"). | Raised keys in a sheet's rows are 36 tall with a 44 touch: 10 apart. |
+| In a sheet, a group's name, its notes and its rows started 6, 8 and 14 in. | All start 14 in. |
+
+Looked at and left alone: the display's own label (Michael: "the scope is different obviously"), the header, the size of the tiles, M and S (4 apart in a pair on purpose), and the space under the last thing in a panel (9 or 10 in the short panels, 13 in In, Mix and Out).
+
+Files: `design/mockup/kit.css`, `design/mockup/kit.js`, `design/mockup/built/*.html`, `design/README.md`, `src/ui/Screen.cpp`, `src/ui/MixBars.cpp`, `src/ui/Sheets.cpp`, `tests/UiTests.cpp` (new places for the test taps only).
+
+Checks: `ctest` 4 of 4 (`ui` 321 of 321). `scripts/check-local.sh`: pluginval strictness 10 on the VST3 SUCCESS and on the AU SUCCESS, and auval "AU VALIDATION SUCCEEDED". No separate reviewer looked at this change. Pictures: `screenshots/` and `screenshots/plugin/` are new; `screenshots/before-layout-review/` holds the four looks as they were.
+
 ## Not checked by the builder
 
 - **Live Bitwig and Reaper check (fresh VST3, AU, CLAP, and Standalone installed locally):**
