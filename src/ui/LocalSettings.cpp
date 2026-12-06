@@ -1,16 +1,14 @@
 #include "LocalSettings.h"
 
+#include "../SettingsFolder.h"
+
 namespace splitmix::ui
 {
 namespace
 {
 juce::PropertiesFile::Options options()
 {
-    juce::PropertiesFile::Options o;
-    o.applicationName = "Split Mix";
-    o.folderName = "Noise Meld";
-    o.filenameSuffix = ".settings";
-    o.osxLibrarySubFolder = "Application Support";
+    auto o = splitmix::settingsFileOptions();
     o.millisecondsBeforeSaving = 500;
     return o;
 }
@@ -71,25 +69,49 @@ void LocalSettings::setWindowScale (float s)
     sendSynchronousChangeMessage();   // always called on the message thread
 }
 
-bool LocalSettings::takeFirstStart()
+namespace
 {
-    static const char* const key = "firstStartDone";
-    if (file->getBoolValue (key, false))
+const char* const firstStartKey = "firstStartDone";
+}
+
+bool LocalSettings::firstStartPending()
+{
+    if (file->getBoolValue (firstStartKey, false))
         return false;
 
     // Another Split Mix on this computer (another DAW, another plugin format) may have had its
     // first start since this file was read, so look at the file itself. Only this one value is
-    // taken from it: the settings in memory stay as they are, and nothing is written.
-    if (juce::PropertiesFile (file->getFile(), options()).getBoolValue (key, false))
+    // taken from it: the settings in memory stay as they are.
+    juce::PropertiesFile onDisk (file->getFile(), options());
+    if (onDisk.getBoolValue (firstStartKey, false))
     {
-        file->getAllProperties().set (key, "1");   // in memory only, so a later save keeps it in the file
+        file->getAllProperties().set (firstStartKey, "1");   // in memory only, so a later save keeps it in the file
         return false;
     }
 
-    file->setValue (key, true);
-    // Written at once, so a second window does not also start with Help. If the file cannot be
-    // written, skip Help: that is better than Help at every start.
-    return file->save();
+    // If the settings cannot be saved, the first start could never be marked as done, and its
+    // text would show at every start. So write the file back as it is, and with no luck there
+    // is no first start. (The copy from the file is saved, not the settings in memory: those
+    // may be older than what another Split Mix wrote.)
+    return onDisk.save();
+}
+
+void LocalSettings::finishFirstStart()
+{
+    if (file->getBoolValue (firstStartKey, false))
+        return;
+
+    // Add the one value to the file as it is now, at once, so the next window starts as usual
+    // and no other Split Mix loses a setting it wrote since this file was read.
+    juce::PropertiesFile onDisk (file->getFile(), options());
+    onDisk.setValue (firstStartKey, true);
+    onDisk.save();
+    file->getAllProperties().set (firstStartKey, "1");       // and a later save from here keeps it
+}
+
+bool LocalSettings::firstStartDoneForTests() const
+{
+    return file->getBoolValue (firstStartKey, false);
 }
 
 bool LocalSettings::getLocalControl() const

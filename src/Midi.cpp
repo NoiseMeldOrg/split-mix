@@ -1,6 +1,7 @@
 #include "Midi.h"
 #include "Parameters.h"
 #include "Presets.h"
+#include "SettingsFolder.h"
 
 #include <optional>
 
@@ -82,12 +83,7 @@ juce::String MidiMap::Link::label() const
 
 juce::File MidiMap::defaultFile()
 {
-    juce::PropertiesFile::Options o;
-    o.applicationName = "Split Mix";
-    o.folderName = "Noise Meld";
-    o.filenameSuffix = ".settings";
-    o.osxLibrarySubFolder = "Application Support";
-    return o.getDefaultFile().getSiblingFile ("Split Mix MIDI.xml");
+    return settingsFileOptions().getDefaultFile().getSiblingFile ("Split Mix MIDI.xml");
 }
 
 void MidiMap::useFileForTests (juce::File f) { testMidiFileStorage() = std::move (f); }

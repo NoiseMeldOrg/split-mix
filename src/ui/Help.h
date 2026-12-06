@@ -9,4 +9,5 @@ namespace splitmix::ui
 {
 juce::String helpText (const juce::String& key);
 juce::String helpIntro();
+juce::String firstStartHint();   // shown one time, at the first start on a computer
 } // namespace splitmix::ui

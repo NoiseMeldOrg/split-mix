@@ -58,9 +58,10 @@ public:
     // 30 times a second. The tests call it by hand.
     void tick();
 
-    // The first time this screen is in a window that shows. On the first start on this computer
-    // it turns Help on (design/ui-bible.md, Help mode). The clock calls it. The tests call it by hand.
-    void firstShown();
+    // One step of the first start (design/ui-bible.md, "The first start"): a short text at the top
+    // that says how to get help, one time on this computer. `shows` says if this screen is in a
+    // window that shows. The clock calls it with isShowing(). The tests call it by hand.
+    void firstStartStep (bool shows);
 
     void paint (juce::Graphics&) override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -136,7 +137,9 @@ private:
     std::unique_ptr<Toast> toastBox;
 
     bool helpOn = false;
-    bool firstShownDone = false;
+    enum class FirstStart { unchecked, waiting, showing, over };
+    FirstStart firstStart = FirstStart::unchecked;
+    int firstStartTicks = 0;           // how long the first start text has been on a window that shows
     Widget* helpTarget = nullptr;
     juce::String shownSignature, shownMatch, shownGains, shownSlots, shownMorphText, shownMorphNotes, shownSendText;
 

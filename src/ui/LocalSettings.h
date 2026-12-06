@@ -33,9 +33,13 @@ public:
     bool getLocalControl() const;      // opt-in local IPC for splitmix-ctl / MCP (off by default)
     void setLocalControl (bool);
 
-    // True one time on this computer: the first time a Split Mix window shows. The screen then
-    // starts with Help on. It is written to the file at once, so the next window starts as usual.
-    bool takeFirstStart();
+    // The first start on this computer: a window that shows gets one short text at the top that
+    // says how to get help (see Screen::firstStartStep). Pending is true, in every window, until
+    // that text was on a window that shows for two seconds. It is false when the settings cannot
+    // be saved.
+    bool firstStartPending();
+    void finishFirstStart();
+    bool firstStartDoneForTests() const;   // only reads what this object holds
 
     static juce::File defaultFile();
 

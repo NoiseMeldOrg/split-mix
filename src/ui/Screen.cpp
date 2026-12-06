@@ -1025,9 +1025,7 @@ juce::String Screen::stateSignature() const
 
 void Screen::tick()
 {
-    // A DAW can make the editor during a scan and never show it, so wait for a real window.
-    if (! firstShownDone && isShowing())
-        firstShown();
+    firstStartStep (isShowing());
 
     const auto in = hostRef.takePeaks (false);
     const auto out = hostRef.takePeaks (true);
@@ -1252,13 +1250,52 @@ void Screen::setHelp (bool on)
     tick();
 }
 
-void Screen::firstShown()
+void Screen::firstStartStep (bool shows)
 {
-    if (firstShownDone)
+    // A DAW can make the editor in a scan and never show it, so all of this waits for a window
+    // that shows. Time in a hidden window does not count.
+    if (! shows || firstStart == FirstStart::over)
         return;
-    firstShownDone = true;
-    if (hostRef.localSettings().takeFirstStart())
-        setHelp (true);
+
+    if (firstStart == FirstStart::unchecked)
+    {
+        firstStart = hostRef.localSettings().firstStartPending() ? FirstStart::waiting : FirstStart::over;
+        if (firstStart == FirstStart::over)
+            return;
+    }
+
+    constexpr int ticksUntilDone = 60, ticksTextStays = 300;   // two and ten seconds of the 30 Hz clock
+    const auto textIsUp = [this] { return toastBox->isVisible() && toastBox->getText() == firstStartHint(); };
+
+    // Another message took the top before the two seconds were over: the text comes back after it.
+    if (firstStart == FirstStart::showing && firstStartTicks < ticksUntilDone && ! helpOn && ! textIsUp())
+        firstStart = FirstStart::waiting;
+
+    if (firstStart == FirstStart::waiting)
+    {
+        if (helpOn)
+            firstStart = FirstStart::showing;          // the user found Help already: no text needed
+        else if (! toastBox->isVisible())              // another message goes first
+        {
+            toastBox->show (firstStartHint(), true, messageWidth);
+            firstStart = FirstStart::showing;
+        }
+        firstStartTicks = 0;
+        return;
+    }
+
+    // The first start is done when the text was on a window that shows for two seconds (or the
+    // user was in Help that long). A window that goes away sooner does not use it up: a host may
+    // make a window, throw it away at once and make it again. The text itself stays ten seconds.
+    ++firstStartTicks;
+    if (firstStartTicks == ticksUntilDone)
+        hostRef.localSettings().finishFirstStart();
+    if (firstStartTicks >= ticksTextStays)
+    {
+        firstStart = FirstStart::over;
+        if (! helpOn && textIsUp())
+            toastBox->hide();                          // not a newer message, and not the Help text
+    }
 }
 
 Widget* Screen::helpTargetAt (juce::Point<float> p) const

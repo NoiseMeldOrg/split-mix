@@ -728,7 +728,9 @@ const H={
   solo:'S is Solo. It plays only this layer, at its real level in the mix. You can solo more than one.',
   lab:'Tap for exact steps, pan, width, reset and MIDI learn for this layer.'
 };
-const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? to leave.';
+const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? again to leave.';
+/* The first start on a computer: this text shows one time, for ten seconds. The controls work at once. */
+const HINT0='New here? Tap ? and point at anything to read what it does.';
 
 function initState(){
   const S={theme:'dark',themeMode:'dark',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
@@ -1098,9 +1100,10 @@ function plugin(el,opt={}){
   if(opt.live) startLive(root,S,snd);
 
   let tt; const tEl=$('.toast');
-  function toast(m,onTap){ if(S.help) return; tEl.textContent=m; tEl.classList.add('show'); tEl.classList.toggle('act',!!onTap);
+  function toast(m,onTap,ms){ if(S.help) return; tEl.textContent=m; tEl.classList.add('show'); tEl.classList.toggle('act',!!onTap);
     tEl.onclick=onTap?()=>{tEl.classList.remove('show','act'); tEl.onclick=null; onTap();}:null;
-    clearTimeout(tt); tt=setTimeout(()=>{tEl.classList.remove('show','act'); tEl.onclick=null;},5000);}
+    clearTimeout(tt); tt=setTimeout(()=>{tEl.classList.remove('show','act'); tEl.onclick=null;},ms||5000);}
+  function firstStart(){ toast(HINT0,null,10000); }
   /* Help mode: every tap explains, and nothing changes. */
   function hint(target){ const h=target&&target.closest?target.closest('[data-help]'):null;
     $$('.helpt').forEach(x=>x.classList.remove('helpt')); if(h) h.classList.add('helpt');
@@ -1316,8 +1319,9 @@ function plugin(el,opt={}){
   }
 
   paint();
-  const api={S,paint,picker,settings,about,presets,ctlSheet,layerSheet,cabSheet,knobs,licenses,toast,setHelp,undo,redo,setAB};
+  const api={S,paint,picker,settings,about,presets,ctlSheet,layerSheet,cabSheet,knobs,licenses,toast,setHelp,firstStart,undo,redo,setAB};
   if(opt.help) setHelp(true,opt.help===true?null:opt.help);
+  if(opt.firstStart) firstStart();
   if(!live) return api;
 
   /* Help mode takes every touch before the controls see it. */
@@ -1547,7 +1551,7 @@ window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
   const add=(box,title,text,fn)=>{const d=document.createElement('div'), h=document.createElement('div'); d.appendChild(h); box.appendChild(d); fn(h);
     const p=document.createElement('p'); p.innerHTML='<b>'+title+'.</b> '+text; d.appendChild(p);};
   const mn=document.getElementById('mn');
-  add(mn,'The first start','The first time Split Mix opens on a computer, the look is dark and Help is on, with its text at the top. A tap on ? leaves Help. After that first time, Split Mix opens with Help off. The look stays as the user last set it.',h=>TM.mount(h,{interactive:true,help:true}));
+  add(mn,'The first start','The first time Split Mix opens on a computer, the look is dark and a short text at the top says how to get help. It stays for ten seconds, one time. The controls work from the first second, and Help itself starts only with a tap on ?.',h=>TM.mount(h,{interactive:true,firstStart:true}));
   add(mn,'Help is on','Tap ?, then tap or point at anything. Its text shows at the top, and the thing is outlined. Nothing changes while Help is on.',h=>TM.mount(h,{interactive:true,help:'flip_amp'}));
   add(mn,'Bypassed','The power button is gray, the bars go pale, and the Out meter shows the sound that comes in.',h=>TM.mount(h,{interactive:true,state:{bypass:true,theme:'dark'}}));
   add(mn,'On a mono track','The In meter shows one column. Here the amp also runs in stereo, the amp is flipped, and the Room is panned.',h=>TM.mount(h,{interactive:true,state:{chIn:1,ampStereo:true,flip:{amp:true},pan:{room:.3},afilt:.75}}));

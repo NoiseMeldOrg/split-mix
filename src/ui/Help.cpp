@@ -61,6 +61,12 @@ juce::String helpText (const juce::String& key)
 
 juce::String helpIntro()
 {
-    return "Help is on. Tap or point at anything to read what it does. Tap ? to leave.";
+    return "Help is on. Tap or point at anything to read what it does. Tap ? again to leave.";
+}
+
+// The same text as HINT0 in design/mockup/kit.js.
+juce::String firstStartHint()
+{
+    return "New here? Tap ? and point at anything to read what it does.";
 }
 } // namespace splitmix::ui

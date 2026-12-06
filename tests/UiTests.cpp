@@ -1191,29 +1191,132 @@ void testSheetsAndSettings()
 }
 
 //==============================================================================
-// The first start on a computer: dark, with Help on, one time.
+// The first start on a computer: dark, with a short text at the top that says how to get help.
+// The controls work at once. It is done when the text was on a window that shows for two seconds.
 void testFirstStart()
 {
     std::cout << "\nThe first start\n";
+    const int twoSeconds = 60, tenSeconds = 300;   // ticks of the 30 Hz clock
+    const auto pendingInFile = [] (const juce::File& f) { return LocalSettings (f).firstStartPending(); };
+    const auto doneInFile = [] (const juce::File& f) { return LocalSettings (f).firstStartDoneForTests(); };   // reads the value itself
+    const auto steps = [] (Screen& screen, int count, bool shows = true) { for (int i = 0; i < count; ++i) screen.firstStartStep (shows); };
+
     Rig r;
     check (r.host.settings.getTheme() == LocalSettings::Theme::dark && r.screen.pal().dark, "with no settings yet, the look is dark");
-    check (! r.screen.isHelpOn(), "a screen that no window shows does not start Help (a DAW can make it in a scan)");
+    check (r.screen.getMessage().isEmpty(), "a screen that no window shows says nothing yet (a DAW can make it in a scan)");
 
-    r.screen.firstShown();
-    check (r.screen.isHelpOn() && r.screen.getMessage() == helpIntro(), "the first time it shows on this computer, Help is on and says how to leave");
+    steps (r.screen, 1);
+    check (r.screen.getMessage() == firstStartHint() && ! r.screen.isHelpOn(), "the first time it shows on this computer, a text at the top says how to get help, and Help is off");
     r.tap ({ muteX (0), msY });
-    check (r.value (id::cleanMute) < 0.5f, "a tap changes nothing while that Help is on");
-    r.tap (help);
-    check (! r.screen.isHelpOn() && r.screen.getMessage().isEmpty(), "a tap on ? leaves it");
-    r.screen.firstShown();
-    check (! r.screen.isHelpOn(), "it does not come back in the same window");
+    check (r.value (id::cleanMute) > 0.5f, "the controls work from the first moment");
     r.tap ({ muteX (0), msY });
-    check (r.value (id::cleanMute) > 0.5f, "and the controls work");
+    check (pendingInFile (r.host.file), "a window that just opened has not used up the first start");
 
-    // The next window on this computer reads the same settings file.
+    steps (r.screen, twoSeconds - 2);
+    check (pendingInFile (r.host.file), "nor has one that showed for less than two seconds");
+    steps (r.screen, 3);
+    check (doneInFile (r.host.file) && ! pendingInFile (r.host.file), "after two seconds on the screen, the first start is done");
+    check (r.screen.getMessage() == firstStartHint(), "and the text stays for now");
+    steps (r.screen, tenSeconds);
+    check (r.screen.getMessage().isEmpty(), "after ten seconds the text goes away");
+    steps (r.screen, tenSeconds);
+    check (r.screen.getMessage().isEmpty() && ! r.screen.isHelpOn(), "it does not come back in the same window");
     {
-        LocalSettings later (r.host.file);
-        check (! later.takeFirstStart(), "the settings file remembers it: the next window starts with Help off");
+        Screen next (r.proc.getState(), r.host);
+        steps (next, 5);
+        check (next.getMessage().isEmpty(), "the next window on this computer opens with no text");
+    }
+
+    // A host may make a window, throw it away at once, and make it again.
+    {
+        Rig t;
+        {
+            Screen thrownAway (t.proc.getState(), t.host);
+            steps (thrownAway, 5);
+            check (thrownAway.getMessage() == firstStartHint(), "a window that the host throws away at once shows the text");
+        }
+        check (pendingInFile (t.host.file), "but it does not use up the first start");
+        steps (t.screen, 1);
+        check (t.screen.getMessage() == firstStartHint(), "so the window that stays shows the text too");
+    }
+
+    // A window that the host hides again: its time does not count while nobody can see it.
+    {
+        Rig h;
+        steps (h.screen, 1);
+        steps (h.screen, 3 * tenSeconds, false);
+        check (h.screen.getMessage() == firstStartHint() && pendingInFile (h.host.file), "the text on a hidden window does not use up the first start, however long");
+    }
+
+    // Another message is at the top when the window first shows: it goes first.
+    {
+        Rig m;
+        m.screen.toast ("Something else");
+        steps (m.screen, twoSeconds + 5);
+        check (m.screen.getMessage() == "Something else" && pendingInFile (m.host.file), "the first start text waits for another message, and the first start stays open");
+        m.screen.setHelp (true);
+        m.screen.setHelp (false);   // leaving Help clears the top
+        steps (m.screen, 1);
+        check (m.screen.getMessage() == firstStartHint(), "when the top is free, the text shows");
+    }
+
+    // The user taps ? while the text is up: Help takes the top, and the ten seconds do not take it away.
+    {
+        Rig q;
+        steps (q.screen, 5);
+        q.tap (help);
+        check (q.screen.isHelpOn() && q.screen.getMessage() == helpIntro(), "a tap on ? during the text starts Help as usual");
+        steps (q.screen, tenSeconds + 5);
+        check (q.screen.isHelpOn() && q.screen.getMessage() == helpIntro() && doneInFile (q.host.file), "Help keeps the top after the ten seconds, and the first start is done");
+        q.tap (help);
+        check (! q.screen.isHelpOn() && q.screen.getMessage().isEmpty(), "and leaving Help leaves the top empty");
+    }
+
+    // A newer message replaces the text after its two seconds: the ten seconds do not take that one away.
+    {
+        Rig n;
+        steps (n.screen, twoSeconds + 5);
+        n.screen.toast ("A newer message");
+        steps (n.screen, tenSeconds + 5);
+        check (n.screen.getMessage() == "A newer message" && doneInFile (n.host.file), "a newer message is not removed when the text's time is over");
+    }
+
+    // A message replaces the text before its two seconds: the first start stays open, and the text comes back.
+    {
+        Rig b;
+        steps (b.screen, 10);
+        b.screen.toast ("A plugin did not load");
+        steps (b.screen, tenSeconds);
+        check (b.screen.getMessage() == "A plugin did not load" && ! doneInFile (b.host.file), "a message that takes the top in the first two seconds does not end the first start");
+        b.screen.setHelp (true);
+        b.screen.setHelp (false);   // leaving Help clears the top
+        steps (b.screen, 1);
+        check (b.screen.getMessage() == firstStartHint(), "and the text comes back when the top is free");
+        steps (b.screen, twoSeconds + 1);
+        check (doneInFile (b.host.file), "then its two seconds end the first start");
+    }
+
+    // A window that is hidden and then shown again goes on from where it was.
+    {
+        Rig a;
+        steps (a.screen, twoSeconds / 2);
+        steps (a.screen, tenSeconds, false);
+        check (! doneInFile (a.host.file), "one second on the screen and a long time hidden is not enough");
+        steps (a.screen, twoSeconds / 2 + 1);
+        check (doneInFile (a.host.file) && a.screen.getMessage() == firstStartHint(), "shown again for the second second, it ends the first start");
+    }
+
+    // Two windows of two plugins in one program are open at the first start.
+    {
+        Rig two;
+        Screen other (two.proc.getState(), two.host);
+        steps (two.screen, 1);
+        steps (other, 1);
+        check (two.screen.getMessage() == firstStartHint() && other.getMessage() == firstStartHint(), "two windows that are open at the first start both show the text");
+        steps (two.screen, twoSeconds + 1);
+        check (doneInFile (two.host.file) && other.getMessage() == firstStartHint(), "when one ends the first start, the other keeps its text for its ten seconds");
+        steps (other, tenSeconds);
+        check (other.getMessage().isEmpty(), "and then it goes away there too");
     }
 
     // Two plugins that were loaded before either window showed.
@@ -1221,40 +1324,57 @@ void testFirstStart()
         const auto shared = juce::File::createTempFile (".settings");
         {
             LocalSettings one (shared), two (shared);
-            check (one.takeFirstStart(), "the first of two loaded plugins to show takes the first start");
-            check (! two.takeFirstStart(), "the second one does not also start with Help");
+            check (one.firstStartPending() && two.firstStartPending(), "two loaded plugins both see a first start that is not done");
+            one.finishFirstStart();
+            check (! one.firstStartPending() && ! two.firstStartPending(), "when one of them ends it, the other one sees that in the file");
             two.setWindowScale (1.5f);
-            check (! two.takeFirstStart() && about (two.getWindowScale(), 1.5f, 0.001f), "asking again keeps a setting that is not saved yet");
+            check (! two.firstStartPending() && about (two.getWindowScale(), 1.5f, 0.001f), "asking again keeps a setting that is not saved yet");
         }   // both write what they hold as they go away
         {
             LocalSettings third (shared);
-            check (! third.takeFirstStart() && about (third.getWindowScale(), 1.5f, 0.001f), "and the file keeps both: the first start and the other setting");
+            check (! third.firstStartPending() && about (third.getWindowScale(), 1.5f, 0.001f), "and the file keeps both: the first start and the other setting");
         }
         shared.deleteFile();
     }
 
-    // In a real window, the screen's own clock makes the first start happen. (The checks above call firstShown by hand.)
+    // In a real window, the screen's own clock does all of it. (The checks above give the steps by hand.)
     {
         Rig w;
         w.screen.addToDesktop (0);
         w.screen.setVisible (true);
         w.screen.tick();
         if (w.screen.isShowing())
-            check (w.screen.isHelpOn() && w.screen.getMessage() == helpIntro(), "in a real window, the first tick of the clock starts Help");
+        {
+            check (w.screen.getMessage() == firstStartHint() && pendingInFile (w.host.file), "in a real window, the first tick of the clock shows the text");
+            for (int i = 0; i < twoSeconds + 1; ++i)
+                w.screen.tick();
+            check (w.screen.getMessage() == firstStartHint() && doneInFile (w.host.file), "and two seconds of the clock end the first start");
+        }
         else
             std::cout << "SKIP  there is no window system here, so the first start in a real window is not checked\n";
         w.screen.removeFromDesktop();
     }
 
-    // A settings folder that cannot be written: no Help, not even once. Help at every start would be worse.
+    // A settings folder that cannot be written: no text, not even once. The text at every start would be worse.
     {
         const auto notAFolder = juce::File::createTempFile (".txt");
         notAFolder.replaceWithText ("x");
         {
             LocalSettings blocked (notAFolder.getChildFile ("Split Mix.settings"));
-            check (! blocked.takeFirstStart() && ! blocked.takeFirstStart(), "when the settings cannot be saved, Help does not start by itself");
+            check (! blocked.firstStartPending() && ! blocked.firstStartPending(), "when the settings cannot be saved, there is no first start");
         }
         notAFolder.deleteFile();
+    }
+
+    // Split Mix keeps its own files side by side, and on Linux not straight in the home folder.
+    {
+        const auto folder = LocalSettings::defaultFile().getParentDirectory();
+        check (splitmix::MidiMap::defaultFile().getParentDirectory() == folder
+                   && splitmix::host::PluginList::defaultListFile().getParentDirectory() == folder,
+               "the settings, the MIDI map and the plugin list live in one folder: " + folder.getFullPathName());
+       #if JUCE_LINUX || JUCE_BSD
+        check (folder == juce::File ("~/.config/Noise Meld"), "on Linux that folder is ~/.config/Noise Meld");
+       #endif
     }
 }
 

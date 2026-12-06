@@ -1,5 +1,7 @@
 #include "PluginList.h"
 
+#include "../SettingsFolder.h"
+
 #include <mutex>
 
 #if JUCE_MAC
@@ -348,12 +350,7 @@ private:
 juce::File PluginList::defaultListFile()
 {
     // Beside the settings file (src/ui/LocalSettings.cpp).
-    juce::PropertiesFile::Options o;
-    o.applicationName = "Split Mix";
-    o.folderName = "Noise Meld";
-    o.filenameSuffix = ".settings";
-    o.osxLibrarySubFolder = "Application Support";
-    return o.getDefaultFile().getSiblingFile ("Split Mix plugins.xml");
+    return splitmix::settingsFileOptions().getDefaultFile().getSiblingFile ("Split Mix plugins.xml");
 }
 
 namespace
