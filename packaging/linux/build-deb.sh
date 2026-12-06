@@ -18,6 +18,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# The sizes of the menu icon: the ones the hicolor icon theme knows. It has no 1024.
+icon_sizes=(16 22 24 32 48 64 128 256 512)
+
 artefacts="$build_dir/SplitMix_artefacts/Release"
 scanner="$build_dir/SplitMixScanner_artefacts/Release/SplitMixScanner"
 ctl_bin="$build_dir/SplitMixCtl_artefacts/Release/splitmix-ctl"
@@ -38,10 +41,18 @@ for req in \
   fi
 done
 
+for px in "${icon_sizes[@]}"; do
+  if [[ ! -e "$repo_root/resources/icons/linux/${px}.png" ]]; then
+    echo "Missing icon: resources/icons/linux/${px}.png (make it with design/assets/make_icons.py)" >&2
+    exit 1
+  fi
+done
+
 stage="$(mktemp -d "${TMPDIR:-/tmp}/splitmix-deb-XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 
 root="$stage/pkg"
+icon_name="com.noisemeld.splitmix"   # the same name as Icon= in split-mix.desktop
 mkdir -p \
   "$root/DEBIAN" \
   "$root/usr/lib/vst3" \
@@ -50,8 +61,6 @@ mkdir -p \
   "$root/usr/lib/split-mix" \
   "$root/usr/bin" \
   "$root/usr/share/applications" \
-  "$root/usr/share/icons/hicolor/1024x1024/apps" \
-  "$root/usr/share/icons/hicolor/32x32/apps" \
   "$root/usr/share/doc/split-mix" \
   "$out_dir"
 
@@ -64,15 +73,19 @@ cp "$scanner" "$root/usr/lib/split-mix/SplitMixScanner"
 chmod 755 "$root/usr/bin/split-mix" "$root/usr/bin/splitmix-ctl" "$root/usr/lib/split-mix/SplitMixScanner"
 
 cp "$repo_root/packaging/linux/split-mix.desktop" "$root/usr/share/applications/split-mix.desktop"
-cp "$repo_root/resources/icons/split-mix-1024.png" "$root/usr/share/icons/hicolor/1024x1024/apps/split-mix.png"
-cp "$repo_root/resources/icons/split-mix-32.png" "$root/usr/share/icons/hicolor/32x32/apps/split-mix.png"
+# The menu icon. Its name is the app id, not "split-mix": KDE looks for "split-mix" in its
+# own theme first, falls back to that theme's "split" icon, and never reaches ours.
+for px in "${icon_sizes[@]}"; do
+  icon_dir="$root/usr/share/icons/hicolor/${px}x${px}/apps"
+  mkdir -p "$icon_dir"
+  cp "$repo_root/resources/icons/linux/${px}.png" "$icon_dir/${icon_name}.png"
+  chmod 644 "$icon_dir/${icon_name}.png"
+done
 cp "$repo_root/LICENSE" "$root/usr/share/doc/split-mix/copyright"
 cp "$repo_root/THIRD_PARTY.md" "$root/usr/share/doc/split-mix/THIRD_PARTY.md"
 cp "$repo_root/docs/user-guide.md" "$root/usr/share/doc/split-mix/user-guide.md"
 chmod 644 \
   "$root/usr/share/applications/split-mix.desktop" \
-  "$root/usr/share/icons/hicolor/1024x1024/apps/split-mix.png" \
-  "$root/usr/share/icons/hicolor/32x32/apps/split-mix.png" \
   "$root/usr/share/doc/split-mix/copyright" \
   "$root/usr/share/doc/split-mix/THIRD_PARTY.md" \
   "$root/usr/share/doc/split-mix/user-guide.md"

@@ -8,6 +8,7 @@ It writes:
 
   resources/icons/split-mix-1024.png        the app icon, JUCE's ICON_BIG (three waves)
   resources/icons/split-mix-32.png          the small app icon, JUCE's ICON_SMALL (two thicker waves)
+  resources/icons/linux/<size>.png          the Linux menu icon in nine sizes, 16 to 512 (packaging/linux/build-deb.sh)
   design/assets/split-mix-icon.svg          the app icon as a vector file
   design/assets/split-mix-icon-small.svg    the small app icon as a vector file
   design/assets/split-mix-logo.svg          the logo alone, orange, with no tile
@@ -62,6 +63,9 @@ def svg(expr, out):
 
 png("TM.IC.appIcon(false)", 1024, repo / "resources" / "icons" / "split-mix-1024.png")
 png("TM.IC.appIcon(true)", 32, repo / "resources" / "icons" / "split-mix-32.png")
+# The Linux menu icon, in the sizes the hicolor icon theme knows (it has no 1024). 32 and below use the small drawing.
+for px in (16, 22, 24, 32, 48, 64, 128, 256, 512):
+    png(f"TM.IC.appIcon({'true' if px <= 32 else 'false'})", px, repo / "resources" / "icons" / "linux" / f"{px}.png")
 png("TM.IC.appIcon(false, true)", 1024, here / "split-mix-square-1024.png")
 svg("TM.IC.appIcon(false)", here / "split-mix-icon.svg")
 svg("TM.IC.appIcon(true)", here / "split-mix-icon-small.svg")

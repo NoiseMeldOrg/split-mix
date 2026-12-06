@@ -376,9 +376,12 @@ jobs:
             "/usr/lib/lv2/Split Mix.lv2" \
             "/usr/bin/split-mix" \
             "/usr/bin/splitmix-ctl" \
-            "/usr/lib/split-mix/SplitMixScanner"; do
+            "/usr/lib/split-mix/SplitMixScanner" \
+            "/usr/share/applications/split-mix.desktop" \
+            "/usr/share/icons/hicolor/256x256/apps/com.noisemeld.splitmix.png"; do
             test -e "$f"
           done
+          grep -qx "Icon=com.noisemeld.splitmix" /usr/share/applications/split-mix.desktop
           splitmix-ctl --help >/dev/null
 
           curl -sSfL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/pluginval_Linux.zip"
@@ -399,7 +402,9 @@ jobs:
             "/usr/lib/lv2/Split Mix.lv2" \
             "/usr/bin/split-mix" \
             "/usr/bin/splitmix-ctl" \
-            "/usr/lib/split-mix/SplitMixScanner"; do
+            "/usr/lib/split-mix/SplitMixScanner" \
+            "/usr/share/applications/split-mix.desktop" \
+            "/usr/share/icons/hicolor/256x256/apps/com.noisemeld.splitmix.png"; do
             test ! -e "$f"
           done
           test "$(cat "$sentinel")" = "keep-me"

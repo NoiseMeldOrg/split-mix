@@ -3,6 +3,6 @@ Type=Application
 Name=Split Mix
 Comment=One synth, played clean, through an amp and through a room
 Exec=/usr/bin/split-mix
-Icon=split-mix
+Icon=com.noisemeld.splitmix
 Terminal=false
 Categories=AudioVideo;Audio;Music;
