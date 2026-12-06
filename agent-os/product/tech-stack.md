@@ -146,9 +146,18 @@ Each installer comes with a way to uninstall while preserving user presets and l
 
 ### The first start (2026-12-06)
 
-- A new install opens dark, and Help is on the first time a window shows on a computer. Both live in `src/ui/LocalSettings.cpp` (`getTheme`, `takeFirstStart`); the screen asks in `Screen::firstShown`. The rule is in `design/ui-bible.md`.
-- The settings file remembers the first start under `firstStartDone`. To see the first start again: quit the DAW and the standalone app, then delete that line from `Split Mix.settings` (Mac: `~/Library/Application Support/Noise Meld/`), or move the file away.
-- `scripts/check-local.sh` runs `pluginval` with its window tests, and that uses up the first start on the Mac mini without anyone seeing it.
+- A new install opens dark, and shows one short text at the top for ten seconds: how to get help. The controls work at once. The code is `src/ui/LocalSettings.cpp` (`getTheme`, `firstStartPending`, `finishFirstStart`), `Screen::firstStartStep` (run by the screen's clock) and `firstStartHint` in `src/ui/Help.cpp`. The rule is in `design/ui-bible.md`.
+- The first start is done after the text was on a window that shows for two seconds. An earlier version marked it done the moment a window showed. In the test on the Latitude that version wrote `firstStartDone`, and Michael saw nothing in Bitwig. Two causes fit, and neither is proven: Bitwig made the plugin window, threw it away and made it again, or the standalone app (opened to look at the menu icon) had the first start before Bitwig. The two-second rule covers the first cause. For the second: the first start is one time for each computer, in whatever window comes first, so in a test open the DAW first.
+- An earlier version also turned Help mode on at the first start. It was dropped the same day: with Help on the controls do not move, and a new user can take that for a broken plugin.
+- The settings file remembers the first start under `firstStartDone`. To see the first start again: quit the DAW and the standalone app, then delete that line from `Split Mix.settings`, or move the file away.
+- `scripts/check-local.sh` runs `pluginval` with its window tests, and that can use up the first start on the Mac mini without anyone seeing it.
+- To see the first start on the Latitude without touching its real settings, start the standalone app with a throwaway home folder on its screen, from the Mac: `ssh` in, set `DISPLAY` and `XAUTHORITY` from the desktop session (read them from `/proc/<pid of plasmashell>/environ`), run `HOME=/tmp/x /usr/bin/split-mix`, and take a picture with `import -window root`.
+
+### Where Split Mix keeps its own files (2026-12-06)
+
+- One folder for the settings, the MIDI map, the plugin list and the loading note, from one function: `splitmix::settingsFileOptions()` in `src/SettingsFolder.h`. Mac: `~/Library/Application Support/Noise Meld`. Windows: `%APPDATA%\Noise Meld`. Linux: `~/.config/Noise Meld`.
+- On Linux, JUCE alone puts `folderName` straight into the home folder. The first build of 1.0.0 did that (`~/Noise Meld`); it was found on the Latitude before anything was published, so there is no code that moves old files.
+- Presets are the user's own files and live elsewhere (`Presets::defaultFolder`).
 
 ### Linux menu icon (found in the install test, 2026-12-06)
 

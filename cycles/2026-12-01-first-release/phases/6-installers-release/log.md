@@ -77,4 +77,18 @@ Built the full cross-platform packaging, signing, verification, and release work
   - Windows and Linux: release run `47691798465` passed (Windows 21 minutes, Linux 15 with its cache, then the checksum job). The Windows installer carries the signer Bensolutions LLC. The `.deb` holds the nine icon sizes and `Icon=com.noisemeld.splitmix`.
   - Mac: `packaging/macos/package.sh` with `--sign-app`, `--sign-installer` and `--notary-profile rapture-mac-notary`. Apple accepted it, and it is stapled (`spctl`: Notarized Developer ID). `productsign` stopped at a keychain password box until Michael clicked **Always Allow**, so a build run by an agent waits there for him the first time.
   - The four files and a new `SHA256SUMS.txt` are in `dist/release-1.0.0/` (134,986,961 bytes for the four). The first build is kept in `dist/release-1.0.0-first-build/`. The new Windows and Linux files are on the two test drives.
-- **Left:** Michael replaces the four files in the Gumroad draft. Then the install tests: the Latitude again (the menu icon, Help at the first start), the Windows PC, and the Mac mini with the signed package.
+- The second build was not uploaded to Gumroad: its install test found two more things (next part).
+
+## The install test of the second build, and the third build (2026-12-06)
+
+- **Latitude, second build:** the menu shows the logo. But Michael saw **no** Help at the first open in Bitwig, though the settings file held `firstStartDone`. In the standalone app on the same PC, with a throwaway home folder, Help was on at the first start and off at the second, so the code worked. Two causes fit what he saw, and neither is proven: Bitwig makes the plugin window, throws it away and makes it again, so a window nobody saw used up the first start; or the standalone app, opened to look at the menu icon, had the first start before Bitwig did.
+- **Also found there:** on Linux the settings sat in `~/Noise Meld`, straight in the home folder. JUCE puts `folderName` there.
+- **Michael's choices:** move the Linux folder now ("Do A"), and, after asking for an honest view of the late changes, a softer first start ("b"): no Help mode at the first start, only one short text at the top for ten seconds, with the controls working at once. The Mute help text stays as it is (one text for all three `M` keys, by design).
+- **What changed for the third build:**
+  - `Screen::firstStartStep`: on a pending first start, a window that shows gets the text `New here? Tap ? and point at anything to read what it does.` in the top toast. The first start is done after the text was up for two seconds on a window that shows, so a thrown-away window cannot use it up. The text stays ten seconds, waits for another message, and gives way to a newer message or to Help.
+  - `LocalSettings::firstStartPending` and `finishFirstStart` replace `takeFirstStart`.
+  - `src/SettingsFolder.h`: one function for the settings folder, used by the settings, the MIDI map and the plugin list. Linux: `~/.config/Noise Meld`.
+  - The Help intro text is back to "Tap ? again to leave."
+  - Mockup first (`kit.js`: `HINT0`, `firstStart`; page 5), then the plugin, the tests, `design/ui-bible.md`, `docs/user-guide.md`, `agent-os/product/tech-stack.md`.
+- **Checks on the Mac mini:** `SplitMixUiTests` 368 of 368, `ctest` 4 of 4, `pluginval` strictness 10 on the new VST3 with the first start still open (it passed, and the settings file then held `firstStartDone`).
+

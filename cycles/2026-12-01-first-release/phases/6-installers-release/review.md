@@ -49,3 +49,22 @@ A separate reviewer agent read the uncommitted changes with the `juce-review` sk
   - `design/mockup/shot.py` and `measure.py` still take pictures in the light theme when no theme is given.
 - **Checked by the reviewer and fine:** the call from `tick` cannot come back in or dangle; no path gives Help at every start; `pluginval` in the release workflow sets parameters and never clicks, so Help over the editor cannot fail it; nothing else in the repo names the old icon paths; no parameter id, golden file or audio thread code changed.
 
+## Round 4 (2026-12-06): the softer first start and the Linux settings folder
+
+A second separate reviewer agent read the working tree with the `juce-review` skill and JUCE's `PropertiesFile`, VST3 and CLAP wrapper sources. The tree changed under it from the Help-mode first start to the softer text, and it reviewed the softer one. Verdict: **pass with fixes**.
+
+- **Must fix, done:**
+  - Comments in `LocalSettings` still described the dropped Help-mode design. Reworded.
+  - The Bitwig cause was written down as a fact. It is not proven: a standalone window opened before Bitwig fits the same evidence. The code comment, `design/ui-bible.md`, `agent-os/product/tech-stack.md`, the log and the summary now say so. The real check is the third build in Bitwig on the Latitude, opened before any other Split Mix window.
+- **Asked for and done:**
+  - The two seconds now count only while the text is up. A message that takes the top sooner sends the first start back to waiting, and the text returns when the top is free.
+  - A screen that finds the first start already done returns at once.
+  - `firstStartPending` and `finishFirstStart` write a fresh copy of the file, not the settings in memory, so they cannot put older settings over what another Split Mix wrote.
+  - Tests read the stored value itself (`firstStartDoneForTests`), and cover: a message that takes the top early, a window hidden and shown again, and two open windows on one settings object. 37 first start checks.
+- **Accepted as they are:**
+  - `XDG_CONFIG_HOME` is not read; the folder is always `~/.config/Noise Meld`.
+  - A window that the system counts as showing for two seconds while nobody can see it still uses up the first start. That is the old fault at its worst, never more.
+  - A user who closes every window within two seconds sees the text at each open.
+  - The Latitude keeps the folder `~/Noise Meld` from the first two builds; it is deleted by hand.
+- **Checked by the reviewer and fine:** one plugin never has two editors at once in the VST3 or the CLAP wrapper; the step function no longer calls `setHelp`, so nothing comes back in; the temporary `PropertiesFile` only reads, takes no lock and starts no timer; the nested Linux folder name works and is made on save; no other code builds the settings path by itself; `HINT0` in `kit.js` and `firstStartHint` are the same text; no parameter id, golden file or audio thread code changed.
+
