@@ -81,7 +81,7 @@ Split Mix uses five well-defined execution contexts:
   - Older versions (v1 to v5) migrate cleanly (e.g., v5 `room_hears="Amp and clean"` or `amp_on=0` migrates to `room_send_clean = 100%`).
   - Newer unknown `stateVersion` displays a clear warning and preserves unknown `<PARAM>` entries.
   - Missing hosted plugins keep their saved state blob and knob links intact and auto-load as soon as a scan later finds them.
-- Per-computer settings (`LocalSettings`: theme, style, window scale, local control) live in `Noise Meld/Split Mix.settings` and are never embedded inside DAW projects.
+- Per-computer settings (`LocalSettings`: theme (dark until chosen), style, window scale, local control, and the one-time first start that turns Help on) live in `Noise Meld/Split Mix.settings` and are never embedded inside DAW projects.
 
 ---
 

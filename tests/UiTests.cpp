@@ -1011,12 +1011,12 @@ void testPanelsAndHeader()
     r.tap (bypass);
     check (r.value (id::bypass) < 0.5f, "a second tap turns Split Mix on again");
 
-    // The logo switches between light and dark.
-    check (! r.screen.pal().dark, "the screen starts light");
+    // The logo switches between dark and light.
+    check (r.screen.pal().dark, "the screen starts dark");
     r.tap (logo);
-    check (r.screen.pal().dark && r.host.settings.getTheme() == LocalSettings::Theme::dark, "a tap on the Noise Meld logo switches to dark, and the setting is kept");
+    check (! r.screen.pal().dark && r.host.settings.getTheme() == LocalSettings::Theme::light, "a tap on the Noise Meld logo switches to light, and the setting is kept");
     r.tap (logo);
-    check (! r.screen.pal().dark, "a second tap switches back to light");
+    check (r.screen.pal().dark, "a second tap switches back to dark");
 
     // Header controls (phase 5): About, presets, Undo, Redo, A and B are all live.
     r.tap (splitMixName);
@@ -1095,12 +1095,12 @@ void testSheetsAndSettings()
     pick (0, 0.1f);
     check (about (r.host.scale, 0.75f, 0.001f), "Window size: the first choice asks for 75%");
 
-    pick (1, 0.5f);
-    check (r.screen.pal().dark, "Theme: Dark makes the screen dark");
-    pick (1, 0.9f);
-    check (r.host.settings.getTheme() == LocalSettings::Theme::system, "Theme: Follow the computer is kept as the setting");
     pick (1, 0.1f);
     check (! r.screen.pal().dark, "Theme: Light makes the screen light");
+    pick (1, 0.9f);
+    check (r.host.settings.getTheme() == LocalSettings::Theme::system, "Theme: Follow the computer is kept as the setting");
+    pick (1, 0.5f);
+    check (r.screen.pal().dark && r.host.settings.getTheme() == LocalSettings::Theme::dark, "Theme: Dark makes the screen dark");
 
     check (r.screen.pal().screen() && r.host.settings.getStyle() == Style::screen, "the style starts as Screen");
     pick (2, 0.75f);
@@ -1159,8 +1159,8 @@ void testSheetsAndSettings()
         auto* theme = f.screen.getSheets().findSegmented (1);
         const auto moved = scrollWithFinger (f, f.screen.getLocalPoint (size, Pt (size->box().getRight() - 40.0f, size->box().getCentreY())), 60);
         check (moved > 30 && about (f.host.scale, 1.0f, 0.001f), "a finger that lands on Window size and scrolls the settings by " + juce::String (moved) + " points leaves the size alone");
-        scrollWithFinger (f, f.screen.getLocalPoint (theme, theme->box().getCentre()), 40);
-        check (! f.screen.pal().dark, "a finger that lands on Dark and scrolls leaves the theme alone");
+        scrollWithFinger (f, f.screen.getLocalPoint (theme, Pt (theme->box().getX() + 40.0f, theme->box().getCentreY())), 40);
+        check (f.screen.pal().dark, "a finger that lands on Light and scrolls leaves the theme alone");
         if (auto* sw = f.screen.getSheets().findButton ("Amp on outputs 5 and 6"))
         {
             f.showInSheet (*sw);
@@ -1191,6 +1191,73 @@ void testSheetsAndSettings()
 }
 
 //==============================================================================
+// The first start on a computer: dark, with Help on, one time.
+void testFirstStart()
+{
+    std::cout << "\nThe first start\n";
+    Rig r;
+    check (r.host.settings.getTheme() == LocalSettings::Theme::dark && r.screen.pal().dark, "with no settings yet, the look is dark");
+    check (! r.screen.isHelpOn(), "a screen that no window shows does not start Help (a DAW can make it in a scan)");
+
+    r.screen.firstShown();
+    check (r.screen.isHelpOn() && r.screen.getMessage() == helpIntro(), "the first time it shows on this computer, Help is on and says how to leave");
+    r.tap ({ muteX (0), msY });
+    check (r.value (id::cleanMute) < 0.5f, "a tap changes nothing while that Help is on");
+    r.tap (help);
+    check (! r.screen.isHelpOn() && r.screen.getMessage().isEmpty(), "a tap on ? leaves it");
+    r.screen.firstShown();
+    check (! r.screen.isHelpOn(), "it does not come back in the same window");
+    r.tap ({ muteX (0), msY });
+    check (r.value (id::cleanMute) > 0.5f, "and the controls work");
+
+    // The next window on this computer reads the same settings file.
+    {
+        LocalSettings later (r.host.file);
+        check (! later.takeFirstStart(), "the settings file remembers it: the next window starts with Help off");
+    }
+
+    // Two plugins that were loaded before either window showed.
+    {
+        const auto shared = juce::File::createTempFile (".settings");
+        {
+            LocalSettings one (shared), two (shared);
+            check (one.takeFirstStart(), "the first of two loaded plugins to show takes the first start");
+            check (! two.takeFirstStart(), "the second one does not also start with Help");
+            two.setWindowScale (1.5f);
+            check (! two.takeFirstStart() && about (two.getWindowScale(), 1.5f, 0.001f), "asking again keeps a setting that is not saved yet");
+        }   // both write what they hold as they go away
+        {
+            LocalSettings third (shared);
+            check (! third.takeFirstStart() && about (third.getWindowScale(), 1.5f, 0.001f), "and the file keeps both: the first start and the other setting");
+        }
+        shared.deleteFile();
+    }
+
+    // In a real window, the screen's own clock makes the first start happen. (The checks above call firstShown by hand.)
+    {
+        Rig w;
+        w.screen.addToDesktop (0);
+        w.screen.setVisible (true);
+        w.screen.tick();
+        if (w.screen.isShowing())
+            check (w.screen.isHelpOn() && w.screen.getMessage() == helpIntro(), "in a real window, the first tick of the clock starts Help");
+        else
+            std::cout << "SKIP  there is no window system here, so the first start in a real window is not checked\n";
+        w.screen.removeFromDesktop();
+    }
+
+    // A settings folder that cannot be written: no Help, not even once. Help at every start would be worse.
+    {
+        const auto notAFolder = juce::File::createTempFile (".txt");
+        notAFolder.replaceWithText ("x");
+        {
+            LocalSettings blocked (notAFolder.getChildFile ("Split Mix.settings"));
+            check (! blocked.takeFirstStart() && ! blocked.takeFirstStart(), "when the settings cannot be saved, Help does not start by itself");
+        }
+        notAFolder.deleteFile();
+    }
+}
+
 void testHelp()
 {
     std::cout << "\nHelp mode\n";
@@ -2363,6 +2430,7 @@ int main (int argc, char* argv[])
     testPanelsAndHeader();
     testSheetsAndSettings();
     testHelp();
+    testFirstStart();
     testRules();
     testOldProject();
     testExtraOutputs();

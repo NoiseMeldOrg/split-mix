@@ -21,7 +21,7 @@ public:
     explicit LocalSettings (const juce::File&);
     ~LocalSettings() override;
 
-    Theme getTheme() const;
+    Theme getTheme() const;            // dark until the user chooses
     void setTheme (Theme);
 
     Style getStyle() const;            // Screen unless the user chose Soft
@@ -32,6 +32,10 @@ public:
 
     bool getLocalControl() const;      // opt-in local IPC for splitmix-ctl / MCP (off by default)
     void setLocalControl (bool);
+
+    // True one time on this computer: the first time a Split Mix window shows. The screen then
+    // starts with Help on. It is written to the file at once, so the next window starts as usual.
+    bool takeFirstStart();
 
     static juce::File defaultFile();
 

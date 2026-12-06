@@ -728,10 +728,10 @@ const H={
   solo:'S is Solo. It plays only this layer, at its real level in the mix. You can solo more than one.',
   lab:'Tap for exact steps, pan, width, reset and MIDI learn for this layer.'
 };
-const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? again to leave.';
+const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? to leave.';
 
 function initState(){
-  const S={theme:'light',themeMode:'light',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
+  const S={theme:'dark',themeMode:'dark',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
     pan:{clean:0,amp:0,room:0},wid:{clean:1,amp:1,room:1},
     mute:{clean:false,amp:false,room:false},solo:{clean:false,amp:false,room:false},flip:{amp:false,room:false},
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',abm:0,otherSlots:null,chIn:2,chOut:2,
@@ -1533,8 +1533,8 @@ window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
 .sheets p b{ color:var(--foreground); font-weight:600; }
 </style>
 <div class="spec">
-  <h2>Help, bypass and a mono track</h2>
-  <p class="lede">Three states of the main screen.</p>
+  <h2>The first start, Help, bypass, a mono track and a morph</h2>
+  <p class="lede">Five states of the main screen.</p>
   <div class="sheets" id="mn"></div>
 
   <h2>The other screens</h2>
@@ -1547,6 +1547,7 @@ window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
   const add=(box,title,text,fn)=>{const d=document.createElement('div'), h=document.createElement('div'); d.appendChild(h); box.appendChild(d); fn(h);
     const p=document.createElement('p'); p.innerHTML='<b>'+title+'.</b> '+text; d.appendChild(p);};
   const mn=document.getElementById('mn');
+  add(mn,'The first start','The first time Split Mix opens on a computer, the look is dark and Help is on, with its text at the top. A tap on ? leaves Help. After that first time, Split Mix opens with Help off. The look stays as the user last set it.',h=>TM.mount(h,{interactive:true,help:true}));
   add(mn,'Help is on','Tap ?, then tap or point at anything. Its text shows at the top, and the thing is outlined. Nothing changes while Help is on.',h=>TM.mount(h,{interactive:true,help:'flip_amp'}));
   add(mn,'Bypassed','The power button is gray, the bars go pale, and the Out meter shows the sound that comes in.',h=>TM.mount(h,{interactive:true,state:{bypass:true,theme:'dark'}}));
   add(mn,'On a mono track','The In meter shows one column. Here the amp also runs in stereo, the amp is flipped, and the Room is panned.',h=>TM.mount(h,{interactive:true,state:{chIn:1,ampStereo:true,flip:{amp:true},pan:{room:.3},afilt:.75}}));

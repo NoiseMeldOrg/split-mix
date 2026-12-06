@@ -79,7 +79,7 @@
   document.querySelectorAll('[data-l]').forEach(e=>e.innerHTML=TM.IC.logo());
   document.querySelectorAll('[data-ai],[data-ais]').forEach(e=>{e.style.display='block'; e.innerHTML=TM.IC.appIcon(e.hasAttribute('data-ais'));});
   document.querySelectorAll('[data-nm]').forEach(e=>e.src=TM.NM);
-  TM.mount(document.getElementById('m-light'),{});
+  TM.mount(document.getElementById('m-light'),{state:{theme:'light'}});
   TM.mount(document.getElementById('m-dark'),{state:{theme:'dark',lv:{clean:.45,amp:.85,room:.6},solo:{amp:true},input:.6,
     slots:{room:{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0}}}});
 })();

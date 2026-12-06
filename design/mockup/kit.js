@@ -235,10 +235,10 @@ const H={
   solo:'S is Solo. It plays only this layer, at its real level in the mix. You can solo more than one.',
   lab:'Tap for exact steps, pan, width, reset and MIDI learn for this layer.'
 };
-const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? again to leave.';
+const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? to leave.';
 
 function initState(){
-  const S={theme:'light',themeMode:'light',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
+  const S={theme:'dark',themeMode:'dark',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
     pan:{clean:0,amp:0,room:0},wid:{clean:1,amp:1,room:1},
     mute:{clean:false,amp:false,room:false},solo:{clean:false,amp:false,room:false},flip:{amp:false,room:false},
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',abm:0,otherSlots:null,chIn:2,chOut:2,

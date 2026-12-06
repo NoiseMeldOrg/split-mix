@@ -58,6 +58,10 @@ public:
     // 30 times a second. The tests call it by hand.
     void tick();
 
+    // The first time this screen is in a window that shows. On the first start on this computer
+    // it turns Help on (design/ui-bible.md, Help mode). The clock calls it. The tests call it by hand.
+    void firstShown();
+
     void paint (juce::Graphics&) override;
     bool keyPressed (const juce::KeyPress&) override;
 
@@ -132,6 +136,7 @@ private:
     std::unique_ptr<Toast> toastBox;
 
     bool helpOn = false;
+    bool firstShownDone = false;
     Widget* helpTarget = nullptr;
     juce::String shownSignature, shownMatch, shownGains, shownSlots, shownMorphText, shownMorphNotes, shownSendText;
 

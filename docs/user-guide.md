@@ -40,8 +40,8 @@ Everything stays phase-aligned automatically. When a loaded plugin or amp adds d
 - **Tiles (Filter, Drive, Tone, Cab, Size, Distance, Stretch):** drag vertically. Hold **Shift** for fine adjustment with zero jump. Double-click or Option/Alt-click to reset. Right-click (or press and hold on a touch screen) to open the control sheet for exact steps and MIDI learn.
 - **A/B Morph and Room Send throws:** click or drag horizontally. Tap the value pill (or right-click) to open its sheet.
 - **Switched-off panels:** when Amp or Room is off, its controls draw dim yet stay editable so you can dial settings before switching the panel back on. Controls marked **In plugin** (Room Size and Stretch when using your own reverb plugin) stay locked.
-- **Help mode (`?`):** tap `?` in the header and hover or tap any control to read a plain-English explanation without changing any sound.
-- **Noise Meld logo (top right):** tap to switch between Light and Dark themes. Open **Settings** (gear icon) to switch between **Screen** (default) and **Soft** styles, or to scale the window from 75% to 200%.
+- **Help mode (`?`):** tap `?` in the header and hover or tap any control to read a plain-English explanation without changing any sound. The first time Split Mix opens on your computer, Help is already on, so you can look around. Tap `?` to leave it and start to play. After that first time, Split Mix opens with Help off.
+- **Noise Meld logo (top right):** tap to switch between Dark and Light themes. Split Mix starts in Dark. Open **Settings** (gear icon) to switch between **Screen** (default) and **Soft** styles, or to scale the window from 75% to 200%.
 
 ---
 

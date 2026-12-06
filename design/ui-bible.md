@@ -94,6 +94,10 @@ Every body row runs edge to edge from `13` pt inside the panel's left edge to `1
 
 Every visual state uses an explicit, flat color value (no CSS opacity filters or guessed blending) so C++ (`src/ui/Theme.cpp`) and CSS (`design/mockup/kit.css`) match exactly.
 
+### The start look
+
+A new install opens in **Screen, Dark** (Michael, 2026-12-06). It stays so until the user picks another look with the Noise Meld logo or in Settings (`LocalSettings::getTheme`, `S.theme` in `kit.js`). Light and Soft stay full looks: every rule in this document holds in all four.
+
 ### Two styles
 
 - **Screen (default):** crisp hardware plates (`radius = 18`) with `1` pt borders, `1` pt top highlights, and raised keys on a `2` pt lip that sink `2` pt when pressed. Panel titles are uppercase `Unbounded` (`12` pt, tracking `0.07em`). `MIX` and the Scope/Blend display are dark screens in both Light and Dark themes. Values sit inside dark pill windows in their layer's color. All five vertical meters are segmented (`5` pt lit, `2` pt gap). Only two glows exist: a lit switch knob (`8` pt) and a lit clip LED (`9` pt).
@@ -251,6 +255,7 @@ Every control must obey this table so no two panels contradict each other:
 - **Value bubble:** floats above an actively dragged control (`23` pt tall, `ink` background, `bg` text) and hides `900` ms after release.
 - **Top toast:** centered over the preset bar (`x = 397.7`, max width `480` pt), stays `5` s (or while Help is on), passes clicks through unless it carries an action (such as Undo delete preset), and never covers a control.
 - **Help mode (`?`):** glass overlay intercepts all taps and hovers (except `?` itself), outlines the hovered control's visible shape, and displays its plain-English explanation from `src/ui/Help.cpp` (`H` in `kit.js`). Nothing changes while Help is on.
+- **The first start:** the first time a Split Mix window shows on a computer, Help is on (Michael, 2026-12-06), with its usual text at the top: `Help is on. Tap or point at anything to read what it does. Tap ? to leave.` A tap on `?` leaves it. The settings file remembers the first start (`firstStartDone`, written at once), so every later window, in any project, opens with Help off. An editor that a DAW makes but never shows does not use up the first start (`Screen::firstShown`, `LocalSettings::takeFirstStart`).
 - **Cadence:** UI polls atomics at `30` Hz (`Screen::tick`) and repaints only changed regions. Audio thread never allocates, locks, or calls UI code.
 
 ---

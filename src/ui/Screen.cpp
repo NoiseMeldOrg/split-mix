@@ -1025,6 +1025,10 @@ juce::String Screen::stateSignature() const
 
 void Screen::tick()
 {
+    // A DAW can make the editor during a scan and never show it, so wait for a real window.
+    if (! firstShownDone && isShowing())
+        firstShown();
+
     const auto in = hostRef.takePeaks (false);
     const auto out = hostRef.takePeaks (true);
     inMeter.push (in[0], in[1], hostRef.numChannels (false));
@@ -1246,6 +1250,15 @@ void Screen::setHelp (bool on)
     else
         toastBox->hide();
     tick();
+}
+
+void Screen::firstShown()
+{
+    if (firstShownDone)
+        return;
+    firstShownDone = true;
+    if (hostRef.localSettings().takeFirstStart())
+        setHelp (true);
 }
 
 Widget* Screen::helpTargetAt (juce::Point<float> p) const

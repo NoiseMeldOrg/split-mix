@@ -728,10 +728,10 @@ const H={
   solo:'S is Solo. It plays only this layer, at its real level in the mix. You can solo more than one.',
   lab:'Tap for exact steps, pan, width, reset and MIDI learn for this layer.'
 };
-const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? again to leave.';
+const HELP0='Help is on. Tap or point at anything to read what it does. Tap ? to leave.';
 
 function initState(){
-  const S={theme:'light',themeMode:'light',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
+  const S={theme:'dark',themeMode:'dark',lv:{clean:DEF.clean,amp:DEF.amp,room:DEF.room},
     pan:{clean:0,amp:0,room:0},wid:{clean:1,amp:1,room:1},
     mute:{clean:false,amp:false,room:false},solo:{clean:false,amp:false,room:false},flip:{amp:false,room:false},
     match:true,clip:{in:false,out:false},bypass:false,help:false,ab:'A',abm:0,otherSlots:null,chIn:2,chOut:2,
@@ -1604,7 +1604,7 @@ window.TM={IC,UI,NM,T,H,mount,plugin,unitDemo,sheetDemo,barDemo,B,PLUG};
   document.querySelectorAll('[data-l]').forEach(e=>e.innerHTML=TM.IC.logo());
   document.querySelectorAll('[data-ai],[data-ais]').forEach(e=>{e.style.display='block'; e.innerHTML=TM.IC.appIcon(e.hasAttribute('data-ais'));});
   document.querySelectorAll('[data-nm]').forEach(e=>e.src=TM.NM);
-  TM.mount(document.getElementById('m-light'),{});
+  TM.mount(document.getElementById('m-light'),{state:{theme:'light'}});
   TM.mount(document.getElementById('m-dark'),{state:{theme:'dark',lv:{clean:.45,amp:.85,room:.6},solo:{amp:true},input:.6,
     slots:{room:{src:'plugin',name:'Crystalline',maker:'Baby Audio',lat:0}}}});
 })();

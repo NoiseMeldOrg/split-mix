@@ -61,6 +61,6 @@ juce::String helpText (const juce::String& key)
 
 juce::String helpIntro()
 {
-    return "Help is on. Tap or point at anything to read what it does. Tap ? again to leave.";
+    return "Help is on. Tap or point at anything to read what it does. Tap ? to leave.";
 }
 } // namespace splitmix::ui
