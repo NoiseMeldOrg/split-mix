@@ -144,12 +144,34 @@ Confirmed in phase 3 (2026-12-02). The code is in `src/ui/`.
 
 Each installer comes with a way to uninstall while preserving user presets and local settings.
 
+### The first start (2026-12-06)
+
+- A new install opens dark, and Help is on the first time a window shows on a computer. Both live in `src/ui/LocalSettings.cpp` (`getTheme`, `takeFirstStart`); the screen asks in `Screen::firstShown`. The rule is in `design/ui-bible.md`.
+- The settings file remembers the first start under `firstStartDone`. To see the first start again: quit the DAW and the standalone app, then delete that line from `Split Mix.settings` (Mac: `~/Library/Application Support/Noise Meld/`), or move the file away.
+- `scripts/check-local.sh` runs `pluginval` with its window tests, and that uses up the first start on the Mac mini without anyone seeing it.
+
+### Linux menu icon (found in the install test, 2026-12-06)
+
+- The menu icon is named `com.noisemeld.splitmix`, never `split-mix`. KDE Plasma looks for `split-mix` in its own Breeze theme first, falls back to Breeze's `split` icon (two arrows), and never reaches our picture in `hicolor`. A name with dots has no such fallback.
+- The `hicolor` theme on Debian 13 has no `1024x1024` folder, so a picture there is never used. `design/assets/make_icons.py` makes nine sizes (16 to 512) in `resources/icons/linux/`, and `packaging/linux/build-deb.sh` installs them.
+- To see which picture a desktop picks, on the Linux PC: `QT_QPA_PLATFORM=offscreen kiconfinder6 com.noisemeld.splitmix`.
+- Bitwig's `.deb` does not install on Debian 13 until the 32-bit parts are turned on: `sudo dpkg --add-architecture i386`, then `sudo apt update`, then `sudo apt install <the .deb>`. Discover only says "Update Issue".
+
 ### Azure Artifact Signing setup notes (Phase 6)
 
 - **Account layout:** Resource group `noisemeld-signing-rg`, Artifact Signing Account `noisemeld-signing`, region `East US` (`https://eus.codesigning.azure.net`), Basic tier ($9.99/mo).
 - **Required RBAC roles (even for Subscription Owners):**
   - Assign your own user account **`Artifact Signing Identity Verifier`** on the Artifact Signing Account (Access control IAM -> Add role assignment) before `+ New identity` becomes enabled under **Identity validations**.
   - Assign the GitHub Actions OIDC Entra app service principal **`Artifact Signing Certificate Profile Signer`** on the Artifact Signing Account so CI can sign without passwords.
+- **Identity validation (organization, Public Trust), as it went on 2026-12-06:**
+  - The request goes to **In Progress**, then **Action Required**: the person named in the request passes a Verified ID check with the Microsoft Authenticator app.
+  - Microsoft then emails "Request for additional documents". It wants one paper that ties the company to its domains: an assignment letter, a Whois record, a domain invoice, or a website page. There are 3 upload tries. Each file is a `.pdf` or `.docx` under 5 MB, and each paper must be less than 12 months old.
+  - The registrar invoices name the person, not the company, so they are not enough alone. We uploaded one PDF under the document type "Assignment letter from an authorized representative of the organization": a signed letter from the company's President, then the two registrar invoices, then the newest state annual report, which shows the same person and address.
+  - About 10 minutes after the upload, Microsoft Vetting Services (`maccount@microsoft.com`) emailed "Action needed: Verify your email account with Microsoft" to the primary email of the request. Michael clicked **Verify email address** (the link lasts 7 days).
+  - Result: passed. Microsoft emailed "Artifact Signing identity validation status" (Validation Pass) about 35 minutes after the upload and 25 minutes after the email check, all on 2026-12-06. The portal then shows **Completed**.
+  - Next in the portal: **Certificate profiles**, **+ Create**, **Public Trust**, name `noisemeld-public`, pick the validated identity. The secret `AZURE_SIGNING_PROFILE` holds that name.
+  - To make such a PDF again: write the letter as HTML, print it with `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --no-pdf-header-footer --print-to-pdf=letter.pdf file:///path/letter.html`, join the papers with `pdfunite`, and sign page 1 in Preview. Keep the letter and the company papers out of this repo: they hold a home address.
+- **First signed run:** release run `47677992962` (2026-12-06) signed the six Windows program files and the installer. The certificate from Azure lasts 3 days, which is normal: the timestamp keeps the signature good. To see the signer's name from the Mac, run `python3 packaging/windows/show-signer.py <file.exe>`; it must show `Bensolutions LLC`.
 - **Secrets (never in files):**
   - Windows CI (GitHub Actions secrets): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`.
   - macOS CI (GitHub Actions secrets): `APPLE_DEVELOPER_ID_APPLICATION_CERT_BASE64`, `APPLE_DEVELOPER_ID_APPLICATION_CERT_PASSWORD`, `APPLE_DEVELOPER_ID_INSTALLER_CERT_BASE64`, `APPLE_DEVELOPER_ID_INSTALLER_CERT_PASSWORD`, `APPLE_NOTARY_KEY_BASE64`, `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID`. Locally on the Mac mini, use the login keychain certs plus `--notary-profile`.

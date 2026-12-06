@@ -51,8 +51,27 @@ Built the full cross-platform packaging, signing, verification, and release work
 - **Linux x86_64:** Ubuntu 22.04 Release build, 4/4 `ctest`, `verify-artifacts.py` (`glibc <= 2.35`, all ELF x86_64 + LV2 `manifest.ttl` + `moduleinfo.json`), `split-mix_1.0.0_amd64.deb`, and `Split-Mix-1.0.0-Linux-x86_64.tar.gz` all passed.
   - **Caught & fixed:** `container: ubuntu:22.04` defaults to `sh` (`dash`) instead of `bash`, rejecting `set -o pipefail` at the start of the qualification step. Fixed by adding `defaults: { run: { shell: bash } }` to `linux`, `macos`, and `assemble`, plus `ccache` caching (`ubuntu-22.04-release`) to speed up future Linux runs.
 
-## Still pending Michael's go
+## Where phase 6 stands (2026-12-06)
 
-1. Run a Windows + Linux unsigned rehearsal of `.github/workflows/release.yml` (~76 billed minutes out of 277 remaining while private).
-2. Create `Developer ID Installer: Bensolutions LLC (P8PLTH44DF)` certificate in Apple Developer Portal and run local signed + notarized macOS `.pkg` build using existing `rapture-mac-notary` keychain profile (0 CI minutes).
-3. Configure Azure Artifact Signing OIDC secrets and run signed Windows + Linux release, test fresh installs on Mac mini, Lenovo, and Dell, publish the Gumroad page and GitHub v1.0.0 release, and flip the repo public.
+1. Done: the Windows and Linux unsigned rehearsal ran (run `47579283305`, 160 billed minutes: Windows 60 minutes at 2x, Linux 40). It failed in the install check step on both systems. The fixes are in `56b5c50` and have not run yet. The Windows cache `sccache-windows-2025-release` was saved, so the next Windows build is shorter. Linux has no release cache yet.
+2. Done: `Developer ID Installer: Bensolutions LLC (P8PLTH44DF)` is in the keychain, and `dist/Split-Mix-1.0.0-macOS.pkg` is signed, notarized and stapled (`pkgutil --check-signature` and `xcrun stapler validate` pass).
+3. Done: Azure Artifact Signing and the signed release run. Microsoft passed the identity check on 2026-12-06, Michael made the certificate profile `noisemeld-public`, and run `47677992962` on `fa471e4` passed: Windows in 24 minutes (warm `sccache`), Linux in 40 minutes, then the checksum job. Both install check steps that failed in the rehearsal passed, so the fixes in `56b5c50` work. The Windows installer carries the signer `CN=Bensolutions LLC, O=Bensolutions LLC, L=Claridge, ST=Pennsylvania, C=US` (read on the Mac with `packaging/windows/show-signer.py`). The run cost about $0.49 of included Actions time. All four installers and `SHA256SUMS.txt` are in `dist/release-1.0.0/`.
+4. Still to do: test fresh installs on Mac mini, Lenovo and Dell, publish the Gumroad page and the GitHub v1.0.0 release, flip the repo public.
+
+## Install test on the Latitude (Debian 13, KDE), 2026-12-06
+
+- `split-mix_1.0.0_amd64.deb` from run `47677992962` installed through Discover. The standalone app opened and `splitmix-ctl --help` printed its help. In Bitwig Studio 6.1.7 on the Latitude, Split Mix loaded and worked as CLAP and as VST3 (Michael, 2026-12-06). LV2 was not tried (Bitwig does not load LV2; Ardour is on that PC).
+- **Found:** the app menu showed two arrows, not the logo. Cause: the icon name `split-mix` (KDE takes Breeze's `split` icon first), and the big picture sat in a `1024x1024` folder that `hicolor` does not have. Proven on the Latitude with `kiconfinder6`.
+- **Fix:** icon name `com.noisemeld.splitmix` in `packaging/linux/split-mix.desktop` and `packaging/linux/build-deb.sh`, nine sizes from `design/assets/make_icons.py` in `resources/icons/linux/`. A test package built on the Latitude with the changed script has all nine pictures, a valid desktop file, and the same program files.
+- The release workflow now checks the menu entry and its icon after the install and after the removal.
+
+## Two start rules added before the release (2026-12-06, Michael: "both now actually")
+
+- **Dark at the start:** `LocalSettings::getTheme` gives dark when the settings file has no theme. A computer where the user chose a theme keeps it.
+- **Help at the first start:** `LocalSettings::takeFirstStart` (key `firstStartDone`, written at once) and `Screen::firstShown`, which `Screen::tick` calls the first time the screen is in a window that shows. The help text now ends "Tap ? to leave."
+- **Mockup first:** `kit.js` starts dark, page 5 shows the first start, page 2 keeps its light picture. Then the plugin, the tests, `design/ui-bible.md` ("The start look", "The first start"), `docs/user-guide.md` and `docs/architecture.md`.
+- **Checks on the Mac mini:** `SplitMixUiTests` 353 of 353 (14 new or changed), `ctest` 4 of 4, and `pluginval` strictness 10 on the new VST3 with the first start still unused: it passed, and the settings file then held `firstStartDone`. The AU, `auval` and the installed copies were not checked again here, because Bitwig was running a Split Mix on this Mac. They are checked in the Mac install test with the signed package.
+- **A test that did not work:** starting the standalone app from the build folder by script showed no window and wrote no settings (most likely the microphone question behind a full screen app). The real window test in `SplitMixUiTests` and the `pluginval` run cover the same thing.
+- **Review:** round 3 in [review.md](review.md), pass with fixes, all done.
+- **Left:** build and notarize the Mac package again, run the signed Windows and Linux release again, replace the four files in `dist/release-1.0.0/`, on the two test drives and in the Gumroad draft, then the install tests.
+

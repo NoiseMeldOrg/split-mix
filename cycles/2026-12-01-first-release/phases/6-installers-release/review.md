@@ -31,3 +31,21 @@
 - Watch the first signed Windows run in case `azure/artifact-signing-action` rejects `.vst3` or `.clap` extensions directly (temporary `.dll` rename workaround is documented in the signing notes), and confirm all 6 `AZURE_*` secrets are set before `sign=true`.
 - `packaging/macos/logo.png` and `logo-dark.png` share the dark-squircle icon (visible in both Light and Dark Mode; optional visual polish later).
 - Remember to update the `notes_file` path in `.github/workflows/release.yml` for releases after 1.0.0.
+
+## Round 3 (2026-12-06): the dark start, Help at the first start, and the Linux menu icon
+
+A separate reviewer agent read the uncommitted changes with the `juce-review` skill, `AGENTS.md` and `design/ui-bible.md`, and read JUCE's `PropertiesFile` source. Verdict: **pass with fixes**. It found no code fault that blocks 1.0.0.
+
+- **Must fix, done:** the nine pictures in `resources/icons/linux/` (and the other new files) go into the commit by path. Without them the Linux job stops at the first `cp`.
+- **Asked for and done:**
+  - `LocalSettings::takeFirstStart` no longer reloads the whole settings file. It reads only the first start value from the file, so it cannot put another program's theme over this one without a message, and it writes nothing when another Split Mix already had the first start.
+  - Tests: two settings objects on one file keep both the first start and a setting that was not saved yet; a settings folder that cannot be written gives no Help at all; the Dark choice in Settings is checked by its setting, not only by the color; one test puts the screen in a real window, so the hook in `Screen::tick` is proven (it is skipped where there is no window system).
+  - `packaging/linux/build-deb.sh` stops with a clear message when an icon size is missing, and the release workflow now checks the menu entry and its icon after the install and after the removal.
+  - Text: page 5 of the mockup says five states, and `design/README.md` names the first start.
+- **Accepted as they are:**
+  - A host that attaches the editor and destroys it unseen uses up the first start. The user then misses Help, with no harm.
+  - On a first start with a project whose plugin is missing, the Help text replaces that toast. The slot still shows the missing state.
+  - "Per computer" is per user account, and per container in a sandboxed host.
+  - `design/mockup/shot.py` and `measure.py` still take pictures in the light theme when no theme is given.
+- **Checked by the reviewer and fine:** the call from `tick` cannot come back in or dangle; no path gives Help at every start; `pluginval` in the release workflow sets parameters and never clicks, so Help over the editor cannot fail it; nothing else in the repo names the old icon paths; no parameter id, golden file or audio thread code changed.
+
