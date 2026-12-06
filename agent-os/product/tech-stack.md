@@ -136,14 +136,22 @@ Confirmed in phase 3 (2026-12-02). The code is in `src/ui/`.
 
 ## Installers
 
-| System | Choice |
-|---|---|
-| Mac | A signed `.pkg` that Apple has checked (notarized), for Apple silicon and Intel |
-| Windows | An installer program (Inno Setup is the candidate), signed through Azure Artifact Signing |
-| Linux | A `.deb` for Debian and Ubuntu, and a plain archive, both with the LV2 version |
+| System | Choice | Notes |
+|---|---|---|
+| Mac | Universal (`arm64` + `x86_64`) signed, notarized, and stapled `.pkg` (`packaging/macos/package.sh`) | Signed with `Developer ID Application` (inside-out: `SplitMixScanner` with `scanner.entitlements`, `splitmix-ctl`, VST3/AU/CLAP bundles, `Split Mix.app` with `standalone.entitlements`) and `Developer ID Installer` (`productsign`), notarized with `xcrun notarytool` (`--notary-profile` locally or App Store Connect API key in CI). Includes `Uninstall Split Mix.command`. |
+| Windows | Inno Setup 6 x64 `.exe` (`packaging/windows/split-mix.iss`), signed through Azure Artifact Signing | Basic tier ($9.99/mo, 5,000 signings/mo, free RFC 3161 timestamping, SmartScreen verified publisher, reusable across all Noise Meld / Bensolutions LLC Windows plugins, apps, installers, DLLs, and scripts). Uses passwordless GitHub OIDC (`azure/login` + `azure/artifact-signing-action`, no `AZURE_CLIENT_SECRET`, no `environment:` key on the job). |
+| Linux | Debian/Ubuntu `.deb` (`packaging/linux/build-deb.sh`) and portable `.tar.gz` (`packaging/linux/build-tarball.sh`), built in `ubuntu:22.04` (`glibc <= 2.35`) | Both include VST3, CLAP, LV2, Standalone, `splitmix-ctl`, `SplitMixScanner`, and clean uninstall (`apt remove split-mix` or `uninstall.sh`). |
 
-Each installer comes with a way to uninstall.
+Each installer comes with a way to uninstall while preserving user presets and local settings.
 
-Secrets for signing live in GitHub's secret store and in environment variables: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`. Never in a file.
+### Azure Artifact Signing setup notes (Phase 6)
+
+- **Account layout:** Resource group `noisemeld-signing-rg`, Artifact Signing Account `noisemeld-signing`, region `East US` (`https://eus.codesigning.azure.net`), Basic tier ($9.99/mo).
+- **Required RBAC roles (even for Subscription Owners):**
+  - Assign your own user account **`Artifact Signing Identity Verifier`** on the Artifact Signing Account (Access control IAM -> Add role assignment) before `+ New identity` becomes enabled under **Identity validations**.
+  - Assign the GitHub Actions OIDC Entra app service principal **`Artifact Signing Certificate Profile Signer`** on the Artifact Signing Account so CI can sign without passwords.
+- **Secrets (never in files):**
+  - Windows CI (GitHub Actions secrets): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`.
+  - macOS CI (GitHub Actions secrets): `APPLE_DEVELOPER_ID_APPLICATION_CERT_BASE64`, `APPLE_DEVELOPER_ID_APPLICATION_CERT_PASSWORD`, `APPLE_DEVELOPER_ID_INSTALLER_CERT_BASE64`, `APPLE_DEVELOPER_ID_INSTALLER_CERT_PASSWORD`, `APPLE_NOTARY_KEY_BASE64`, `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID`. Locally on the Mac mini, use the login keychain certs plus `--notary-profile`.
 
 Signing is set up in phase 6. The repo goes public once the Mac and Windows installers are signed and the plugin works.
