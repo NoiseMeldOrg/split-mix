@@ -119,8 +119,8 @@ Files under `packaging/linux/`:
 Automation covers build, signing, notarization, and runner install/uninstall. Before publishing v1.0.0 or making the repo public, Michael checks on his three machines (recorded as pass/fail in `log.md`):
 
 1. **Mac mini:** back up dev copies out of `~/Library/Audio/Plug-Ins` first. Run the notarized `.pkg` (confirm zero Gatekeeper warning, Light and Dark installer logo, Customize choices). Test VST3/CLAP in Bitwig, VST3/AU in Reaper, Standalone mic prompt (asks once), plugin scan (Blue Cat keychain prompt), presets surviving reinstall, and `Uninstall Split Mix.command`.
-2. **Lenovo (Windows, 192.168.50.140 / `/Volumes/Win-C$`):** verify publisher name in File Properties and SmartScreen, run Inno Setup install and reinstall, test VST3 and CLAP in DAW + Standalone, test real touch on the 24-inch touch monitor (2-second hold on a bar, scrolling Settings starting on Window size, two fingers on two bars), and test Add/Remove Programs uninstall.
-3. **Dell (Debian, 192.168.50.207 / `/Volumes/Deb-Shared`):** install `.deb` (`sudo apt install ./split-mix_1.0.0_amd64.deb`), verify plugin loads and passes audio, test `.tar.gz` `install.sh` / `uninstall.sh`, and test `sudo apt remove split-mix`.
+2. **Lenovo (Windows, `/Volumes/Win-C$`):** verify publisher name in File Properties and SmartScreen, run Inno Setup install and reinstall, test VST3 and CLAP in DAW + Standalone, test real touch on the 24-inch touch monitor (2-second hold on a bar, scrolling Settings starting on Window size, two fingers on two bars), and test Add/Remove Programs uninstall.
+3. **Dell (Debian, `/Volumes/Deb-Shared`):** install `.deb` (`sudo apt install ./split-mix_1.0.0_amd64.deb`), verify plugin loads and passes audio, test `.tar.gz` `install.sh` / `uninstall.sh`, and test `sudo apt remove split-mix`.
 4. **Launch gate (requires explicit go from Michael):**
    - Publish GitHub Release `v1.0.0` with signed installers and `SHA256SUMS.txt`.
    - Upload / link installers on Gumroad.

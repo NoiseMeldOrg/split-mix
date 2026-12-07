@@ -6,7 +6,7 @@ It is the studio trick that the engineer Gareth Jones brought to Depeche Mode's 
 
 ## Status
 
-Version 1.0.0 is ready for release: Split Mix ships with its sound engine (6 built-in amps, 3 cabinets, 6 rooms, Stretch, DJ filters, alignment, and Level match), touch-first screen in Screen and Soft styles (light and dark), crash-isolated hosting for your own VST3 and AU plugins plus NAM/IR files, presets, per-side undo/redo, A/B crossfader with true reverb spillover, independent pre-fader Clean and Amp room sends, MIDI learn, and opt-in local CLI and MCP control (`splitmix-ctl`). See `docs/user-guide.md` for how to use it.
+Version 1.0.0 is out (2026-12-06). Split Mix ships with its sound engine (6 built-in amps, 3 cabinets, 6 rooms, Stretch, DJ filters, alignment, and Level match), touch-first screen in Screen and Soft styles (light and dark), crash-isolated hosting for your own VST3 and AU plugins plus NAM/IR files, presets, per-side undo/redo, A/B crossfader with true reverb spillover, independent pre-fader Clean and Amp room sends, MIDI learn, and opt-in local CLI and MCP control (`splitmix-ctl`). See `docs/user-guide.md` for how to use it.
 
 ## Download and install
 
@@ -15,6 +15,7 @@ Installers for **macOS** (universal `.pkg`, Apple silicon and Intel, macOS 11+),
 - **Formats:** VST3, AU (Mac), CLAP, LV2 (Linux), and Standalone app, plus the `splitmix-ctl` CLI and MCP tool.
 - **User guide:** `docs/user-guide.md`
 - **Support:** Split Mix is free and open source. You can support Noise Meld on [Gumroad](https://noisemeld.gumroad.com/l/split-mix).
+- **Faults and ideas:** open an [issue](https://github.com/NoiseMeldOrg/split-mix/issues). `CONTRIBUTING.md` says what to put in it and how to send a change. For a security fault, see `SECURITY.md`.
 
 ## Where things are
 
@@ -36,6 +37,8 @@ Installers for **macOS** (universal `.pkg`, Apple silicon and Intel, macOS 11+),
 | `cycles/` | One dated folder per job, with the plan, the phase briefs, the logs and the reviews. |
 | `agent-os/product/` | The mission, the roadmap, the tech stack, and the story behind the plugin. |
 | `AGENTS.md` | The rules for any agent working here. |
+| `CONTRIBUTING.md` | How to report a fault, ask for a feature or send a change. |
+| `SECURITY.md` | How to report a security fault in private. |
 | `THIRD_PARTY.md` | Every part made by someone else, with its license. |
 
 ## Build it
