@@ -185,4 +185,6 @@ Each installer comes with a way to uninstall while preserving user presets and l
   - Windows CI (GitHub Actions secrets): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`.
   - macOS CI (GitHub Actions secrets): `APPLE_DEVELOPER_ID_APPLICATION_CERT_BASE64`, `APPLE_DEVELOPER_ID_APPLICATION_CERT_PASSWORD`, `APPLE_DEVELOPER_ID_INSTALLER_CERT_BASE64`, `APPLE_DEVELOPER_ID_INSTALLER_CERT_PASSWORD`, `APPLE_NOTARY_KEY_BASE64`, `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID`. Locally on the Mac mini, use the login keychain certs plus `--notary-profile`.
 
-Signing is set up in phase 6. The repo goes public once the Mac and Windows installers are signed and the plugin works.
+Signing is set up in phase 6. The repo went public on 2026-12-06 with release `v1.0.0`, after the Mac and Windows installers were signed and the plugin worked on all three systems.
+
+**Before a private repo goes public (as done here):** run `gitleaks git .` (from `brew install gitleaks`) for secrets in the whole history, then search the history for private details with `git log -p --all | grep -E` on private network addresses (`192\.168\.`, `10\.`), emails, ids, street and phone numbers. After the flip, check as an outside visitor with `curl` and no sign-in: the pages, each release file against `SHA256SUMS.txt`, and `git ls-remote`. Then turn on private vulnerability reporting, secret scanning and push protection in the repo settings.
