@@ -125,4 +125,6 @@ Uninstalling removes Split Mix and keeps your saved presets untouched:
 
 Split Mix is free and open source under the **GNU Affero General Public License v3 (AGPLv3)** (`LICENSE`). Third-party notices and built-in sound credits live in `THIRD_PARTY.md` and inside **About -> Licenses and credits**.
 
+The source code is at [github.com/NoiseMeldOrg/split-mix](https://github.com/NoiseMeldOrg/split-mix). New versions are on its [releases page](https://github.com/NoiseMeldOrg/split-mix/releases).
+
 Support Noise Meld at [noisemeld.gumroad.com/l/split-mix](https://noisemeld.gumroad.com/l/split-mix).

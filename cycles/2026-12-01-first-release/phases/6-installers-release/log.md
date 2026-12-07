@@ -111,5 +111,8 @@ Michael said go for the release and for the public repo.
 - **Public:** `gh repo edit NoiseMeldOrg/split-mix --visibility public --accept-visibility-change-consequences`.
 - **Checked as an outside visitor (no sign-in):** the repo, releases, issues and raw README pages answer 200; all four installers download from the release and match `SHA256SUMS.txt`; `git ls-remote` shows `main` and `v1.0.0`.
 - **Repo settings after that:** private vulnerability reporting on (`SECURITY.md` needs it), secret scanning and push protection on, the home link set to the Gumroad page, ten topics.
-- **Left:** Michael clicks Publish on the Gumroad page.
+- **Gumroad:** Michael clicked Publish. Checked on the page with no sign-in: `is_published` is true, four files, 134,996,961 bytes, $0 or more with $15 suggested, seller "Noise Meld", and the store front lists Split Mix.
+- **How the public repo is protected (checked and set 2026-12-06):** only the `NoiseMeld` account can write. On `main`, force-pushes and deletion are off, now for the owner too (`enforce_admins`). A ruleset, "Release tags stay put", stops a `v*` tag from being moved or deleted. Both workflows start by hand only, so a pull request from a stranger runs nothing and reaches no secret; the default workflow token can only read. Secret scanning, push protection, Dependabot alerts and private vulnerability reports are on. Not checked, because only Michael can see it: two-step sign-in on the `NoiseMeld` account. Not turned on: immutable releases (a choice for later).
+- **Where the installers are:** on the GitHub release and on Gumroad, the same four files. This is Michael's decision of 2026-12-02. At each new version, put the same files in both places.
+- **For the next build:** the user guide now names the source code address.
 
