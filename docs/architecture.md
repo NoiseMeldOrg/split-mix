@@ -63,7 +63,7 @@ Split Mix uses five well-defined execution contexts:
 
 ### Parameter stability (`src/Parameters.cpp`)
 
-- **56 DAW parameters** in fixed order, guarded by `SplitMixParameterTest` against `tests/parameters.golden.txt` and `tests/au-order.golden.txt`.
+- **55 DAW parameters** in fixed order, guarded by `SplitMixParameterTest` against `tests/parameters.golden.txt` and `tests/au-order.golden.txt`.
 - **Never rename, reorder, or remove** an existing parameter ID or name after Phase 1.
 - New parameters always append at the end with a strictly higher JUCE version hint (`firstVersion = 1`, `phase3bVersion = 2`, `phase5Version = 3`, `phase5bVersion = 4`, `phase5cVersion = 5`) so Logic AU ordering never shifts.
 - Choice parameters (`amp_cab`, `amp_model`, `room_model`) are padded to `choiceCapacity = 16` slots with `CLAP_USE_JUCE_PARAMETER_RANGES DISCRETE` so adding new built-in sounds in future releases never shifts VST3/CLAP normalized step values.
