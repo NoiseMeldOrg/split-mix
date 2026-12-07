@@ -1,4 +1,4 @@
-"""Make the store cover picture (1920 by 1080) for the Gumroad page.
+"""Make the store pictures for Gumroad: the cover (1920 by 1080) and the seller picture.
 
 The cover shows the logo, the name, one line about the plugin, and a picture of the
 real plugin. Run it again after the look of the plugin changes.
@@ -6,6 +6,11 @@ real plugin. Run it again after the look of the plugin changes.
   python3 design/assets/make_store_art.py
   python3 design/assets/make_store_art.py --shot path/to/main-dark-200.png
   python3 design/assets/make_store_art.py --out somewhere/cover.png
+  python3 design/assets/make_store_art.py --avatar-only
+
+The seller picture (the avatar, 800 by 800) is the Noise Meld mark on white, with room
+around it, because Gumroad shows it in a circle. It goes in the Gumroad profile, at
+https://gumroad.com/profile. It needs no build: --avatar-only makes it alone.
 
 With no --shot, it takes a new picture of the plugin with the test program
 (`build/SplitMixUiTests_artefacts/Release/SplitMixUiTests --shots`), so build first.
@@ -24,7 +29,32 @@ tests = repo / "build" / "SplitMixUiTests_artefacts" / "Release" / "SplitMixUiTe
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--shot", help="a picture of the plugin (main-dark-200.png from --shots)")
 ap.add_argument("--out", default=str(here / "store" / "gumroad-cover.png"))
+ap.add_argument("--avatar-out", default=str(here / "store" / "gumroad-avatar.png"))
+ap.add_argument("--avatar-only", action="store_true", help="make only the seller picture")
 args = ap.parse_args()
+
+
+def picture(html, out, w, h):
+    """Save the page `html` as a picture of w by h, with Chrome and no window."""
+    out = pathlib.Path(out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                    "--force-device-scale-factor=1", f"--window-size={w},{h}",
+                    "--virtual-time-budget=3000", f"--screenshot={out}", html.as_uri()],
+                   check=True, capture_output=True)
+    print(f"saved {out} ({w} x {h})")
+
+
+A = 800  # the seller picture; the mark takes 56% so a circle cuts nothing off
+with tempfile.TemporaryDirectory() as tmp:
+    html = pathlib.Path(tmp) / "avatar.html"
+    html.write_text(f"""<!doctype html><html><head><meta charset="utf-8"><style>
+html, body {{ width: {A}px; height: {A}px; margin: 0; overflow: hidden; background: #FFFFFF; }}
+img {{ position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; }}
+</style></head><body><img src="{(here / 'noise-meld-logo.png').as_uri()}"></body></html>""")
+    picture(html, args.avatar_out, A, A)
+if args.avatar_only:
+    sys.exit(0)
 
 W, H = 1920, 1080
 logo = (here / "split-mix-logo.svg").read_text()
@@ -81,10 +111,4 @@ body {{ background: linear-gradient(135deg, #22242C 0%, #14151A 45%, #0E0F12 100
 </body></html>"""
     html = tmp / "cover.html"
     html.write_text(page)
-    out = pathlib.Path(args.out).resolve()
-    out.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
-                    "--force-device-scale-factor=1", f"--window-size={W},{H}",
-                    "--virtual-time-budget=3000", f"--screenshot={out}", html.as_uri()],
-                   check=True, capture_output=True)
-    print(f"saved {out} ({W} x {H})")
+    picture(html, args.out, W, H)
