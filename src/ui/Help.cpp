@@ -10,7 +10,7 @@ struct Entry { const char* key; const char* text; };
 const Entry entries[] {
     { "nm",        "The Noise Meld logo. Tap it to switch between light and dark." },
     { "wm",        "Split Mix. Tap for the version, the licenses, updates and the support link." },
-    { "preset",    "The preset. The arrows step to the next one. Tap the name for the list, and to save." },
+    { "preset",    "The preset. The arrows step to the next one. Tap the name for the list, and to save. To save at once, hold Option or Alt and click the name." },
     { "undo",      "Undo takes back your last change." },
     { "redo",      "Redo brings that change back." },
     { "ab",        "A and B hold two full settings, including different plugins. Tap A or B to jump between them and compare. B starts as a copy of A." },

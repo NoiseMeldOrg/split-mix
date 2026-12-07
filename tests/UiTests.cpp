@@ -233,6 +233,19 @@ struct Rig
     void quickTap (Pt at) { down (at); up (at); clock += juce::RelativeTime::milliseconds (100); }
     void rightClick (Pt at) { down (at, true); up (at); clock += juce::RelativeTime::milliseconds (600); }
 
+    // A click with a key held: juce::ModifierKeys::altModifier or commandModifier.
+    void tapWith (Pt at, int heldKey)
+    {
+        target = screen.getComponentAt (at);
+        downAt = at;
+        downTime = clock;
+        mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | heldKey);
+        if (target != nullptr)
+            target->mouseDown (event (at, false, mods));
+        up (at);
+        clock += juce::RelativeTime::milliseconds (600);
+    }
+
     // Drags in small steps, like a finger.
     void drag (Pt from, Pt to, int steps = 12)
     {
@@ -2037,6 +2050,57 @@ void testPhase5Ui()
 //==============================================================================
 // Phase 5b UI: A/B Morph panel buttons, crossfader gestures, sheet, live morphed controls,
 // and "with <other>" panel notes.
+// The quick save: Option or Cmd with a click on the preset name (Alt or Ctrl on Windows and
+// Linux) saves at once, with no sheet. It does what Save in the Presets sheet does.
+void testQuickSave()
+{
+    std::cout << "\nThe quick save: a held key and a click on the preset name\n";
+    Rig r;
+    r.proc.loadPreset ("builtin:Default");
+    r.screen.tick();
+
+    // A plain click still opens the list.
+    r.tap (presetName);
+    check (r.screen.getSheets().getKind() == Sheet::presets, "a plain click on the preset name still opens Presets");
+    r.tapButton ("Done");
+
+    // On a built-in preset it keeps a new copy, as Save in the sheet does.
+    const auto countBuiltIn = r.proc.getPresets().size();
+    r.tapWith (presetName, juce::ModifierKeys::altModifier);
+    const auto copy = r.proc.getCurrentPresetName();
+    check (! r.screen.getSheets().isOpen(), "Option with a click on the preset name opens no sheet");
+    check (r.proc.getPresets().size() == countBuiltIn + 1 && copy.startsWith ("Default "),
+           "on a built-in preset it saves a new copy (" + copy + ")");
+    check (r.screen.getMessage().startsWith ("Saved as \"" + copy + "\""), "the message names the copy (" + r.screen.getMessage() + ")");
+
+    // On your own preset it saves over the same file and clears the Edited mark.
+    r.drag ({ barX[0], trackY (0.7f) }, { barX[0], trackY (0.3f) });
+    r.wait (120);
+    r.screen.tick();
+    check (r.proc.isCurrentPresetEdited(), "a moved bar marks the copy as edited");
+    const auto level = r.value (id::cleanLevel);
+    const auto countOwn = r.proc.getPresets().size();
+    r.tapWith (presetName, juce::ModifierKeys::commandModifier);
+    check (! r.screen.getSheets().isOpen() && r.proc.getCurrentPresetName() == copy && r.proc.getPresets().size() == countOwn,
+           "Cmd with a click saves over your own preset and makes no new one");
+    check (! r.proc.isCurrentPresetEdited() && r.screen.getMessage() == "Saved \"" + copy + "\".",
+           "the Edited mark clears and the message says Saved (" + r.screen.getMessage() + ")");
+
+    // The file holds the sound that was saved: step away and come back.
+    r.proc.loadPreset ("builtin:Default");
+    r.proc.loadPreset ("user:" + copy);
+    r.screen.tick();
+    check (about (r.value (id::cleanLevel), level, 0.2f), "the saved file holds the moved bar (" + juce::String (r.value (id::cleanLevel)) + ")");
+
+    // In Help mode the click explains the preset and saves nothing.
+    r.screen.setHelp (true);
+    const auto countHelp = r.proc.getPresets().size();
+    r.tapWith (presetName, juce::ModifierKeys::altModifier);
+    check (r.proc.getPresets().size() == countHelp && r.screen.getMessage() == helpText ("preset"),
+           "in Help mode the same click only explains the preset");
+    r.screen.setHelp (false);
+}
+
 void testPhase5bUi()
 {
     std::cout << "\nPhase 5b UI: A/B morph\n";
@@ -2557,6 +2621,7 @@ int main (int argc, char* argv[])
     testSlots();
     testPhase5Ui();
     testPhase5bUi();
+    testQuickSave();
 
     // Phase 5c: Room send throw faders (direct drag, Shift fine drag, reset, sheet, dimming, A/B morph).
     {

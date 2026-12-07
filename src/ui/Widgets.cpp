@@ -121,6 +121,7 @@ void Button::mouseDown (const juce::MouseEvent& e)
         return;
     touchStarted();
     down = true;
+    altPress = e.mods.isAltDown() || e.mods.isCommandDown();
     repaint();
 }
 
@@ -143,7 +144,11 @@ void Button::mouseUp (const juce::MouseEvent& e)
     lastClick = e.position;
     lastClickWasKey = false;
     repaint();
-    if (! listScrolled() && onClick)
+    if (listScrolled())
+        return;
+    if (altPress && onAltClick)
+        onAltClick();
+    else if (onClick)
         onClick();
 }
 

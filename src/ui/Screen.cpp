@@ -331,6 +331,15 @@ void Screen::build()
         icons::line (g, { x + 7.0f, b.getCentreY() - 6.0f, 12.0f, 12.0f }, icons::Line::down, pal().muted);
     };
     presetName.onClick = [this] { openSheet (Sheet::presets); };
+    // The quick save: Option or Cmd with a click (Alt or Ctrl on Windows and Linux) saves at once,
+    // as Save in the Presets sheet does. A touch has no held key, so it opens the sheet.
+    presetName.onAltClick = [this]
+    {
+        const auto msg = hostRef.session().savePreset();
+        if (msg.isNotEmpty())
+            toast (msg);
+        tick();
+    };
     addAndMakeVisible (presetName);
 
     presetNext.radius = 22.0f;

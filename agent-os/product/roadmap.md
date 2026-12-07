@@ -14,6 +14,12 @@ The cycle `cycles/2026-12-01-first-release/` builds it in six phases, plus phase
 
 Version 1.0 is free and open source. It runs as VST3, AU and CLAP, as LV2 on Linux, and as a standalone app. It has no price: it is on Gumroad as pay what you want, from $0 (Michael, 2026-12-02), and on the GitHub releases page. The Mac and Windows installers are signed.
 
+## On `main`, not yet in a release
+
+These are built and tested, and go out with the next version. List each one in that version's release notes.
+
+- **Quick save (2026-12-07).** Option-click or Cmd-click on the preset name (Alt or Ctrl on Windows and Linux) saves at once, with no sheet. Michael asked for it after the same gesture in PluginGuru Unify. The rule is in `design/ui-bible.md`, section 6. Before the release: a separate review with `juce-review`, and `scripts/check-local.sh`.
+
 ## Later, in no fixed order
 
 - A Quality setting (oversampling), if the phase 2 measurement shows that the built-in amp needs it.

@@ -196,7 +196,7 @@ const ALLKEYS=KEYS.concat(Object.keys(T),['pan_clean','pan_amp','pan_room','wid_
 const H={
   nm:'The Noise Meld logo. Tap it to switch between light and dark.',
   wm:'Split Mix. Tap for the version, the licenses, updates and the support link.',
-  preset:'The preset. The arrows step to the next one. Tap the name for the list, and to save.',
+  preset:'The preset. The arrows step to the next one. Tap the name for the list, and to save. To save at once, hold Option or Alt and click the name.',
   undo:'Undo takes back your last change.',
   redo:'Redo brings that change back.',
   ab:'A and B hold two full settings, including different plugins. Tap A or B to jump between them and compare. B starts as a copy of A.',
@@ -955,7 +955,8 @@ function plugin(el,opt={}){
                                  :head+', so the level stays the same.'); };
   $('.prev').onclick=()=>{S.preset=(S.preset+S.presets.length-1)%S.presets.length; paint();};
   $('.next').onclick=()=>{S.preset=(S.preset+1)%S.presets.length; paint();};
-  $('.pname').onclick=presets;
+  /* The quick save: Option or Cmd with a click (Alt or Ctrl on Windows and Linux) saves at once, as Save in the sheet does. A touch has no held key, so it opens the list. */
+  $('.pname').onclick=e=>{ if(e.altKey||e.metaKey||e.ctrlKey) save(); else presets(); };
   $('.undo').onclick=undo; $('.redo').onclick=redo;
   $$('.abm-body .abb').forEach(b=>b.onclick=()=>setAB(b.dataset.ab));
   $('.mval').onclick=()=>ctlSheet('abm');

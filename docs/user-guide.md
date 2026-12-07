@@ -69,6 +69,7 @@ Tap the amp or room name button to open the picker:
 - **Presets:** click the preset name in the top bar to browse built-in and saved presets, save new presets, rename inline, or delete (with an Undo toast). User presets live in:
   - Mac: `~/Library/Audio/Presets/Noise Meld/Split Mix`
   - Windows and Linux: `Documents/Noise Meld/Split Mix/Presets`
+- **Quick save:** hold **Option** (Alt on Windows and Linux) and click the preset name. Split Mix saves at once and shows a short message. On a built-in preset it saves a new copy, because a built-in preset cannot change. Cmd (Ctrl on Windows and Linux) works the same.
 - **MIDI learn:** open any tile's sheet (right-click or press-and-hold) or any mix bar's sheet (tap its name), tap **Learn**, and move a MIDI knob or button. Manage or clear links in **Settings -> MIDI control**.
 
 ---

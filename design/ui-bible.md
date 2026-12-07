@@ -34,7 +34,7 @@ One row of `44` pt tall controls at `y = 12..56`:
 | Left to right | Notes |
 |---|---|
 | Split Mix logo (`40` pt) + `split mix` wordmark | Tapping opens About. |
-| Preset bar (`x = 225.7`, width `344`, shared inset groove) | Previous (`44`), Preset name (`252`), Next (`44`). Save lives inside the Presets sheet. |
+| Preset bar (`x = 225.7`, width `344`, shared inset groove) | Previous (`44`), Preset name (`252`), Next (`44`). Save lives inside the Presets sheet. A held key and a click on the name saves at once (the quick save, section 6). |
 | Undo, Redo | Paired `6` pt apart; `14` pt group gap. |
 | Help (`?`), Settings (gear) | Paired `6` pt apart; `14` pt group gap. |
 | Bypass | Standalone key; `14` pt group gap. |
@@ -240,6 +240,13 @@ Every control must obey this table so no two panels contradict each other:
 | **In / Out bar track** | Clears clip LED; **never jumps level** | Relative from touch point (track + `12` pt above only) | Hold `Shift` (incremental, zero jump) | Double-click or Option/Cmd-click | Tap `Input`/`Output` name or right-click | Adjusts gain (`Shift` = `0.25x`) |
 | **Tile** | No jump | Vertical drag (`Cab` steps built-in choices) | Hold `Shift` (incremental, zero jump) | Double-click or Option/Cmd-click | Right-click (mouse) or `550` ms hold (touch/pen only) | Adjusts value (`Shift` = `0.25x`) |
 | **A/B Morph & Room send throws** | Mouse click jumps directly to value; touch drags smoothly | Horizontal drag | Hold `Shift` (incremental, zero jump) | Double-click or Option/Cmd-click | Tap value pill, right-click, or `550` ms touch/pen hold | Adjusts value (`Shift` = `0.25x`) |
+
+### The quick save (preset name)
+
+- A tap or a plain click on the preset name opens the Presets sheet.
+- **Option-click or Cmd-click** (Alt-click or Ctrl-click on Windows and Linux) on the preset name saves at once, with no sheet (Michael, 2026-12-07, after the same gesture on the Save button of PluginGuru Unify). It is the same pair of held keys as the reset gesture on tiles and bars (`Button::onAltClick`).
+- It does what `Save` in the sheet does and shows the same top toast: your own preset is saved over its file (`Saved "<name>".`), and a built-in preset gets a new copy (`Saved as "<name> 2". Rename it in the preset list.`).
+- A held key comes with the mouse event, so it works where the plugin takes no keyboard focus (VST3 and CLAP on the Mac). A touch has no held key: touch saves in the sheet. In Help mode the click only explains the preset.
 
 ### Keyboard, focus rings, and Help mode
 

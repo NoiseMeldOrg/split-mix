@@ -91,6 +91,9 @@ public:
     explicit Button (Ui&);
 
     std::function<void()> onClick;
+    // A click with Option or Cmd held (Alt or Ctrl on Windows and Linux). Where it is not set,
+    // such a click is a plain click.
+    std::function<void()> onAltClick;
     std::function<void (juce::Graphics&, const Button&)> onPaint;
 
     bool isDown() const noexcept { return down; }
@@ -107,6 +110,7 @@ public:
 
 private:
     bool down = false;
+    bool altPress = false;   // Option or Cmd was held when the press began
     bool lastClickWasKey = false;
     juce::Point<float> lastClick;
 };

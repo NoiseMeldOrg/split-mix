@@ -689,7 +689,7 @@ const ALLKEYS=KEYS.concat(Object.keys(T),['pan_clean','pan_amp','pan_room','wid_
 const H={
   nm:'The Noise Meld logo. Tap it to switch between light and dark.',
   wm:'Split Mix. Tap for the version, the licenses, updates and the support link.',
-  preset:'The preset. The arrows step to the next one. Tap the name for the list, and to save.',
+  preset:'The preset. The arrows step to the next one. Tap the name for the list, and to save. To save at once, hold Option or Alt and click the name.',
   undo:'Undo takes back your last change.',
   redo:'Redo brings that change back.',
   ab:'A and B hold two full settings, including different plugins. Tap A or B to jump between them and compare. B starts as a copy of A.',
@@ -1448,7 +1448,8 @@ function plugin(el,opt={}){
                                  :head+', so the level stays the same.'); };
   $('.prev').onclick=()=>{S.preset=(S.preset+S.presets.length-1)%S.presets.length; paint();};
   $('.next').onclick=()=>{S.preset=(S.preset+1)%S.presets.length; paint();};
-  $('.pname').onclick=presets;
+  /* The quick save: Option or Cmd with a click (Alt or Ctrl on Windows and Linux) saves at once, as Save in the sheet does. A touch has no held key, so it opens the list. */
+  $('.pname').onclick=e=>{ if(e.altKey||e.metaKey||e.ctrlKey) save(); else presets(); };
   $('.undo').onclick=undo; $('.redo').onclick=redo;
   $$('.abm-body .abb').forEach(b=>b.onclick=()=>setAB(b.dataset.ab));
   $('.mval').onclick=()=>ctlSheet('abm');
@@ -1594,6 +1595,7 @@ table.g td:first-child{ font-weight:500; white-space:nowrap; }
     <tr><td>Room send (Clean and Amp throws)</td><td>Touch or drag either throw bar between Amp and Room; tap the value or hold for steps and MIDI learn</td><td>Click or drag either throw bar, scroll, double-click to reset, click the value or right click for steps and MIDI learn</td></tr>
     <tr><td>Clear a clip light</td><td>Tap the In or the Out bar</td><td>Click the In or the Out bar</td></tr>
     <tr><td>Preset list</td><td>Tap the preset name</td><td>Click the preset name</td></tr>
+    <tr><td>Save the preset at once</td><td>Tap the preset name, then Save</td><td>Hold Option or Cmd (Alt or Ctrl on Windows and Linux) and click the preset name</td></tr>
     <tr><td>Undo, redo</td><td>Tap the two arrows at the top</td><td>Click the two arrows at the top</td></tr>
     <tr><td>Compare or morph A and B</td><td>Tap A or B, or drag the crossfader beside the display</td><td>Click A or B, drag or scroll the crossfader, right click for exact steps and MIDI learn</td></tr>
     <tr><td>Read what a thing does</td><td>Tap ?, then tap the thing</td><td>Click ?, then point at the thing</td></tr>
